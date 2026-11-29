@@ -96,6 +96,10 @@
         defc    sw_s = RAMB + $71
         defc    sw_ne = RAMB + $72
         defc    sy_key = RAMB + $73     ; the (colour index, dirt level, star ink) of the last line
+        defc    vs_sk = RAMB + $74      ; the line's plain colour: dirt on sky
+        defc    vs_bd = RAMB + $75      ; a whole run of fv: its pattern and colour
+        defc    vs_bc = RAMB + $76
+        defc    vs_end = RAMB + $77
         defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
@@ -1021,7 +1025,8 @@ br_w:   ld      a,1
         jp      run_wr
 
 ; vspan: line fy, columns fx..fx1 (clipped to the field): the pixels that are
-; fold (any when 0) become fv
+; fold (any when 0) become fv. The whole cells in the middle have their own
+; loops; the ends (a partial mask) go through the run codec.
 vspan:  ld      a,(fy+1)
         or      a
         ret     nz
@@ -1054,7 +1059,6 @@ vs_hv:  ld      a,c
         rrca
         and     $1F
         ld      (vs_cx0),a
-        ld      (vs_cx),a
         ld      a,c
         rrca
         rrca
@@ -1088,47 +1092,291 @@ vs_hv:  ld      a,c
         ld      (vs_hi),a
         ld      a,b
         call    sty
-vs_lp:  ld      a,(vs_cx)
-        ld      b,a
-        ld      c,$FF
+        ld      a,(sy_d)                ; the span's constants
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      (vs_sk),a
+        ld      e,a
+        ld      d,0
+        ld      a,(fv)
+        cp      PX_SKY
+        jr      z,vs_fc
+        ld      d,$FF
+        cp      PX_DIRT
+        jr      z,vs_fc
+        ld      a,(sy_fa)
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      e,a
+vs_fc:  ld      a,d
+        ld      (vs_bd),a
+        ld      a,e
+        ld      (vs_bc),a
         ld      a,(vs_cx0)
+        ld      b,a
+        ld      a,(vs_cx1)
         cp      b
-        jr      nz,vs_n0
-        ld      a,(vs_m0)
-        and     c
+        jr      nz,vs_mul
+        ld      a,(vs_m0)               ; one cell
+        ld      hl,vs_m1
+        and     (hl)
         ld      c,a
-vs_n0:  ld      a,(vs_cx1)
-        cp      b
-        jr      nz,vs_n1
+        ld      a,b
+        jp      cell_mask
+vs_mul: ld      a,(vs_m0)
+        cp      $FF
+        jr      z,vs_mid
+        ld      c,a                     ; a partial first cell
+        ld      a,b
+        call    cell_mask
+        ld      hl,vs_cx0
+        inc     (hl)
+vs_mid: ld      a,(vs_m1)
+        cp      $FF
+        ld      a,(vs_cx1)
+        jr      z,vs_ei
+        dec     a
+vs_ei:  ld      (vs_end),a
+        ld      hl,vs_cx0
+        cp      (hl)
+        jr      c,vs_last
+        ld      a,(hl)
+        ld      (vs_cx),a
+        ld      a,(fold)
+        or      a
+        jr      z,vs_f0
+        cp      PX_SKY
+        jr      z,vs_f1
+        cp      PX_FX
+        jr      nz,vs_fg
+        ld      a,(fv)
+        cp      PX_SKY
+        jr      z,vs_f2
+vs_fg:  call    full_gen
+        jr      vs_last
+vs_f0:  call    full_blind
+        jr      vs_last
+vs_f1:  call    full_sky
+        jr      vs_last
+vs_f2:  call    full_fire
+vs_last:
         ld      a,(vs_m1)
-        and     c
+        cp      $FF
+        ret     z
         ld      c,a
-vs_n1:  ld      a,b
+        ld      a,(vs_cx1)
+        ld      hl,vs_cx0
+        cp      (hl)
+        ret     c                       ; (the last cell was the first, done)
+        jr      cell_mask
+
+; cell_mask: A = the cell column, C = the pixel mask: line fy's run. A plain run (dirt
+; bits) is changed by its pattern byte alone; the rest goes through the codec.
+cell_mask:
         rlca
         rlca
         rlca
-        ld      l,a
-        ld      a,(vs_ly)
-        or      l
+        ld      hl,vs_ly
+        or      (hl)
         ld      l,a
         ld      a,(vs_hi)
         ld      h,a
+        ld      a,h                     ; the colour byte: a plain run's is vs_sk
+        add     a,$20
+        ld      h,a
+        call    vrd1
+        ld      d,a
+        ld      a,h
+        sub     $20
+        ld      h,a
+        ld      a,(fold)
+        cp      PX_FX
+        jr      nz,cm_1
+        ld      a,(fv)                  ; fire to sky: a plain run has none
+        cp      PX_SKY
+        jr      nz,cm_gen
+        ld      a,(vs_sk)
+        cp      d
+        ret     z
+        jr      cm_gen
+cm_1:   ld      a,(vs_sk)
+        cp      d
+        jr      nz,cm_gen
+        call    vrd1                    ; the pattern
+        ld      b,a
         ld      a,(fold)
         or      a
-        jr      nz,vs_rmw
-        ld      a,c
+        jr      z,cm_all
+        cp      PX_SKY
+        jr      z,cm_sky
+        cp      PX_DIRT
+        jr      nz,cm_gen
+        ld      a,b                     ; dirt pixels only
+        and     c
+        ld      c,a
+        jr      cm_all
+cm_sky: ld      a,b                     ; sky pixels only
+        cpl
+        and     c
+        ld      c,a
+cm_all: ld      a,c
+        or      a
+        ret     z
+        ld      a,(fv)
+        cp      PX_FX
+        jr      z,cm_fx
+        cp      PX_DIRT
+        jr      z,cm_d
+        ld      a,c                     ; sky: the bits off
+        cpl
+        and     b
+        jr      cm_w
+cm_d:   ld      a,c
+        or      b
+cm_w:   cp      b
+        ret     z
+        jp      vwr1
+cm_fx:  ld      a,b                     ; fire: a run of all sky or all dirt becomes fire + that
+        or      a
+        jr      z,cm_fs
         cp      $FF
-        jr      nz,vs_rmw
-        call    blind_run
-        jr      vs_nx
-vs_rmw: ld      a,c
-        call    run_apply
-vs_nx:  ld      a,(vs_cx1)
+        jr      nz,cm_gen
+        ld      a,(sy_fa)               ; all dirt: fire's colour on dirt
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      e,a
+        ld      a,(sy_d)
+        jr      cm_fw
+cm_fs:  ld      a,(sy_fa)               ; all sky: fire's colour on sky
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      e,a
+        ld      a,(sy_s)
+cm_fw:  or      e
+        ld      e,a
+        push    hl
+        ld      a,c
+        call    vwr1                    ; the pattern: the fire's pixels
+        pop     hl
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        ld      a,e
+        jp      vwr1
+cm_gen: ld      a,c
+        jp      run_apply
+
+; the whole cells vs_cx .. vs_end: HL = the next cell's pattern address
+; cellhl: HL from vs_cx
+cellhl: ld      a,(vs_cx)
+        rlca
+        rlca
+        rlca
+        ld      hl,vs_ly
+        or      (hl)
+        ld      l,a
+        ld      a,(vs_hi)
+        ld      h,a
+        ret
+
+; full_next: the next whole cell; Z when there is none
+full_next:
+        ld      a,(vs_end)
         ld      hl,vs_cx
         cp      (hl)
         ret     z
         inc     (hl)
-        jr      vs_lp
+        or      1
+        ret
+
+full_gen:
+fg_l:   call    cellhl
+        ld      a,$FF
+        call    run_apply
+        call    full_next
+        jr      nz,fg_l
+        ret
+
+; full_blind: every cell written whole (a dead CELL3 entry may stay: swept later)
+full_blind:
+        ld      a,1
+        ld      (c3_stale),a
+        ld      a,(vs_bd)
+        ld      d,a
+        ld      a,(vs_bc)
+        ld      e,a
+fb_l:   push    de
+        call    cellhl
+        pop     de
+        call    run_wr
+        call    full_next
+        jr      nz,fb_l
+        ret
+
+; full_sky: sky becomes fv in whole cells: a plain run of all sky is written, one of
+; all dirt kept; anything else (fire, a mixed run) goes through the codec
+full_sky:
+fs_l:   call    cellhl
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        call    vrd1                    ; the colour byte
+        ld      d,a
+        ld      a,(vs_sk)
+        cp      d
+        jr      nz,fs_gen
+        call    cellhl
+        call    vrd1                    ; the pattern
+        or      a
+        jr      nz,fs_nz
+        ld      a,(fv)                  ; all sky
+        cp      PX_SKY
+        jr      z,fs_nx
+        ld      a,(vs_bd)
+        ld      d,a
+        ld      a,(vs_bc)
+        ld      e,a
+        call    cellhl
+        call    run_wr
+        jr      fs_nx
+fs_nz:  cp      $FF                     ; all dirt: nothing to change
+        jr      z,fs_nx
+fs_gen: call    cellhl
+        ld      a,$FF
+        call    run_apply
+fs_nx:  call    full_next
+        jr      nz,fs_l
+        ret
+
+; full_fire: fire becomes sky in whole cells: a plain run has none
+full_fire:
+ff_l:   call    cellhl
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        call    vrd1
+        ld      d,a
+        ld      a,(vs_sk)
+        cp      d
+        jr      z,ff_nx
+        call    cellhl
+        ld      a,$FF
+        call    run_apply
+ff_nx:  call    full_next
+        jr      nz,ff_l
+        ret
 
 ; ---- the ellipse (fld.asm's: row dy is erx * q32[dy * 32 / ery] / 64 wide) ------
 q32:    defb    64,64,64,63,63,62,62,61,60,59,57,56,54,53,51,49

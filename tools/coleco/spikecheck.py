@@ -141,6 +141,11 @@ def main():
         if fold == 0 or px[y][x] == fold:
             px[y][x] = fv
     st = styles(kind, dirtk)
+    vc3 = vcodec.Cell3()
+    for sl in range(128):
+        kl, kh, dv = vram[0x3800 + sl * 3:0x3800 + sl * 3 + 3]
+        if not (kh == 0xFF):
+            vc3.e[kh << 8 | kl] = dv
     c3 = vcodec.Cell3()
     bad = 0
     nruns = n3 = 0
@@ -152,6 +157,18 @@ def main():
             pat, col = vcodec.encode(y, run, s, d, t, c3, key)
             gp, gc = vram[key], vram[0x2000 + key]
             nruns += 1
+            if not os.environ.get("RAW"):
+                # semantic: the bytes, decoded with the VRAM's CELL3, are the model's pixels
+                try:
+                    got = vcodec.decode(y, gp, gc, s, d, t, vc3, key)
+                except Exception as ex:
+                    got = str(ex)
+                if got != run:
+                    bad += 1
+                    if bad <= 8:
+                        print("run y=%d cx=%d: vram %02X/%02X decodes %s want %s (s=%d d=%d t=%s)" %
+                              (y, cx, gp, gc, got, run, s, d, t))
+                continue
             if (gp, gc) != (pat, col):
                 bad += 1
                 if bad <= 8:
@@ -164,7 +181,9 @@ def main():
         if kl == 0xFF and kh == 0xFF or kl == 0xFE and kh == 0xFF:
             continue
         tab[kh << 8 | kl] = dv
-    if os.environ.get("STALE_OK"):
+    if not os.environ.get("RAW"):
+        pass
+    elif os.environ.get("STALE_OK"):
         # blind full-run writes leave dead entries behind: every live one must be right,
         # and an extra one must belong to a run that is no longer 3-state
         for k, dv in tab.items():
