@@ -95,6 +95,7 @@
         defc    c3_stale = RAMB + $70   ; a blind write may have left a dead CELL3 entry
         defc    sw_s = RAMB + $71
         defc    sw_ne = RAMB + $72
+        defc    sy_key = RAMB + $73     ; the (colour index, dirt level, star ink) of the last line
         defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
@@ -153,6 +154,7 @@ fs_m:   ld      a,c
         ld      a,$FF
         ld      (sy_cy),a
         ld      (sy_ps),a
+        ld      (sy_key),a
         ret
 
 ; sty: A = line y (0-167): the line's s, d, t, fa, fb in RAM (cached by y)
@@ -188,6 +190,15 @@ sy_m2:  ld      a,b
 sy_q:   inc     a                       ; the colour: row[1 + (q + 1) / 2]
         srl     a
         inc     a
+        ld      b,a                     ; this line looks like the last one's?
+        ld      a,c
+        and     $30
+        or      b
+        ld      hl,sy_key
+        cp      (hl)
+        ret     z
+        ld      (hl),a
+        ld      a,b
         ld      hl,(sy_sp)
         ld      e,a
         ld      d,0
@@ -340,6 +351,18 @@ vrd3:   call    vd
         ld      c,a
         call    vd
         in      a,(VDP_DATA)
+        ret
+
+; vwr1: HL = VRAM address, A = the byte
+vwr1:   ld      c,a
+        call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        or      $40
+        out     (VDP_CTRL),a
+        ld      a,c
+        out     (VDP_DATA),a
         ret
 
 ; vwr3: HL = VRAM address, B, C, E = the three bytes
@@ -573,13 +596,11 @@ rd_b:   ld      a,1
         ret
 
 ; pop8: A = a byte -> A = its set bits (clobbers B, D)
-pop8:   ld      d,0
-        ld      b,8
-p8:     rrca
-        jr      nc,p8n
-        inc     d
-p8n:    djnz    p8
-        ld      a,d
+pop8:   ld      e,a
+        ld      d,0
+        ld      hl,pop_tab
+        add     hl,de
+        ld      a,(hl)
         ret
 
 ; run_enc: HL = pattern address, B = F, C = D (no pixel in both); styles loaded
@@ -665,41 +686,106 @@ en_off: ld      a,(was3)
         ld      hl,(e_adr)
         call    c3_del
         pop     de
-en_wr:  ld      a,(r_pat)
+en_wr:  ld      a,(r_pat)               ; only the byte that changed is written
         cp      d
-        jr      nz,en_w
-        ld      a,(r_col)
+        jr      z,en_pc
+        push    de
+        ld      hl,(e_adr)
+        ld      a,d
+        call    vwr1
+        pop     de
+en_pc:  ld      a,(r_col)
         cp      e
         ret     z
-en_w:   ld      hl,(e_adr)
-        jp      run_wr
+        ld      hl,(e_adr)
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        ld      a,e
+        jp      vwr1
+
+; rcls: HL = pattern address -> A = the run's class from its colour byte alone: 0 dirt
+; bits, 1 star bits, 2 fire, 3 other (HL kept)
+rcls:   push    hl
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        call    vrd1
+        pop     hl
+        ld      e,a
+        and     $0F
+        ld      c,a                     ; bg
+        ld      a,e
+        rrca
+        rrca
+        rrca
+        rrca
+        and     $0F
+        ld      b,a                     ; fg
+        ld      a,(sy_d)
+        cp      b
+        jr      nz,rcl_1
+        ld      a,(sy_s)
+        cp      c
+        jr      nz,rcl_1
+        xor     a
+        ret
+rcl_1:  ld      a,(sy_t)
+        or      a
+        jr      z,rcl_2
+        cp      b
+        jr      nz,rcl_2
+        ld      a,(sy_s)
+        cp      c
+        jr      nz,rcl_2
+        ld      a,1
+        ret
+rcl_2:  ld      a,b
+        cp      15
+        jr      z,rcl_f
+        cp      11
+        jr      z,rcl_f
+        cp      10
+        jr      z,rcl_f
+        cp      6
+        jr      z,rcl_f
+        cp      13
+        jr      z,rcl_f
+        cp      9
+        jr      z,rcl_f
+        cp      8
+        jr      z,rcl_f
+        ld      a,3
+        ret
+rcl_f:  ld      a,2
+        ret
 
 ; ---- the player's primitives -------------------------------------------------
 ; pix_addr: (fx, fy) in the field -> HL = its run's address, A = its pixel's mask
 pix_addr:
-        ld      a,(fy)
+        ld      a,(fx)
         ld      b,a
         and     7
-        ld      c,a
+        ld      e,a
+        ld      d,0
+        ld      hl,bit8
+        add     hl,de
+        ld      c,(hl)                  ; the pixel's mask
+        ld      a,(fy)
+        ld      d,a
+        and     7
+        ld      e,a
         ld      a,b
+        and     $F8
+        or      e
+        ld      l,a
+        ld      a,d
         rrca
         rrca
         rrca
         and     $1F
         ld      h,a
-        ld      a,(fx)
-        ld      b,a
-        and     $F8
-        or      c
-        ld      l,a
-        ld      a,b
-        and     7
-        ld      b,a
-        ld      a,$80
-        inc     b
-        jr      pa_s
-pa_l:   srl     a
-pa_s:   djnz    pa_l
+        ld      a,c
         ret
 
 ; off_field: Z clear when (fx, fy) is off the 256 x 168 field
@@ -724,7 +810,38 @@ run_apply:
         ld      (a_adr),hl
         ld      a,(fy)
         call    sty
+        ld      a,(fold)                ; fast paths: the colour byte (and the pattern) alone
+        cp      PX_FX
+        jr      nz,ra_f1
+        ld      a,(fv)                  ; fire to sky: nothing to do where there is no fire
+        cp      PX_SKY
+        jr      nz,ra_gen
         ld      hl,(a_adr)
+        call    rcls
+        cp      2
+        ret     c
+        jr      ra_gen
+ra_f1:  cp      PX_SKY                  ; sky to fv over a whole run: pure dirt stays,
+        jr      nz,ra_gen               ; pure sky is written blind
+        ld      a,(a_m)
+        cp      $FF
+        jr      nz,ra_gen
+        ld      hl,(a_adr)
+        call    rcls
+        cp      2
+        jr      nc,ra_gen
+        ld      hl,(a_adr)
+        call    vrd1
+        or      a
+        jr      nz,ra_pd
+        ld      a,(fv)
+        cp      PX_SKY
+        ret     z
+        ld      hl,(a_adr)
+        jp      blind_run
+ra_pd:  cp      $FF
+        ret     z
+ra_gen: ld      hl,(a_adr)
         call    run_dec
         ld      a,(fold)
         or      a
