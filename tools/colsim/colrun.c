@@ -26,6 +26,11 @@
  *   prof LO HI N              N frames, the cycles spent with the PC in LO..HI-1
  *   hist FILE N               N frames, the cycles at each PC, most first
  *   regs                      the CPU's registers, printed
+ *   serve SYM DIR            segments on request: while running, when the byte at SYM is
+ *                             80h|k (k < 32), DIR/segK.bin goes into _script, its length
+ *                             into _seg_len (a word), and SYM back to 0
+ *   vbi SYM                  the host writes the frame count (16 bits, little-endian) at SYM
+ *                             at every frame boundary: a program with no interrupt counts frames
  *   guard                     print the VDP timing guard's count and first faults
  *   echo TEXT                 printed
  *
@@ -101,12 +106,24 @@ static uint64_t pr_cyc, pr_prev, pr_in;
 static uint64_t *pr_hist;
 static int prof_on;
 
+static uint16_t vbi_at;
+static uint64_t vbi_last = ~0ULL;
+
 static int exec_hook(void *ud, adamcore *c, uint16_t pc)
 {
     adamcore_z80_regs r;
     (void)ud;
     adamcore_get_regs(c, &r);
     now_cyc = r.cycles;
+    if (vbi_at) {
+        uint64_t fr;
+        adamcore_debug_beam(c, NULL, &fr);
+        if (fr != vbi_last) {
+            vbi_last = fr;
+            adamcore_poke(c, vbi_at, (uint8_t)fr);
+            adamcore_poke(c, (uint16_t)(vbi_at + 1), (uint8_t)(fr >> 8));
+        }
+    }
     if (prof_on) {
         if (pr_prev) {
             uint64_t d = r.cycles - pr_prev;
@@ -203,9 +220,31 @@ static void guard_report(void)
 }
 
 /* ---- running ---- */
+static char serve_dir[512];
+static uint16_t serve_at, serve_script, serve_len;
+
 static void after(void)
 {
     ++frames;
+    if (serve_dir[0]) {
+        uint8_t r = adamcore_peek(mc, serve_at);
+        if ((r & 0xE0) == 0x80) {
+            char path[600];
+            static uint8_t seg[4096];
+            size_t n, i;
+            FILE *f;
+            snprintf(path, sizeof path, "%s/seg%d.bin", serve_dir, r & 0x7F);
+            f = fopen(path, "rb");
+            if (!f) { perror(path); exit(1); }
+            n = fread(seg, 1, sizeof seg, f);
+            fclose(f);
+            for (i = 0; i < n; ++i)
+                adamcore_poke(mc, (uint16_t)(serve_script + i), seg[i]);
+            adamcore_poke(mc, serve_len, (uint8_t)n);
+            adamcore_poke(mc, (uint16_t)(serve_len + 1), (uint8_t)(n >> 8));
+            adamcore_poke(mc, serve_at, 0);
+        }
+    }
     if (wavf) {
         int16_t buf[736];
         adamcore_render_audio(mc, buf, 736);
@@ -300,7 +339,7 @@ int main(int argc, char **argv)
     }
     cfg.cart_path = argv[1];
     cfg.start_machine = ADAMCORE_MACHINE_CV;
-    cfg.sgm = 0;
+    cfg.sgm = getenv("COLRUN_SGM") != NULL;      /* the harness's tables and script live there */
     cfg.joystick_mode = 1;
     cfg.audio_rate = 44100;
     mc = adamcore_create(&cfg);
@@ -438,6 +477,14 @@ int main(int argc, char **argv)
             adamcore_get_regs(mc, &r);
             printf("PC %04X SP %04X AF %02X%02X BC %02X%02X DE %02X%02X HL %02X%02X IX %04X IY %04X cycles %llu\n",
                    r.pc, r.sp, r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.ix, r.iy, (unsigned long long)r.cycles);
+        } else if (!strcmp(cmd, "serve")) {
+            serve_at = addr_of(a);
+            serve_script = addr_of("_script");
+            serve_len = addr_of("_seg_len");
+            snprintf(serve_dir, sizeof serve_dir, "%s", b);
+        } else if (!strcmp(cmd, "vbi")) {
+            vbi_at = addr_of(a);
+            vbi_last = ~0ULL;
         } else if (!strcmp(cmd, "guard")) {
             guard_report();
         } else if (!strcmp(cmd, "echo")) {
