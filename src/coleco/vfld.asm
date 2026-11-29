@@ -26,7 +26,8 @@
         defc    PX_FX = 3
 
         PUBLIC  fld_plot, fld_swap, fld_get, fld_clear, fld_setup, vd
-        PUBLIC  fx, fy, fv, fold, sy_kind, c3_lossy
+        PUBLIC  fx, fy, fv, fold, sy_kind, c3_lossy, fx1, ex, ey, erx, ery, emode, fent, fncols
+        PUBLIC  fld_ellipse, fld_cols, c3_sweep
 
         defc    RAMB = $7000
         defc    fx = RAMB + 0           ; word
@@ -61,6 +62,40 @@
         defc    c3_n = RAMB + 34
         defc    c3_slot = RAMB + 35
         defc    e_adr = RAMB + 36       ; word
+        defc    sy_ps = RAMB + $3A      ; the (s, d, t) the fire colours were picked for
+        defc    sy_pd = RAMB + $3B
+        defc    sy_pt = RAMB + $3C
+        defc    el_rem = RAMB + $50
+        defc    el_dy = RAMB + $51
+        defc    el_i = RAMB + $52
+        defc    el_hw = RAMB + $53      ; word
+        defc    ex = RAMB + $55         ; word: the ellipse's centre
+        defc    ey = RAMB + $57
+        defc    erx = RAMB + $59
+        defc    ery = RAMB + $5A
+        defc    emode = RAMB + $5B      ; 0 every pixel, 1 sky only, 2 fire becomes sky
+        defc    fx1 = RAMB + $5C        ; word: a span's last column
+        defc    vs_cx = RAMB + $5E
+        defc    vs_cx0 = RAMB + $5F
+        defc    vs_cx1 = RAMB + $60
+        defc    vs_m0 = RAMB + $61
+        defc    vs_m1 = RAMB + $62
+        defc    vs_hi = RAMB + $63
+        defc    vs_ly = RAMB + $64
+        defc    fent = RAMB + $65       ; word: the TERRAIN entries
+        defc    fncols = RAMB + $67
+        defc    g_k = RAMB + $68
+        defc    g_bit = RAMB + $69
+        defc    g_mask = RAMB + $6A
+        defc    g_cur = RAMB + $6B
+        defc    r_cur = RAMB + $6C
+        defc    r_cnt = RAMB + $6D
+        defc    sp_d = RAMB + $6E
+        defc    vr_cx = RAMB + $6F
+        defc    c3_stale = RAMB + $70   ; a blind write may have left a dead CELL3 entry
+        defc    sw_s = RAMB + $71
+        defc    sw_ne = RAMB + $72
+        defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
 skies:  defb    2, 5, 5, 0, 0, 0                ; plain
@@ -117,6 +152,7 @@ fs_m:   ld      a,c
         ld      (sy_d1),a
         ld      a,$FF
         ld      (sy_cy),a
+        ld      (sy_ps),a
         ret
 
 ; sty: A = line y (0-167): the line's s, d, t, fa, fb in RAM (cached by y)
@@ -198,7 +234,25 @@ sy_tw:  ld      b,a
         jr      nz,sy_tok
         xor     1
 sy_tok: ld      (sy_t),a
-sy_nt:  ld      hl,fire_a
+sy_nt:  ld      a,(sy_s)                ; the fire colours depend on (s, d, t) alone
+        ld      hl,sy_ps
+        cp      (hl)
+        jr      nz,sy_pk
+        ld      a,(sy_d)
+        inc     hl
+        cp      (hl)
+        jr      nz,sy_pk
+        ld      a,(sy_t)
+        inc     hl
+        cp      (hl)
+        ret     z
+sy_pk:  ld      a,(sy_s)
+        ld      (sy_ps),a
+        ld      a,(sy_d)
+        ld      (sy_pd),a
+        ld      a,(sy_t)
+        ld      (sy_pt),a
+        ld      hl,fire_a
         call    pick
         ld      (sy_fa),a
         ld      hl,fire_b
@@ -811,3 +865,626 @@ fc_x:   ld      a,b
         cp      168
         jr      nz,fc_y
         ret
+
+; ---- spans: a line's run of pixels --------------------------------------------
+lmask:  defb    $FF, $7F, $3F, $1F, $0F, $07, $03, $01
+rmask:  defb    $80, $C0, $E0, $F0, $F8, $FC, $FE, $FF
+bit8:   defb    $80, $40, $20, $10, $08, $04, $02, $01
+
+; blind_run: HL = a run's address: the whole run becomes fv (no read: a stale
+; CELL3 entry for the run, if it was 3-state, is harmless and swept later)
+blind_run:
+        push    hl
+        ld      a,(sy_d)
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      e,a
+        ld      d,0
+        ld      a,(fv)
+        cp      PX_SKY
+        jr      z,br_w
+        ld      d,$FF
+        cp      PX_DIRT
+        jr      z,br_w
+        ld      a,(sy_fa)
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      e,a
+br_w:   ld      a,1
+        ld      (c3_stale),a
+        pop     hl
+        jp      run_wr
+
+; vspan: line fy, columns fx..fx1 (clipped to the field): the pixels that are
+; fold (any when 0) become fv
+vspan:  ld      a,(fy+1)
+        or      a
+        ret     nz
+        ld      a,(fy)
+        cp      168
+        ret     nc
+        ld      a,(fx+1)
+        bit     7,a
+        jr      z,vs_p0
+        ld      b,0
+        jr      vs_x1c
+vs_p0:  or      a
+        ret     nz
+        ld      a,(fx)
+        ld      b,a
+vs_x1c: ld      a,(fx1+1)
+        bit     7,a
+        ret     nz
+        or      a
+        ld      c,255
+        jr      nz,vs_hv
+        ld      a,(fx1)
+        ld      c,a
+vs_hv:  ld      a,c
+        cp      b
+        ret     c
+        ld      a,b
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      (vs_cx0),a
+        ld      (vs_cx),a
+        ld      a,c
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      (vs_cx1),a
+        ld      a,b
+        and     7
+        ld      e,a
+        ld      d,0
+        ld      hl,lmask
+        add     hl,de
+        ld      a,(hl)
+        ld      (vs_m0),a
+        ld      a,c
+        and     7
+        ld      e,a
+        ld      hl,rmask
+        add     hl,de
+        ld      a,(hl)
+        ld      (vs_m1),a
+        ld      a,(fy)
+        ld      b,a
+        and     7
+        ld      (vs_ly),a
+        ld      a,b
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      (vs_hi),a
+        ld      a,b
+        call    sty
+vs_lp:  ld      a,(vs_cx)
+        ld      b,a
+        ld      c,$FF
+        ld      a,(vs_cx0)
+        cp      b
+        jr      nz,vs_n0
+        ld      a,(vs_m0)
+        and     c
+        ld      c,a
+vs_n0:  ld      a,(vs_cx1)
+        cp      b
+        jr      nz,vs_n1
+        ld      a,(vs_m1)
+        and     c
+        ld      c,a
+vs_n1:  ld      a,b
+        rlca
+        rlca
+        rlca
+        ld      l,a
+        ld      a,(vs_ly)
+        or      l
+        ld      l,a
+        ld      a,(vs_hi)
+        ld      h,a
+        ld      a,(fold)
+        or      a
+        jr      nz,vs_rmw
+        ld      a,c
+        cp      $FF
+        jr      nz,vs_rmw
+        call    blind_run
+        jr      vs_nx
+vs_rmw: ld      a,c
+        call    run_apply
+vs_nx:  ld      a,(vs_cx1)
+        ld      hl,vs_cx
+        cp      (hl)
+        ret     z
+        inc     (hl)
+        jr      vs_lp
+
+; ---- the ellipse (fld.asm's: row dy is erx * q32[dy * 32 / ery] / 64 wide) ------
+q32:    defb    64,64,64,63,63,62,62,61,60,59,57,56,54,53,51,49
+        defb    46,44,41,38,35,32,28,24,20,15,10,5,0,0,0,0,0
+
+; fld_ellipse: the ellipse at (ex, ey), radii erx, ery; emode 0: fv over every
+; pixel, 1: fv over sky, 2: sky over fire
+fld_ellipse:
+        ld      a,(ery)
+        or      a
+        jr      nz,el_r
+        inc     a
+        ld      (ery),a
+el_r:   srl     a
+        ld      (el_rem),a
+        xor     a
+        ld      (el_dy),a
+        ld      (el_i),a
+el_row: ld      a,(el_i)
+        ld      e,a
+        ld      d,0
+        ld      hl,q32
+        add     hl,de
+        ld      e,(hl)
+        ld      a,(erx)
+        call    mul8
+        ld      de,32
+        add     hl,de
+        add     hl,hl
+        add     hl,hl
+        ld      l,h
+        ld      h,0
+        jr      nc,el_h
+        inc     h
+el_h:   ld      (el_hw),hl
+        ld      a,(el_dy)
+        ld      e,a
+        ld      d,0
+        ld      hl,(ey)
+        or      a
+        sbc     hl,de
+        ld      (fy),hl
+        call    erow
+        ld      a,(el_dy)
+        or      a
+        jr      z,el_nx
+        ld      e,a
+        ld      d,0
+        ld      hl,(ey)
+        add     hl,de
+        ld      (fy),hl
+        call    erow
+el_nx:  ld      a,(ery)
+        ld      b,a
+        ld      a,(el_dy)
+        cp      b
+        ret     nc
+        inc     a
+        ld      (el_dy),a
+        ld      a,(el_rem)
+        add     a,32
+        ld      (el_rem),a
+el_i2:  ld      a,(ery)
+        ld      b,a
+        ld      a,(el_rem)
+        cp      b
+        jr      c,el_row
+        sub     b
+        ld      (el_rem),a
+        ld      a,(el_i)
+        cp      32
+        jr      nc,el_i2
+        inc     a
+        ld      (el_i),a
+        jr      el_i2
+
+erow:   ld      hl,(ex)
+        ld      de,(el_hw)
+        or      a
+        sbc     hl,de
+        ld      (fx),hl
+        ld      hl,(ex)
+        add     hl,de
+        ld      (fx1),hl
+        ld      a,(emode)
+        or      a
+        jr      nz,er_1
+        xor     a
+        ld      (fold),a
+        jp      vspan
+er_1:   cp      1
+        jr      nz,er_2
+        ld      a,PX_SKY
+        ld      (fold),a
+        jp      vspan
+er_2:   ld      a,PX_FX
+        ld      (fold),a
+        ld      a,PX_SKY
+        ld      (fv),a
+        jp      vspan
+
+mul8:   ld      hl,0
+        ld      d,0
+        ld      b,8
+m8_l:   add     hl,hl
+        rlca
+        jr      nc,m8_n
+        add     hl,de
+m8_n:   djnz    m8_l
+        ret
+
+; ---- a settle: TERRAIN column entries into the columns from fx ----------------
+        defc    I_P = 0                 ; 2: the entry's next end
+        defc    I_K = 2                 ; ends left
+        defc    I_V = 3                 ; the run's value: 0 sky, 1 dirt
+        defc    I_E = 4                 ; its end (the field's lines at most)
+        defc    I_M = 5                 ; its column's bit in the byte
+        defc    I_SIZE = 6
+        defc    FLINES = 168
+
+; fld_cols: fncols columns from fx on become the entries at fent (fx, fent
+; past them after); the columns that share a run are written together
+fld_cols:
+        ld      a,(fncols)
+        or      a
+        ret     z
+cs_next:
+        ld      a,(fx)
+        and     7
+        ld      b,a
+        ld      a,8
+        sub     b
+        ld      hl,fncols
+        cp      (hl)
+        jr      c,cs_k
+        ld      a,(hl)
+cs_k:   ld      (g_k),a
+        call    group
+        ld      a,(g_k)
+        ld      e,a
+        ld      d,0
+        ld      hl,(fx)
+        add     hl,de
+        ld      (fx),hl
+        ld      a,(fncols)
+        sub     e
+        ld      (fncols),a
+        jr      nz,cs_next
+        ret
+
+group:  ld      a,(fx)
+        and     7
+        ld      hl,bit8
+        ld      e,a
+        ld      d,0
+        add     hl,de
+        ld      a,(hl)
+        ld      (g_bit),a
+        xor     a
+        ld      (g_mask),a
+        ld      hl,its
+        ld      a,(g_k)
+        ld      b,a
+gi_l:   push    bc
+        push    hl
+        ld      a,(g_bit)
+        push    hl
+        ld      de,I_M
+        add     hl,de
+        ld      (hl),a
+        pop     hl
+        ld      c,a
+        ld      a,(g_mask)
+        or      c
+        ld      (g_mask),a
+        ld      a,c
+        srl     a
+        ld      (g_bit),a
+        call    iinit
+        ld      e,a
+        ld      d,0
+        ld      hl,(fent)
+        add     hl,de
+        ld      (fent),hl
+        pop     hl
+        ld      de,I_SIZE
+        add     hl,de
+        pop     bc
+        djnz    gi_l
+        xor     a
+        ld      (g_cur),a
+gl_m:   ld      hl,its
+        ld      a,(g_k)
+        ld      b,a
+        ld      c,FLINES
+        ld      e,0
+gl_e:   push    hl
+        inc     hl
+        inc     hl
+        inc     hl
+        ld      a,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        or      a
+        jr      z,gl_s
+        ld      a,(hl)
+        or      e
+        ld      e,a
+gl_s:   ld      a,d
+        cp      c
+        jr      nc,gl_n
+        ld      c,a
+gl_n:   pop     hl
+        push    de
+        ld      de,I_SIZE
+        add     hl,de
+        pop     de
+        djnz    gl_e
+        ld      a,(g_cur)
+        cp      c
+        jr      nc,gl_adv
+        ld      (r_cur),a
+        ld      a,c
+        ld      (r_cnt),a
+        ld      a,e
+        ld      (sp_d),a
+        push    bc
+        call    vrows
+        pop     bc
+gl_adv: ld      a,c
+        ld      (g_cur),a
+        cp      FLINES
+        ret     nc
+        ld      hl,its
+        ld      a,(g_k)
+        ld      b,a
+ga_l:   push    hl
+        ld      de,I_E
+        add     hl,de
+        ld      a,(g_cur)
+        cp      (hl)
+        pop     hl
+        jr      c,ga_n
+        call    inext
+ga_n:   ld      de,I_SIZE
+        add     hl,de
+        djnz    ga_l
+        jr      gl_m
+
+; iinit: iterator HL reads the entry at fent; A = its length (keeps HL, B)
+iinit:  push    hl
+        ld      de,(fent)
+        inc     hl
+        inc     hl
+        ld      (hl),0
+        inc     hl
+        ld      (hl),0
+        dec     hl
+        dec     hl
+        dec     hl
+        ld      a,(de)
+        cp      $F0
+        jr      z,ii_e
+        jr      c,ii_p
+        and     $0F
+        add     a,a
+        ld      c,a
+        inc     de
+        ld      (hl),e
+        inc     hl
+        ld      (hl),d
+        inc     hl
+        ld      (hl),c
+        dec     hl
+        dec     hl
+        call    iload
+        ld      a,c
+        inc     a
+        pop     hl
+        ret
+ii_p:   ld      (hl),e
+        inc     hl
+        ld      (hl),d
+        inc     hl
+        ld      (hl),1
+        dec     hl
+        dec     hl
+ii_e:   call    iload
+        ld      a,1
+        pop     hl
+        ret
+
+inext:  push    hl
+        inc     hl
+        inc     hl
+        inc     hl
+        ld      a,(hl)
+        xor     1
+        ld      (hl),a
+        pop     hl
+iload:  push    hl
+        push    bc
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      a,(hl)
+        ld      c,FLINES
+        or      a
+        jr      z,il_s
+        dec     (hl)
+        ld      a,(de)
+        inc     de
+        dec     hl
+        ld      (hl),d
+        dec     hl
+        ld      (hl),e
+        inc     hl
+        inc     hl
+        cp      FLINES+1
+        jr      nc,il_s
+        ld      c,a
+il_s:   inc     hl
+        inc     hl
+        ld      (hl),c
+        pop     bc
+        pop     hl
+        ret
+
+; vrows: lines r_cur .. r_cnt-1 of the group's run column (fx >> 3): the group's
+; columns (g_mask) become sp_d's bits, no fire; a whole run (mask FF) is written blind
+vrows:  ld      a,(fx)
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      (vr_cx),a
+vr_l:   ld      a,(r_cur)
+        ld      hl,r_cnt
+        cp      (hl)
+        ret     nc
+        ld      (fy),a
+        call    sty
+        ld      a,(vr_cx)
+        rlca
+        rlca
+        rlca
+        ld      l,a
+        ld      a,(fy)
+        and     7
+        or      l
+        ld      l,a
+        ld      a,(fy)
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      h,a
+        ld      a,(g_mask)
+        cp      $FF
+        jr      nz,vr_rmw
+        push    hl
+        ld      a,(sy_d)
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      e,a
+        ld      a,(sp_d)
+        ld      d,a
+        pop     hl
+        ld      a,1
+        ld      (c3_stale),a
+        call    run_wr
+        jr      vr_n
+vr_rmw: ld      (a_adr),hl
+        call    run_dec
+        ld      a,(g_mask)
+        cpl
+        ld      e,a
+        ld      a,b
+        and     e
+        ld      b,a
+        ld      a,c
+        and     e
+        ld      c,a
+        ld      a,(g_mask)
+        ld      e,a
+        ld      a,(sp_d)
+        and     e
+        or      c
+        ld      c,a
+        ld      hl,(a_adr)
+        call    run_enc
+vr_n:   ld      hl,r_cur
+        inc     (hl)
+        jr      vr_l
+
+; ---- CELL3's sweep ------------------------------------------------------------
+; vrd1: HL = VRAM address -> A = the byte
+vrd1:   call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        out     (VDP_CTRL),a
+        call    vd
+        in      a,(VDP_DATA)
+        ret
+
+; c3_sweep: when a blind write may have left dead entries: every entry whose run
+; no longer wears a set-B colour is dropped. Slots 127 .. 0: a dead entry (or a
+; tombstone) right before an empty slot becomes empty itself, so chains shrink.
+c3_sweep:
+        ld      a,(c3_stale)
+        or      a
+        ret     z
+        xor     a
+        ld      (c3_stale),a
+        ld      (sw_ne),a               ; (slot 0 follows slot 127: not known empty)
+        ld      a,127
+        ld      (sw_s),a
+sw_lp:  ld      a,(sw_s)
+        call    c3_addr
+        call    vrd3                    ; B = key lo, C = key hi
+        ld      a,c
+        cp      $FF
+        jr      nz,sw_key
+        ld      a,b                     ; FF FF: empty; FE FF: a tombstone
+        cp      $FF
+        jr      nz,sw_tomb
+        ld      a,1
+        ld      (sw_ne),a
+        jr      sw_nx
+sw_key: ld      h,c                     ; a live entry: is its run still set B?
+        ld      l,b
+        ld      de,$2000
+        add     hl,de
+        call    vrd1
+        rrca
+        rrca
+        rrca
+        rrca
+        and     $0F
+        cp      6
+        jr      z,sw_live
+        cp      13
+        jr      z,sw_live
+        cp      9
+        jr      z,sw_live
+        cp      8
+        jr      z,sw_live
+sw_tomb:
+        ld      a,(sw_s)                ; dead: empty before an empty slot, else a tombstone
+        call    c3_addr
+        ld      a,(sw_ne)
+        or      a
+        ld      b,$FE
+        jr      z,sw_wr
+        ld      b,$FF
+sw_wr:  ld      c,$FF
+        ld      e,0
+        call    vwr3
+        ld      a,(sw_ne)
+        jr      sw_nx
+sw_live:
+        xor     a
+        ld      (sw_ne),a
+sw_nx:  ld      hl,sw_s
+        ld      a,(hl)
+        or      a
+        ret     z
+        dec     (hl)
+        jr      sw_lp

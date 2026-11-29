@@ -22,6 +22,67 @@ start:  di
         out     ($BF),a
         ld      a,$FF
         ld      (sy_cy),a
+        IFDEF   ELLT
+        ; ELLT: NOPS random ellipses (centre, radii, mode, value), the clipped ones too
+        ld      hl,$ACE1
+        ld      (rng),hl
+        ld      bc,NOPS
+el_lp:  push    bc
+        call    rnd
+        ld      a,l                     ; ex = r & 255 (the right side clips)
+        ld      (ex),a
+        xor     a
+        ld      (ex+1),a
+        ld      a,h                     ; ey = 8 + (r >> 8 & 127)
+        and     127
+        add     a,8
+        ld      (ey),a
+        xor     a
+        ld      (ey+1),a
+        call    rnd
+        ld      a,l                     ; erx = 3 + (r & 31)
+        and     31
+        add     a,3
+        ld      (erx),a
+        ld      a,h                     ; ery = 3 + (r >> 8 & 31)
+        and     31
+        add     a,3
+        ld      (ery),a
+        call    rnd
+        ld      a,l                     ; emode = r & 3 (3 -> 0)
+        and     3
+        cp      3
+        jr      c,el_m
+        xor     a
+el_m:   ld      (emode),a
+        ld      a,h                     ; fv = 1 + (r >> 8 & 3) % 3
+        and     3
+        cp      3
+        jr      c,el_v
+        xor     a
+el_v:   inc     a
+        ld      (fv),a
+        call    fld_ellipse
+        call    c3_sweep
+        pop     bc
+        dec     bc
+        ld      a,b
+        or      c
+        jr      nz,el_lp
+        IFDEF   COLT
+        ld      hl,coldata              ; then a settle over what the ellipses left
+        ld      (fent),hl
+        ld      hl,FX0
+        ld      (fx),hl
+        ld      a,NCOLS
+        ld      (fncols),a
+        call    fld_cols
+        call    c3_sweep
+        ENDIF
+        ld      a,$AA
+        ld      (done),a
+        halt
+        ENDIF
         IFDEF   BENCH
         ; BENCH 1: NOPS x (plot DIRT, plot SKY) on plain runs; BENCH 2: the run holds
         ; sky, dirt and fire, NOPS x (plot SKY, plot DIRT) at a third pixel; BENCH 3: get
@@ -195,6 +256,10 @@ vi_n:   ld      a,c
 vregs:  defb    $02, $80, $06, $FF, $03, $36, $03, $01
 
 nmi:    retn
+
+        IFDEF   COLT
+        INCLUDE "coldata.inc"
+        ENDIF
 
         INCLUDE "vfld.asm"
 
