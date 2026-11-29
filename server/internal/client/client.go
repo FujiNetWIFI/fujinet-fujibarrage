@@ -180,6 +180,12 @@ var Atari7800 = project.Caps{FieldW: 160, FieldH: 168, Par: 109, Hz: 60, TankW: 
 var Studio2 = project.Caps{FieldW: 64, FieldH: 108, Par: 210, Hz: 60, TankW: 3, TankH: 4, Buf: 1536,
 	Bands: 0, Slots: project.PlatSlots(proto.PlatStudio2), Flags: proto.CapHold, Plat: proto.PlatStudio2}
 
+// Coleco is the stock ColecoVision client's shape: the Adam's picture (256x168
+// in Graphics II) in 1K of RAM, the VRAM picture being the field's model; the
+// script buffer is spare VRAM (Buf is settled by the M0 spike), six shell tracks.
+var Coleco = project.Caps{FieldW: 256, FieldH: 168, Par: 73, Hz: 60, TankW: 7, TankH: 5, Buf: 576,
+	Bands: 0, Slots: project.PlatSlots(proto.PlatColeco), Flags: proto.CapHold, Plat: proto.PlatColeco}
+
 // Hello sits down in room as name, with these capabilities.
 func (c *Client) Hello(room, name string, caps project.Caps, flags byte) error {
 	c.Caps = caps

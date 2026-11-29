@@ -1,0 +1,5 @@
+SMS: shop display swaths of orange looks terrible.
+SMS: why are there random bits of underline?
+SMS: sometime s the selection bar goes yellow
+SMS: multi line balloons don't round correctly (they look swapped)
+SMS: digits occasionally get incorrect color attribute (looks like VRAM writes taking too long?)

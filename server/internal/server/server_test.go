@@ -207,6 +207,12 @@ func TestAtari7800GameAgainstBots(t *testing.T) {
 }
 
 // The Studio II's shape: 64x108, six shell tracks, CAP_HOLD, a 1.5K buffer.
+func TestColecoGameAgainstBots(t *testing.T) {
+	for _, mode := range []int{60, 50} {
+		botGame(t, client.Coleco, mode)
+	}
+}
+
 func TestStudio2GameAgainstBots(t *testing.T) {
 	for mode := 0; mode < 3; mode++ {
 		botGame(t, client.Studio2, mode)
