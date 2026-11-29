@@ -178,7 +178,54 @@ func (p *pool) update(v *view.View) {
 	}
 }
 
-var pools bool
+// runs counts, for the ColecoVision's VRAM-as-model field, the 8-pixel runs
+// (one cell's pixel line) holding all three values (sky, dirt, fire: the CELL3
+// table's entries) and, for sizing the fire cycling, the runs holding any fire.
+type runs struct {
+	w, h         int
+	max3, maxFx  int
+	frames, over int // frames counted; frames with more 3-state runs than the table
+}
+
+// cell3 is the table's capacity (the plan's 64 entries of 3 bytes).
+const cell3 = 64
+
+func (r *runs) update(v *view.View) {
+	n3, nf := 0, 0
+	for y := 0; y < r.h; y++ {
+		for cx := 0; cx < r.w/8; cx++ {
+			var has [3]bool
+			for x := 0; x < 8; x++ {
+				switch v.At(cx*8+x, y) {
+				case view.PxSky:
+					has[0] = true
+				case view.PxDirt:
+					has[1] = true
+				case view.PxFx:
+					has[2] = true
+				}
+			}
+			if has[2] {
+				nf++
+				if has[0] && has[1] {
+					n3++
+				}
+			}
+		}
+	}
+	r.frames++
+	if n3 > cell3 {
+		r.over++
+	}
+	if n3 > r.max3 {
+		r.max3 = n3
+	}
+	if nf > r.maxFx {
+		r.maxFx = nf
+	}
+}
+
+var pools, runs3 bool
 
 type result struct {
 	scene string
@@ -209,12 +256,16 @@ func run(c project.Caps, seed uint64, wp world.Params, ceiling bool, shots, weap
 	ms := make([]*model, len(looks))
 	for i, l := range looks {
 		ms[i] = newModel(l, c.FieldW, c.FieldH)
-		if !pools {
+		if !pools && !runs3 {
 			ms[i].update(v)
 		}
 	}
 	pl0 := &pool{w: c.FieldW, h: c.FieldH}
-	if pools {
+	rn := &runs{w: c.FieldW, h: c.FieldH}
+	if runs3 {
+		ms = nil
+		rn.update(v)
+	} else if pools {
 		ms = nil
 		pl0.update(v)
 	}
@@ -258,7 +309,9 @@ func run(c project.Caps, seed uint64, wp world.Params, ceiling bool, shots, weap
 				for _, m := range ms {
 					m.update(v)
 				}
-				if pools {
+				if runs3 {
+					rn.update(v)
+				} else if pools {
 					pl0.update(v)
 				}
 				if !more {
@@ -269,10 +322,15 @@ func run(c project.Caps, seed uint64, wp world.Params, ceiling bool, shots, weap
 			for _, m := range ms {
 				m.update(v)
 			}
-			if pools {
+			if runs3 {
+				rn.update(v)
+			} else if pools {
 				pl0.update(v)
 			}
 		}
+	}
+	if runs3 {
+		return []int{rn.max3, rn.maxFx, rn.over}
 	}
 	if pools {
 		return []int{pl0.max, pl0.maxF, pl0.d0}
@@ -292,6 +350,7 @@ func main() {
 	games := flag.Int("games", 40, "bot games per terrain kind")
 	gshots := flag.Int("gshots", 30, "shots per bot game")
 	flag.BoolVar(&pools, "pools", false, "the cell store's blocks (the NES), not tiles")
+	flag.BoolVar(&runs3, "runs3", false, "the ColecoVision's CELL3: 8-pixel runs holding sky, dirt and fire, and runs with fire")
 	flag.Parse()
 	c := project.Caps{FieldW: *w, FieldH: *h, Hz: 60, Par: 73, Buf: 1536, TankW: 7, TankH: 5, Plat: proto.PlatSms}
 	type task struct {
@@ -342,6 +401,9 @@ func main() {
 	}
 	if pools {
 		names = []string{"blocks", "fire", "sky/dirt"}
+	}
+	if runs3 {
+		names = []string{"3-state", "fire-runs", "frames>64"}
 	}
 	fmt.Printf("%-28s %s\n", "scene", strings.Join(names, " "))
 	for i := range names {
