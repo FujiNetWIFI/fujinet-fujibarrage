@@ -436,8 +436,8 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "regs")) {
             adamcore_z80_regs r;
             adamcore_get_regs(mc, &r);
-            printf("PC %04X SP %04X AF %02X%02X BC %02X%02X DE %02X%02X HL %02X%02X IX %04X IY %04X\n",
-                   r.pc, r.sp, r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.ix, r.iy);
+            printf("PC %04X SP %04X AF %02X%02X BC %02X%02X DE %02X%02X HL %02X%02X IX %04X IY %04X cycles %llu\n",
+                   r.pc, r.sp, r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l, r.ix, r.iy, (unsigned long long)r.cycles);
         } else if (!strcmp(cmd, "guard")) {
             guard_report();
         } else if (!strcmp(cmd, "echo")) {

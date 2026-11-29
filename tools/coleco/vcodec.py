@@ -52,8 +52,6 @@ def encode(y, px, s, d, t, cell3, key, phase=0):
     ns = sum(v == SKY for v in px)
     if not any(fx):
         cell3.e.pop(key, None)
-        if t is not None and nd == 0:
-            return None  # a star pattern is the caller's (stars are decided by hash): see test
         pat = 0
         for i, v in enumerate(px):
             pat |= (v == DIRT) << (7 - i)

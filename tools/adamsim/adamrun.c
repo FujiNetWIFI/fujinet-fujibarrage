@@ -114,6 +114,45 @@ static int prof_hook(void *ud, adamcore *c, uint16_t pc)
     return 0;
 }
 
+/* ---- calls: how often the PC enters each listed symbol (the field's primitives),
+ *      and the spans' and settles' sizes (read from fld.asm's argument words) ---- */
+#define NCALL 16
+static uint16_t cl_pc[NCALL];
+static char cl_name[NCALL][64];
+static unsigned long cl_n[NCALL];
+static int cl_k;
+static unsigned long cl_partial, cl_full, cl_cols, cl_pix;
+static uint16_t cl_fx, cl_fx1, cl_ncols;
+
+static int calls_hook(void *ud, adamcore *c, uint16_t pc)
+{
+    int i;
+    (void)ud;
+    for (i = 0; i < cl_k; ++i)
+        if (pc == cl_pc[i]) {
+            ++cl_n[i];
+            if (strstr(cl_name[i], "span")) {
+                int x0 = (int16_t)(adamcore_peek(c, cl_fx) | adamcore_peek(c, (uint16_t)(cl_fx + 1)) << 8);
+                int x1 = (int16_t)(adamcore_peek(c, cl_fx1) | adamcore_peek(c, (uint16_t)(cl_fx1 + 1)) << 8);
+                int c0, c1, n;
+                if (x0 < 0) x0 = 0;
+                if (x1 > 255) x1 = 255;
+                if (x1 >= x0) {
+                    c0 = x0 >> 3; c1 = x1 >> 3; n = c1 - c0 + 1;
+                    cl_pix += (unsigned long)(x1 - x0 + 1);
+                    if (n == 1) {
+                        ++cl_partial;
+                    } else {
+                        cl_partial += ((x0 & 7) != 0) + ((x1 & 7) != 7);
+                        cl_full += n - ((x0 & 7) != 0) - ((x1 & 7) != 7);
+                    }
+                }
+            } else if (strstr(cl_name[i], "cols"))
+                cl_cols += adamcore_peek(c, cl_ncols) | adamcore_peek(c, (uint16_t)(cl_ncols + 1)) << 8;
+        }
+    return 0;
+}
+
 /* ---- running ---- */
 static char serve_dir[512];
 static uint16_t serve_at, serve_script, serve_len;
@@ -407,6 +446,34 @@ int main(int argc, char **argv)
                 printf("prof %s..%s: %llu cycles over %ld frames, %llu times in\n", a, b,
                        (unsigned long long)pr_cyc, n, (unsigned long long)pr_in);
             }
+        } else if (!strcmp(cmd, "calls")) {
+            /* calls N SYM...: N frames; the entries into each symbol; a symbol with
+             * "span" in its name also totals its partial/full cells, "cols" its columns */
+            long n = strtol(a, NULL, 0), j;
+            char *p = strstr(line, a);
+            char *tok;
+            int ch;
+            cl_k = 0;
+            p += strlen(a);
+            for (tok = strtok(p, " \t\r\n"); tok && cl_k < NCALL; tok = strtok(NULL, " \t\r\n")) {
+                cl_pc[cl_k] = addr_of(tok);
+                snprintf(cl_name[cl_k], sizeof cl_name[0], "%s", tok);
+                cl_n[cl_k++] = 0;
+            }
+            cl_fx = addr_of("_fx");
+            cl_fx1 = addr_of("_fx1");
+            cl_ncols = addr_of("_fld_ncols");
+            cl_partial = cl_full = cl_cols = cl_pix = 0;
+            adamcore_set_exec_hook(mc, calls_hook, NULL);
+            for (j = 0; j < n; ++j) {
+                adamcore_debug_run(mc, 0, 0, &ch);
+                after();
+            }
+            adamcore_set_exec_hook(mc, NULL, NULL);
+            for (j = 0; j < cl_k; ++j)
+                printf("calls %s %lu\n", cl_name[j], cl_n[j]);
+            printf("calls span-cells partial %lu full %lu pixels %lu columns %lu\n",
+                   cl_partial, cl_full, cl_pix, cl_cols);
         } else if (!strcmp(cmd, "regs")) {
             adamcore_z80_regs r;
             adamcore_get_regs(mc, &r);

@@ -21,3 +21,4 @@ tools/adamsim/adamrun
 tools/smssim/smsrun
 tools/nessim/nesrun
 tools/colsim/colrun
+src/coleco/*.o
