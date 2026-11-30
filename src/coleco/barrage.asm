@@ -233,6 +233,7 @@ fcjmp:  push    hl
         INCLUDE "vfld.asm"
         INCLUDE "field.asm"
         INCLUDE "aim.asm"
+        INCLUDE "items.asm"
         INCLUDE "player.asm"
         INCLUDE "main.asm"
 

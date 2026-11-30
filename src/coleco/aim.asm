@@ -12,6 +12,9 @@ aim_tick:
         ld      a,(fieldon)
         or      a
         ret     z
+        ld      a,(itmode)              ; the items line has the disc and FIRE
+        or      a
+        ret     nz
         ld      hl,ST_V+OFF_PHASE       ; our turn: the aim phase, the turn ours
         call    vget
         cp      PH_AIM
@@ -188,13 +191,17 @@ aim_fire:
         ld      (aargs+2),a
         ld      a,(aimw)
         ld      (aargs+3),a
-        ld      a,I_NONE
+        ld      a,(guide)
         ld      (aargs+4),a
-        ld      a,NO_SEAT
+        ld      a,(target)
         ld      (aargs+5),a
         ld      b,ACT_FIRE
         ld      c,6
         call    actq
+        ld      a,I_NONE                ; (spent)
+        ld      (guide),a
+        ld      a,NO_SEAT
+        ld      (target),a
         xor     a
         ld      (wasmine),a             ; (the turn is spent)
         ret

@@ -1,0 +1,67 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 600
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+pad STD_JOY1 0x04
+wait 6
+wait 30
+snap end

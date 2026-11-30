@@ -95,6 +95,7 @@ pl1:    call    frame
         ld      a,(nevt)                ; a new state: the tanks and the HUD again
         and     EV_STATE
         call    nz,field_update
+        call    items_tick              ; the items line / defence window
         call    aim_tick                ; our turn: the disc aims, FIRE shoots
         ld      a,(segrdy)              ; a segment whole: play it (the server holds for our D)
         or      a

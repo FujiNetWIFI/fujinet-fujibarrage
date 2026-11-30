@@ -1,0 +1,158 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 600
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+pad STD_JOY1 0x04
+wait 14
+wait 30
+snap end
+pad STD_JOY1 0x40
+wait 14
+pad STD_JOY1 0x01
+wait 14
+pad STD_JOY1 0x40
+wait 14
+pad STD_JOY1 0x01
+wait 14
+pad STD_JOY1 0x40
+wait 14
+pad STD_JOY1 0x01
+wait 14
+pad STD_JOY1 0x40
+wait 14
+pad STD_JOY1 0x01
+wait 14
+pad STD_JOY1 0x40
+wait 14
+wait 20
+snap bought
+pad STD_KEYPAD1 0x0400
+wait 300
+snap def
+pad STD_JOY1 0x02
+wait 20
+snap right
+pad STD_JOY1 0x02
+wait 20
+snap right2
+pad STD_JOY1 0x40
+wait 90
+snap used
+pad STD_KEYPAD1 0x0400
+wait 200
+snap done
+wait 200
+snap aim
+pad STD_JOY1 0x02
+pad STD_KEYPAD1 0x0200
+wait 20
+snap star

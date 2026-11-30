@@ -484,6 +484,9 @@ hu5:    ld      a,c
         ld      de,1*256
         ld      c,$F1
         call    hud_at
+        ld      a,(itmode)              ; the items line has row 2
+        or      a
+        jp      nz,it_draw
         ld      de,hbuf                 ; row 2: WIND +/-nnn  TIME nnn
         ld      hl,s_wind
         call    hb_str

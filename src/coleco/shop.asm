@@ -96,7 +96,7 @@ d32t:   defw    1000000000 % 65536, 1000000000 / 65536
         defw    100000000 % 65536, 100000000 / 65536
         defw    10000000 % 65536, 10000000 / 65536
         defw    1000000 % 65536, 1000000 / 65536
-        defw    100000, 0
+        defw    100000 % 65536, 100000 / 65536
         defw    10000, 0
         defw    1000, 0
         defw    100, 0
@@ -744,6 +744,26 @@ s_wgame: defb   " WINS THE GAME!", 0
 s_rhead: defb   " NAME          WINS     SCORE", 0
 s_bot3: defb    "BOT", 0
 s_hum:  defb    0
+
+; itname: A = an item, DE = where: its name (12 characters at most), DE past it (no NUL)
+itname: push    de
+        call    ci_rec
+        pop     de
+        ld      bc,6
+        add     hl,bc
+        ld      a,(hl)
+        inc     hl
+        ld      h,(hl)
+        ld      l,a
+        ld      b,12
+itn1:   ld      a,(hl)
+        or      a
+        ret     z
+        ld      (de),a
+        inc     de
+        inc     hl
+        djnz    itn1
+        ret
 
         include "cat.inc"
 
