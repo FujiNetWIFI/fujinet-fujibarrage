@@ -5,7 +5,7 @@ import re, sys, bisect
 names = """fld_setup sty pick run_rd run_wr vrd3 vwr3 vwr1 c3_addr c3_look c3_get c3_put c3_del run_dec pop8
 run_enc pix_addr off_field rcls run_apply fld_plot fld_swap fld_get fld_clear blind_run vspan cell_mask cellhl
 full_next full_gen full_blind full_sky full_fire fld_ellipse erow mul8 fld_cols group iinit inext iload vrows
-vrd1 c3_sweep vd start play_segment _c_op
+vrd1 c3_sweep fr_mark fr_test fr_loc fire_rows_clear col_of cell_blind vd start play_segment _c_op
 _ply_reset _ply_step _ply_draw _ply_end setp adv ply_reset ply_step op o_end o_wait o_arc o_stop o_path o_flow
 o_beam o_wind o_shake o_blast o_settle elen settle anim elargs ply_draw scale ply_end
 _ops_beams_off xyat phead pleave ops_path pstep sext fcells fshow fend ops_flow fstep lplot bline boff ops_beam

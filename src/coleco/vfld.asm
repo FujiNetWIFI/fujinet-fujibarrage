@@ -108,6 +108,8 @@
         defc    cb_y = RAMB + $7E
         defc    cb_fire = RAMB + $7F
         defc    fr_rows = RAMB + $80    ; 3 bytes: the cell rows where fire may have been drawn
+        defc    cb_buf = RAMB + $90     ; 8 bytes: a cell's pattern bytes
+        defc    cb_adr = RAMB + $98     ; word
         defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
@@ -1758,25 +1760,30 @@ vr_l:   ld      a,(r_cur)
         ld      hl,r_cnt
         cp      (hl)
         ret     nc
-        ld      b,a                     ; a whole cell (8 lines) of a whole run: in bursts
-        and     7
+        and     7                       ; a whole cell (8 lines) inside the segment: in bursts
         jr      nz,vr_ln
-        ld      a,(g_mask)
-        cp      $FF
-        jr      nz,vr_ln
-        ld      a,b
+        ld      a,(r_cur)
         add     a,8
         ld      hl,r_cnt
         cp      (hl)
-        jr      c,vr_cb
+        jr      c,vr_c8
         jr      nz,vr_ln
-vr_cb:  ld      a,b
-        call    cell_blind
+vr_c8:  ld      a,(g_mask)
+        cp      $FF
+        jr      z,vr_cb
+        ld      a,(r_cur)               ; part of a run: only where no fire (nor star) may be
+        call    fr_test
+        jr      nz,vr_ln
         ld      a,(r_cur)
+        call    cell_part
+        jr      vr_c8n
+vr_cb:  ld      a,(r_cur)
+        call    cell_blind
+vr_c8n: ld      a,(r_cur)
         add     a,8
         ld      (r_cur),a
         jp      vr_l
-vr_ln:  ld      a,b
+vr_ln:  ld      a,(r_cur)
         ld      (fy),a
         call    sty
         ld      a,(fy)
@@ -1883,10 +1890,70 @@ fr_loc: rrca
 
 ; fire_rows_clear: the shot is over and the fire gone: every run is plain again
 fire_rows_clear:
-        xor     a
-        ld      (fr_rows),a
+        ld      a,(sy_kind)             ; (a star sky's runs are not plain: every row stays flagged)
+        cp      2
+        ld      a,0
+        jr      nz,fc_fl
+        ld      a,$FF
+fc_fl:  ld      (fr_rows),a
         ld      (fr_rows+1),a
         ld      (fr_rows+2),a
+        ret
+
+; cell_part: A = a cell's first line, its row fire-free (every run plain): the group's
+; columns of its 8 pattern bytes become sp_d's bits: read in a burst, merged, written back
+cell_part:
+        ld      (cb_y),a
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      h,a
+        ld      a,(vr_cx8)
+        ld      l,a
+        ld      (cb_adr),hl
+        call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        out     (VDP_CTRL),a
+        call    vd
+        ld      hl,cb_buf
+        ld      b,8
+cp_r:   in      a,(VDP_DATA)
+        ld      (hl),a
+        inc     hl
+        call    vd
+        djnz    cp_r
+        ld      hl,cb_buf
+        ld      a,(g_mask)
+        ld      c,a
+        cpl
+        ld      e,a
+        ld      a,(sp_d)
+        and     c
+        ld      d,a
+        ld      b,8
+cp_m:   ld      a,(hl)
+        and     e
+        or      d
+        ld      (hl),a
+        inc     hl
+        djnz    cp_m
+        ld      hl,(cb_adr)
+        call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        or      $40
+        out     (VDP_CTRL),a
+        ld      hl,cb_buf
+        ld      b,8
+cp_w:   ld      a,(hl)
+        out     (VDP_DATA),a
+        inc     hl
+        call    vd
+        djnz    cp_w
         ret
 
 ; col_of: A = line y -> A = the plain colour (dirt on sky) of that line; clobbers BC, DE, HL.
