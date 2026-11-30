@@ -1,0 +1,15 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3650
+snap before
+pad STD_JOY1 0x40
+wait 100
+snap fx1
+wait 80
+snap fx2
+waitfor INSCR 1 1200
+waitfor INSCR 0 1200
+snap after
+peek NBAD

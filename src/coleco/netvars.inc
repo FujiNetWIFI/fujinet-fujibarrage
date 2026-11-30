@@ -83,6 +83,10 @@ aimh:   defs    1
 aimt:   defs    1
 aimd:   defs    1
 wasmine: defs   1
+spr_dirty: defs 1                      ; the ops moved or killed a tank: redraw the sprites
+hud_dirty: defs 1                       ; ... changed our energy: redraw the HUD
+flash_n: defs   1                       ; the flash: frames left, and whether it is on
+flash_on: defs  1
 scr:    defs    1                       ; the screen the phase wants (0 a note, S_FIELD, FF none yet)
 gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
 gcols:  defs    1                       ;  place, how many columns, the first column

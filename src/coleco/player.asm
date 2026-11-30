@@ -37,17 +37,87 @@ op2v:   ld      de,opbuf
         add     hl,de
         ret
 
-; _c_op: ops 30h-3Ah but wind and shake: the op byte is at (sp+2). Its arguments' length is added to
-; _ply_pc. M3a: the lengths only (the tanks, the balloons, the sound and the damage come next).
+; seat_v: A = a seat (below SEATS) -> HL = its record in the VRAM state
+seat_v: ld      e,a
+        add     a,a
+        add     a,a
+        add     a,a
+        ld      d,a                     ; 8 s
+        add     a,a                     ; 16 s
+        add     a,d                     ; 24 s
+        add     a,e                     ; 25 s
+        ld      l,a
+        ld      h,0
+        ld      de,ST_V+OFF_SEATS
+        add     hl,de
+        ret
+
+; _c_op: ops 30h-3Ah but wind and shake: the op byte is at (sp+2); its arguments are in opbuf (the
+; op's copy: opbuf[0] the op, opbuf[1] the seat). The tanks, the damage and the flash are written
+; into the state's copy in VRAM (the sprites and the HUD are drawn from it by c_fx); TALK, SOUND
+; and SHIELD only advance. Then the arguments' length is added to _ply_pc.
 _c_op:  ld      hl,2
         add     hl,sp
         ld      a,(hl)
+        ld      c,a                     ; C: the op
+        ld      a,(opbuf+1)
+        ld      b,a                     ; B: the seat (or NONE)
+        ld      a,c
+        cp      OP_TANK
+        jr      z,co_tank
+        cp      OP_FALL
+        jr      z,co_fall
+        cp      OP_DAMAGE
+        jr      z,co_dmg
+        cp      OP_DEATH
+        jr      z,co_death
+        cp      OP_FIRE
+        jr      z,co_fire
+        cp      OP_FLASH
+        jr      nz,co_len
+        ld      a,3                     ; FLASH: the screen white for a few frames
+        ld      (flash_n),a
+        jr      co_len
+co_tank:                                ; TANK: seat, x16, y, angle
+        call    co_pos
+        ld      a,(opbuf+5)
+        ld      e,P_ANGLE
+        call    co_put
+        jr      co_len
+co_fall:                                ; FALL: seat, x16, y, (two more): moves, the angle stays
+        call    co_pos
+        jr      co_len
+co_dmg:                                 ; DAMAGE: seat, (a byte), energy
+        ld      a,(opbuf+3)
+        ld      e,P_ENERGY
+        call    co_put
+        ld      a,1
+        ld      (hud_dirty),a
+        jr      co_len
+co_death:                               ; DEATH: seat, kind: the tank is gone
+        ld      a,b
+        cp      SEATS
+        jr      nc,co_len
+        call    seat_v
+        ld      de,P_FLAGS
+        add     hl,de
+        call    vget
+        and     $FF-PF_ALIVE
+        call    vput
+        ld      a,1
+        ld      (spr_dirty),a
+        jr      co_len
+co_fire:                                ; FIRE: seat, angle, (three more)
+        ld      a,(opbuf+2)
+        ld      e,P_ANGLE
+        call    co_put
+co_len: ld      a,c
         cp      $30
         jr      z,co_talk
         sub     $31
         ld      e,a
         ld      d,0
-        ld      hl,co_len
+        ld      hl,co_len_t
         add     hl,de
         ld      e,(hl)
         jr      co_adv
@@ -66,7 +136,96 @@ co_ad2: ld      hl,(_ply_pc)
         add     hl,de
         ld      (_ply_pc),hl
         ret
-co_len: defb    2, 3, 3, 6, 2, 5, 0, 0, 2, 5   ; 31h-3Ah (FLASH: a seat byte and the level)
+co_len_t: defb  2, 3, 3, 6, 2, 5, 0, 0, 2, 5   ; 31h-3Ah (FLASH: a seat byte and the level)
+
+; co_put: A = a byte for field E of seat B's record (nothing if B isn't a seat); sets spr_dirty
+co_put: ld      d,a
+        ld      a,b
+        cp      SEATS
+        ret     nc
+        call    seat_v
+        ld      a,d
+        ld      d,0
+        add     hl,de
+        call    vput
+        ld      a,1
+        ld      (spr_dirty),a
+        ret
+
+; co_pos: seat B's x16 and y from opbuf[2..4]
+co_pos: ld      a,b
+        cp      SEATS
+        ret     nc
+        call    seat_v
+        ld      de,P_X
+        add     hl,de
+        ld      a,(opbuf+2)
+        call    vput
+        inc     hl
+        ld      a,(opbuf+3)
+        call    vput
+        inc     hl                      ; (P_Y follows P_X's two bytes)
+        ld      a,(opbuf+4)
+        call    vput
+        ld      a,1
+        ld      (spr_dirty),a
+        ret
+
+; c_fx: once a frame while a segment plays: what the ops changed is drawn (the sprites, the HUD), the
+; flash is on for its frames (the screen blank, the backdrop white) and off again
+c_fx:   ld      a,(flash_n)
+        or      a
+        jr      z,cf_off
+        ld      a,(flash_on)
+        or      a
+        jr      nz,cf_dec
+        inc     a
+        ld      (flash_on),a
+        ld      b,1                     ; R1: blank (the frame interrupt stays on)
+        ld      a,$A0
+        call    vreg
+        ld      b,7                     ; R7: white
+        ld      a,15
+        call    vreg
+cf_dec: ld      hl,flash_n
+        dec     (hl)
+        jr      cf_sd
+cf_off: ld      a,(flash_on)
+        or      a
+        jr      z,cf_sd
+        xor     a
+        ld      (flash_on),a
+        ld      b,1
+        ld      a,$E0
+        call    vreg
+        ld      b,7
+        ld      a,4
+        call    vreg
+cf_sd:  ld      a,(spr_dirty)
+        or      a
+        jr      z,cf_h
+        xor     a
+        ld      (spr_dirty),a
+        call    sprites_update
+cf_h:   ld      a,(hud_dirty)
+        or      a
+        ret     z
+        xor     a
+        ld      (hud_dirty),a
+        jp      hud_update
+
+; vreg: VDP register B = A
+vreg:   push    af
+        call    vlock
+        call    vd
+        pop     af
+        out     (VDPC),a
+        ld      a,b
+        or      $80
+        out     (VDPC),a
+        call    vd
+        jp      vfree
+
 _c_anim:
 _field_fire:
 pt_clear:
@@ -127,6 +286,7 @@ ps_st:  push    bc
         jr      nz,ps_dn
         djnz    ps_st
 ps_dn:  call    _ply_draw
+        call    c_fx                    ; what the ops changed
         ld      a,(_ply_done)
         or      a
         jr      z,ps_lp

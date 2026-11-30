@@ -187,27 +187,39 @@ su_n:   ld      hl,t1
         ld      bc,1
         jp      vwrite_l
 
-; su_one: seat A's tank: a sprite if it is on and alive
+; su_one: seat A's tank: a sprite if it is on and alive. Only the six fields it needs are read.
 su_one: ld      (su_s),a
-        call    getseat
-        ld      a,(sbuf+P_KIND)
+        push    ix
+        call    seat_v
+        push    hl
+        pop     ix                      ; IX: the seat's record in VRAM
+        ld      a,P_KIND
+        call    sf_get
         or      a
-        ret     z
-        ld      a,(sbuf+P_FLAGS)
+        jp      z,su_x
+        ld      a,P_FLAGS
+        call    sf_get
         and     PF_ALIVE
-        ret     z
-        ld      hl,(sbuf+P_X)           ; x - 3: the sprite's left
+        jp      z,su_x
+        ld      a,P_X                   ; x - 3: the sprite's left
+        call    sf_get
+        ld      l,a
+        ld      a,P_X+1
+        call    sf_get
+        ld      h,a
         ld      de,-3
         add     hl,de
         ld      a,h
         or      a
-        ret     nz                      ; (off the field)
+        jp      nz,su_x                 ; (off the field)
         ld      a,l
         ld      (sprbuf+1),a
-        ld      a,(sbuf+P_Y)            ; the foot at the sprite's bottom row: Y = foot - 8
+        ld      a,P_Y                   ; the foot at the sprite's bottom row: Y = foot - 8
+        call    sf_get
         sub     8
         ld      (sprbuf),a
-        ld      a,(sbuf+P_ANGLE)        ; the pattern: 112 + (angle + 5) / 10, +19 ours (pennant)
+        ld      a,P_ANGLE               ; the pattern: 112 + (angle + 5) / 10, +19 ours (pennant)
+        call    sf_get
         cp      181
         jr      c,su_a
         ld      a,180
@@ -233,7 +245,7 @@ su_p:   add     a,112
         ld      (sprbuf+3),a
         ld      a,(t0)                  ; into the attribute table at its index
         cp      32
-        ret     nc
+        jr      nc,su_x
         add     a,a
         add     a,a
         ld      l,a
@@ -245,7 +257,16 @@ su_p:   add     a,112
         call    vwrite_l
         ld      hl,t0
         inc     (hl)
+su_x:   pop     ix
         ret
+
+; sf_get: A = a field's offset: its byte from the seat record IX points at (in VRAM)
+sf_get: ld      e,a
+        ld      d,0
+        push    ix
+        pop     hl
+        add     hl,de
+        jp      vget
 
 ; ---- the HUD: three rows of cells under the field ---------------------------------------------------
 ; Row r (0-2), column c: the cell's character is 160 + 32 r + c (the third's last 96 codes); a
