@@ -17,15 +17,10 @@
         INCLUDE "proto.inc"
 
         PUBLIC  trk_load, trk_step, trk_stop, trk_reset
-IFDEF SND_OVERLAY
-        PUBLIC  tracks
-ENDIF
         PUBLIC  _trk_stop, _trk_fall
         EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
 
-        IFNDEF  N
         defc    N = 16
-        ENDIF
         defc    PX_SKY = 1
         defc    PX_FX = 3
 
@@ -64,15 +59,7 @@ _trk_fall:
         ret
 
 ; slot: IX = the track in slot A (& 15): tracks + 26 A
-slot:
-        IFDEF   SLOTCLAMP               ; (a table that isn't a power of two: the server's slots stay below N)
-        cp      N
-        jr      c,sl_ok
-        ld      a,N-1
-sl_ok:
-        ELSE
-        and     N-1
-        ENDIF
+slot:   and     N-1
         ld      l,a
         ld      h,0
         add     hl,hl           ; 2a

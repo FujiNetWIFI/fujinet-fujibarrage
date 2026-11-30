@@ -24,4 +24,4 @@ tools/z80/z88dk z80asm -b -m -l -split-bin -Isrc/coleco -Isrc/z80 -Igen/coleco \
 python3 -I tools/coleco/mkimage.py "$OUT/barrage" "$R2R/barrage.col"
 python3 -I tools/coleco/checkram.py "$OUT/barrage.map"
 cp "$OUT/barrage.map" "$R2R/barrage.map" 2>/dev/null || true
-rm -f src/coleco/*.o src/coleco/*.lis
+rm -f src/coleco/*.o src/coleco/*.lis src/z80/*.o src/z80/*.lis src/sound/*.o src/sound/*.lis src/sn76489/*.o src/sn76489/*.lis

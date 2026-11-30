@@ -1,0 +1,13 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 600
+pad STD_KEYPAD1 0x0400
+waitfor scr 4 40000
+wait 120
+snap res1
+waitfor scr 2 3000
+wait 30
+snap shop2
+peek NBAD

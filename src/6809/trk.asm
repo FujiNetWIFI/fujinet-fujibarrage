@@ -1,271 +1,308 @@
-*
-* trk.asm -- the script's tracks (OP_ARC), the 6502's src/6502/trk.s in
-* 6809: sixteen slots, each a moving head: position and velocity 12.12
-* fixed point (24 bits), acceleration 4.12 (16). Each step
-*
-*       X += VX;  Y += VY;  VX += AX;  VY += AY
-*
-* and the head is drawn at (X >> 12, Y >> 12) -- the server's fitter runs
-* the very same integers. A head is drawn (fire) only over sky (a smoke
-* trail's over fire too), and the pixel under it is put back when it moves;
-* a smoke trail's stays.
-*
-* trk_load (X: an OP_ARC's arguments), trk_step, trk_stop (B: the slot),
-* trk_reset: the player's (DP = $0E). C: trk_stop(slot), trk_fall().
-*
-        section plycode
+; trk.asm -- the script's tracks (OP_ARC): the CoCo's src/6809/trk.asm in
+; Z80. Sixteen slots, each a moving head: position and velocity 12.12
+; fixed point (24 bits), acceleration 4.12 (16). Each step
+;
+;       X += VX;  Y += VY;  VX += AX;  VY += AY
+;
+; and the head is drawn at (X >> 12, Y >> 12) -- the server's fitter runs
+; the very same integers. A head is drawn (fire) only over sky (a smoke
+; trail's over fire too), and the pixel under it is put back when it moves;
+; a smoke trail's stays. The values are little-endian, as the script's.
+;
+; trk_load (HL: an OP_ARC's arguments), trk_step, trk_stop (A: the slot),
+; trk_reset: the player's. C: trk_stop(slot), trk_fall().
 
-        include "dp.inc"
-        include "proto.inc"
+        SECTION code_user
 
-        export  trk_load,trk_step,trk_stop,trk_reset
-        export  _trk_stop,_trk_fall
-        import  fld_plot,fld_get,fld_release
+        INCLUDE "proto.inc"
 
-N       equ     16
-PX_SKY  equ     1
-PX_FX   equ     3
+        PUBLIC  trk_load, trk_step, trk_stop, trk_reset
+IFDEF SND_OVERLAY
+        PUBLIC  tracks
+ENDIF
+        PUBLIC  _trk_stop, _trk_fall
+        EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
 
-* a track (the 24-bit values high byte first)
-T_ON    equ     0
-T_STY   equ     1
-T_X     equ     2               ; 3
-T_Y     equ     5               ; 3
-T_VX    equ     8               ; 3
-T_VY    equ     11              ; 3
-T_AX    equ     14              ; 2
-T_AY    equ     16              ; 2
-T_N     equ     18              ; 2: steps left
-T_PX    equ     20              ; 2: where its head is
-T_PY    equ     22              ; 2
-T_UND   equ     24              ; what was under it
-T_DRAWN equ     25
-T_SIZE  equ     26
+        IFNDEF  N
+        defc    N = 16
+        ENDIF
+        defc    PX_SKY = 1
+        defc    PX_FX = 3
 
-* void trk_stop(uint8_t s)  (after pshs u,y,dp: the argument's byte at 8,s)
-_trk_stop
-        pshs    u,y,dp
-        lda     #DPAGE
-        tfr     a,dp
-        lda     #$FF
-        sta     <curblk
-        ldb     8,s
-        bsr     trk_stop
-        lbsr    fld_release
-        puls    u,y,dp,pc
+; a track
+        defc    T_ON = 0
+        defc    T_STY = 1
+        defc    T_X = 2                 ; 3
+        defc    T_Y = 5                 ; 3
+        defc    T_VX = 8                ; 3
+        defc    T_VY = 11               ; 3
+        defc    T_AX = 14               ; 2
+        defc    T_AY = 16               ; 2
+        defc    T_N = 18                ; 2: steps left
+        defc    T_PX = 20               ; 2: where its head is
+        defc    T_PY = 22               ; 2
+        defc    T_UND = 24              ; what was under it
+        defc    T_DRAWN = 25
+        defc    T_SIZE = 26
 
-* uint8_t trk_fall(void): the lowest falling shell's line | 1, or 0
-_trk_fall
-        ldb     DPBASE+tfall
-        rts
+; void trk_stop(uint8_t s)
+_trk_stop:
+        ld      hl,2
+        add     hl,sp
+        ld      a,(hl)
+        push    ix
+        push    iy
+        call    trk_stop
+        pop     iy
+        pop     ix
+        ret
 
-* the track in slot B (& 15): U
-slot    andb    #N-1
-        lda     #T_SIZE
-        mul
-        addd    #tracks
-        tfr     d,u
-        rts
+; uint8_t trk_fall(void): the lowest falling shell's line | 1, or 0
+_trk_fall:
+        ld      a,(tfall)
+        ld      l,a
+        ret
 
-trk_reset
-        ldx     #tracks
-@l      clr     ,x+
-        cmpx    #tracks+N*T_SIZE
-        blo     @l
-        clr     <tfall
-        rts
+; slot: IX = the track in slot A (& 15): tracks + 26 A
+slot:
+        IFDEF   SLOTCLAMP               ; (a table that isn't a power of two: the server's slots stay below N)
+        cp      N
+        jr      c,sl_ok
+        ld      a,N-1
+sl_ok:
+        ELSE
+        and     N-1
+        ENDIF
+        ld      l,a
+        ld      h,0
+        add     hl,hl           ; 2a
+        ld      e,l
+        ld      d,h
+        add     hl,hl
+        add     hl,hl           ; 8a
+        push    hl
+        add     hl,hl           ; 16a
+        add     hl,de           ; 18a
+        pop     de
+        add     hl,de           ; 26a
+        ld      de,tracks
+        add     hl,de
+        push    hl
+        pop     ix
+        ret
 
-* trk_stop: the track in slot B ends now
-trk_stop
-        bsr     slot
-        lbsr    off
-        clr     T_ON,u
-        rts
+trk_reset:
+        ld      hl,tracks
+        ld      de,tracks+1
+        ld      bc,N * T_SIZE - 1
+        ld      (hl),0
+        ldir
+        xor     a
+        ld      (tfall),a
+        ret
 
-* trk_load: an OP_ARC's arguments at X (slot, style, x16, y16, vx24, vy24,
-* ax16, ay16, n16: little-endian) start a track
-trk_load
-        ldb     ,x
-        bsr     slot
-        pshs    x
-        lbsr    off             ; its old head away
-        puls    x
-        lda     1,x
-        sta     T_STY,u
-        lda     3,x             ; X = x16 << 8
-        sta     T_X,u
-        lda     2,x
-        sta     T_X+1,u
-        clr     T_X+2,u
-        lda     5,x
-        sta     T_Y,u
-        lda     4,x
-        sta     T_Y+1,u
-        clr     T_Y+2,u
-        lda     8,x
-        sta     T_VX,u
-        lda     7,x
-        sta     T_VX+1,u
-        lda     6,x
-        sta     T_VX+2,u
-        lda     11,x
-        sta     T_VY,u
-        lda     10,x
-        sta     T_VY+1,u
-        lda     9,x
-        sta     T_VY+2,u
-        lda     13,x
-        sta     T_AX,u
-        lda     12,x
-        sta     T_AX+1,u
-        lda     15,x
-        sta     T_AY,u
-        lda     14,x
-        sta     T_AY+1,u
-        lda     17,x
-        sta     T_N,u
-        lda     16,x
-        sta     T_N+1,u
-        lda     #1
-        sta     T_ON,u
-        lbra    on
+; trk_stop: the track in slot A ends now
+trk_stop:
+        call    slot
+        call    off
+        ld      (ix+T_ON),0
+        ret
 
-* trk_step: every live track one step
-trk_step
-        clr     <tfall
-        ldu     #tracks+(N-1)*T_SIZE
-        lda     #N
-        sta     <tslot
-@t      tst     T_ON,u
-        lbeq    @n
-        stu     <tp
-        lbsr    off
-        ldu     <tp
-        ldd     T_N,u           ; no steps left: it ends
-        bne     @go
-        clr     T_ON,u
-        lbra    @n
-@go     subd    #1
-        std     T_N,u
-        ldd     T_X+1,u         ; X += VX
-        addd    T_VX+1,u
-        std     T_X+1,u
-        lda     T_X,u
-        adca    T_VX,u
-        sta     T_X,u
-        ldd     T_Y+1,u         ; Y += VY
-        addd    T_VY+1,u
-        std     T_Y+1,u
-        lda     T_Y,u
-        adca    T_VY,u
-        sta     T_Y,u
-        ldd     T_VX+1,u        ; VX += AX (sign-extended; tst keeps the carry)
-        addd    T_AX,u
-        std     T_VX+1,u
-        lda     T_VX,u
-        tst     T_AX,u
-        bmi     @axn
-        adca    #0
-        bra     @axs
-@axn    adca    #$FF
-@axs    sta     T_VX,u
-        ldd     T_VY+1,u        ; VY += AY
-        addd    T_AY,u
-        std     T_VY+1,u
-        lda     T_VY,u
-        tst     T_AY,u
-        bmi     @ayn
-        adca    #0
-        bra     @ays
-@ayn    adca    #$FF
-@ays    sta     T_VY,u
-        lbsr    on
-        ldu     <tp
-        tst     T_VY,u          ; falling (VY >= 0), on the field, not a digger:
-        bmi     @n              ; the lowest is the whistle's
-        tst     T_PY,u
-        bne     @n
-        lda     T_STY,u
-        anda    #15
-        cmpa    #ST_DIGGER
-        beq     @n
-        lda     T_PY+1,u
-        cmpa    <tfall
-        blo     @n
-        ora     #1
-        sta     <tfall
-@n      leau    -T_SIZE,u
-        dec     <tslot
-        lbne    @t
-        rts
+; trk_load: an OP_ARC's arguments at HL (slot, style, x16, y16, vx24, vy24,
+; ax16, ay16, n16: little-endian) start a track
+trk_load:
+        ld      a,(hl)
+        push    hl
+        call    slot
+        call    off             ; its old head away
+        pop     hl
+        inc     hl
+        ld      a,(hl)
+        ld      (ix+T_STY),a
+        inc     hl
+        ld      (ix+T_X),0      ; X = x16 << 8
+        ld      a,(hl)
+        ld      (ix+T_X+1),a
+        inc     hl
+        ld      a,(hl)
+        ld      (ix+T_X+2),a
+        inc     hl
+        ld      (ix+T_Y),0
+        ld      a,(hl)
+        ld      (ix+T_Y+1),a
+        inc     hl
+        ld      a,(hl)
+        ld      (ix+T_Y+2),a
+        inc     hl
+        push    ix              ; vx, vy, ax, ay, n: as they come
+        pop     de
+        ld      a,e
+        add     a,T_VX
+        ld      e,a
+        jr      nc,tl_1
+        inc     d
+tl_1:   ld      bc,12
+        ldir
+        ld      (ix+T_ON),1
+        jp      on
 
-* off: the head of track U off (its pixel back, unless a trail or overdrawn)
-off     tst     T_DRAWN,u
-        beq     @x
-        clr     T_DRAWN,u
-        lda     T_STY,u
-        anda    #15
-        cmpa    #ST_SMOKE
-        beq     @x
-        ldd     T_PX,u
-        std     <fx
-        ldd     T_PY,u
-        std     <fy
-        pshs    u
-        lbsr    fld_get
-        puls    u
-        cmpb    #PX_FX
-        bne     @x
-        lda     T_UND,u
-        sta     <fv
-        pshs    u
-        lbsr    fld_plot
-        puls    u
-@x      rts
+; trk_step: every live track one step
+trk_step:
+        xor     a
+        ld      (tfall),a
+        ld      ix,tracks+(N-1)*T_SIZE
+        ld      a,N
+        ld      (tslot),a
+ts_t:   ld      a,(ix+T_ON)
+        or      a
+        jp      z,ts_n
+        call    off
+        ld      l,(ix+T_N)      ; no steps left: it ends
+        ld      h,(ix+T_N+1)
+        ld      a,h
+        or      l
+        jr      nz,ts_go
+        ld      (ix+T_ON),0
+        jp      ts_n
+ts_go:  dec     hl
+        ld      (ix+T_N),l
+        ld      (ix+T_N+1),h
+        ld      a,(ix+T_X)      ; X += VX
+        add     a,(ix+T_VX)
+        ld      (ix+T_X),a
+        ld      a,(ix+T_X+1)
+        adc     a,(ix+T_VX+1)
+        ld      (ix+T_X+1),a
+        ld      a,(ix+T_X+2)
+        adc     a,(ix+T_VX+2)
+        ld      (ix+T_X+2),a
+        ld      a,(ix+T_Y)      ; Y += VY
+        add     a,(ix+T_VY)
+        ld      (ix+T_Y),a
+        ld      a,(ix+T_Y+1)
+        adc     a,(ix+T_VY+1)
+        ld      (ix+T_Y+1),a
+        ld      a,(ix+T_Y+2)
+        adc     a,(ix+T_VY+2)
+        ld      (ix+T_Y+2),a
+        ld      a,(ix+T_AX+1)   ; VX += AX, sign-extended
+        rla
+        sbc     a,a
+        ld      c,a
+        ld      a,(ix+T_VX)
+        add     a,(ix+T_AX)
+        ld      (ix+T_VX),a
+        ld      a,(ix+T_VX+1)
+        adc     a,(ix+T_AX+1)
+        ld      (ix+T_VX+1),a
+        ld      a,(ix+T_VX+2)
+        adc     a,c
+        ld      (ix+T_VX+2),a
+        ld      a,(ix+T_AY+1)   ; VY += AY
+        rla
+        sbc     a,a
+        ld      c,a
+        ld      a,(ix+T_VY)
+        add     a,(ix+T_AY)
+        ld      (ix+T_VY),a
+        ld      a,(ix+T_VY+1)
+        adc     a,(ix+T_AY+1)
+        ld      (ix+T_VY+1),a
+        ld      a,(ix+T_VY+2)
+        adc     a,c
+        ld      (ix+T_VY+2),a
+        call    on
+        bit     7,(ix+T_VY+2)   ; falling (VY >= 0), on the field, not a digger:
+        jr      nz,ts_n         ; the lowest is the whistle's
+        ld      a,(ix+T_PY+1)
+        or      a
+        jr      nz,ts_n
+        ld      a,(ix+T_STY)
+        and     15
+        cp      ST_DIGGER
+        jr      z,ts_n
+        ld      a,(tfall)
+        ld      b,a
+        ld      a,(ix+T_PY)
+        cp      b
+        jr      c,ts_n
+        or      1
+        ld      (tfall),a
+ts_n:   ld      de,-T_SIZE
+        add     ix,de
+        ld      hl,tslot
+        dec     (hl)
+        jp      nz,ts_t
+        ret
 
-* on: the head of track U on, at (X >> 12, Y >> 12)
-on      ldd     T_X,u           ; (the top 16 bits) >> 4, arithmetic
-        asra
-        rorb
-        asra
-        rorb
-        asra
-        rorb
-        asra
-        rorb
-        std     T_PX,u
-        std     <fx
-        ldd     T_Y,u
-        asra
-        rorb
-        asra
-        rorb
-        asra
-        rorb
-        asra
-        rorb
-        std     T_PY,u
-        std     <fy
-        pshs    u
-        lbsr    fld_get
-        puls    u
-        cmpb    #PX_SKY
-        beq     @draw
-        cmpb    #PX_FX          ; a trail's over fire too (refview's drawHead:
-        bne     @x              ;  never over dirt or a tank)
-        lda     T_STY,u
-        anda    #15
-        cmpa    #ST_SMOKE
-        bne     @x
-@draw   stb     T_UND,u
-        lda     #1
-        sta     T_DRAWN,u
-        lda     #PX_FX
-        sta     <fv
-        pshs    u
-        lbsr    fld_plot
-        puls    u
-@x      rts
+; off: the head of track IX off (its pixel back, unless a trail or overdrawn)
+off:    ld      a,(ix+T_DRAWN)
+        or      a
+        ret     z
+        ld      (ix+T_DRAWN),0
+        ld      a,(ix+T_STY)
+        and     15
+        cp      ST_SMOKE
+        ret     z
+        ld      l,(ix+T_PX)
+        ld      h,(ix+T_PX+1)
+        ld      (_fx),hl
+        ld      l,(ix+T_PY)
+        ld      h,(ix+T_PY+1)
+        ld      (_fy),hl
+        call    _fld_get
+        cp      PX_FX
+        ret     nz
+        ld      a,(ix+T_UND)
+        ld      (_fv),a
+        jp      _fld_plot
 
-        section bss,bss
-tracks  rmb     N*T_SIZE
+; on: the head of track IX on, at (X >> 12, Y >> 12)
+on:     ld      l,(ix+T_X+1)    ; (the top 16 bits) >> 4, arithmetic
+        ld      h,(ix+T_X+2)
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        ld      (ix+T_PX),l
+        ld      (ix+T_PX+1),h
+        ld      (_fx),hl
+        ld      l,(ix+T_Y+1)
+        ld      h,(ix+T_Y+2)
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        sra     h
+        rr      l
+        ld      (ix+T_PY),l
+        ld      (ix+T_PY+1),h
+        ld      (_fy),hl
+        call    _fld_get
+        cp      PX_SKY
+        jr      z,on_draw
+        cp      PX_FX           ; a trail's over fire too (refview's drawHead:
+        ret     nz              ;  never over dirt or a tank)
+        ld      b,a
+        ld      a,(ix+T_STY)
+        and     15
+        cp      ST_SMOKE
+        ret     nz
+        ld      a,b
+on_draw:
+        ld      (ix+T_UND),a
+        ld      (ix+T_DRAWN),1
+        ld      a,PX_FX
+        ld      (_fv),a
+        jp      _fld_plot
+
+        SECTION bss_user
+tfall:  defs    1
+tslot:  defs    1
+tracks: defs    N * T_SIZE
