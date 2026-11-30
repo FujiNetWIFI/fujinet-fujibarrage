@@ -45,6 +45,8 @@ join:   ld      hl,s_join
 ap4:    ld      a,S_FIELD-1             ; (not the field: no script is waiting)
         ld      (shown),a
         call    nhello
+rewait: ld      a,S_FIELD-1             ; (back in the room after a game: the same link, no new HELLO)
+        ld      (shown),a
         call    farcall
         defb    1
         defw    wroom
@@ -99,6 +101,8 @@ pl1:    call    frame
         call    nz,play_seg
         ld      hl,ST_V+OFF_PHASE       ; the phase's screen: the shop (a note: M4's), the field
         call    vget                    ;  while a round is on (defence, aim, the shot)
+        or      a                       ; the room again: the game is over
+        jr      z,pl_over
         ld      b,0
         cp      PH_SHOP
         jr      z,pl2
@@ -119,6 +123,9 @@ pl2:    ld      a,(scr)
         jr      pl1
 pl3:    call    field_enter
         jr      pl1
+pl_over: ld     hl,s_over               ; the game is over: back to the waiting room
+        call    msg
+        jp      rewait
 pl9:    call    sclose
         ld      hl,s_lost
         call    msg
@@ -139,6 +146,7 @@ s_nosock: defb  "NO SOCKET", 0
 s_nolist: defb  "NO ROOM LIST", 0
 s_lost: defb    "LINK LOST", 0
 s_noans: defb   "NO ANSWER", 0
+s_over: defb    "GAME OVER", 0
 s_wait2: defb   "THE SHOP (M4)...", 0
 s_update: defb  "UPDATE FUJIBARRAGE", 0
 s_notserved: defb "THIS MACHINE ISN'T SERVED", 0
