@@ -83,6 +83,7 @@ se_l:   push    bc
         inc     c
         djnz    se_l
         call    _ops_beams_off
+        call    fire_rows_clear
         ld      a,$DD
         ld      (hook),a
         halt

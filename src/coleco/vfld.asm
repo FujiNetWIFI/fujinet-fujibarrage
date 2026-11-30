@@ -27,7 +27,7 @@
 
         PUBLIC  fld_plot, fld_swap, fld_get, fld_clear, fld_setup, vd
         PUBLIC  fx, fy, fv, fold, sy_kind, c3_lossy, fx1, ex, ey, erx, ery, emode, fent, fncols
-        PUBLIC  fld_ellipse, fld_cols, c3_sweep
+        PUBLIC  fld_ellipse, fld_cols, c3_sweep, fire_rows_clear
 
         defc    RAMB = $7000
         defc    fx = RAMB + 0           ; word
@@ -106,6 +106,8 @@
         defc    sy_ckey = RAMB + $7C    ; col_of's cache: the key of its line and its colour
         defc    sy_ccol = RAMB + $7D
         defc    cb_y = RAMB + $7E
+        defc    cb_fire = RAMB + $7F
+        defc    fr_rows = RAMB + $80    ; 3 bytes: the cell rows where fire may have been drawn
         defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
@@ -922,7 +924,12 @@ fld_plot:
 fld_swap:
         call    off_field
         ret     nz
-        call    pix_addr
+        ld      a,(fv)
+        cp      PX_FX
+        jr      nz,fp_nf
+        ld      a,(fy)
+        call    fr_mark
+fp_nf:  call    pix_addr
         jp      run_apply
 
 ; fld_get: A = the pixel at (fx, fy) (SKY off the field)
@@ -969,6 +976,7 @@ fc_c3:  ld      a,$FF
         xor     a
         ld      (c3_lossy),a
         ld      (c3_lossy+1),a
+        call    fire_rows_clear
         xor     a                       ; each line: the sky's colour pair, every pattern 0
         ld      (fy),a
 fc_y:   ld      a,$FF
@@ -1116,6 +1124,12 @@ vs_hv:  ld      a,c
         and     $1F
         ld      (vs_hi),a
         ld      a,b
+        ld      a,(fv)                  ; fire may be drawn in this row
+        cp      PX_FX
+        jr      nz,vs_nfm
+        ld      a,(fy)
+        call    fr_mark
+vs_nfm: ld      a,(fy)
         call    sty
         ld      a,(sy_d)                ; the span's constants
         rlca
@@ -1834,6 +1848,47 @@ vr_n:   ld      hl,r_cur
         inc     (hl)
         jp      vr_l
 
+; fr_mark: A = a line: its cell row may now hold fire. fr_test: Z when it may not.
+fr_mark:
+        call    fr_loc
+        or      c
+        ld      (hl),a
+        ret
+fr_test:
+        call    fr_loc
+        and     c
+        ret
+; fr_loc: A = a line -> HL = its fr_rows byte, A = that byte, C = its bit
+fr_loc: rrca
+        rrca
+        rrca
+        and     $1F
+        ld      b,a
+        and     7
+        ld      e,a
+        ld      d,0
+        ld      hl,bit8
+        add     hl,de
+        ld      c,(hl)
+        ld      a,b
+        rrca
+        rrca
+        rrca
+        and     3
+        ld      e,a
+        ld      hl,fr_rows
+        add     hl,de
+        ld      a,(hl)
+        ret
+
+; fire_rows_clear: the shot is over and the fire gone: every run is plain again
+fire_rows_clear:
+        xor     a
+        ld      (fr_rows),a
+        ld      (fr_rows+1),a
+        ld      (fr_rows+2),a
+        ret
+
 ; col_of: A = line y -> A = the plain colour (dirt on sky) of that line; clobbers BC, DE, HL.
 ; The same colours as sty's, from the key table alone (no fire or star work).
 col_of: ld      e,a
@@ -1885,6 +1940,12 @@ cc_ok:  rlca
 ; sp_d, its 8 colour bytes the lines' plain colours: two address sets and 16 writes
 cell_blind:
         ld      (cb_y),a
+        call    fr_test                 ; fire in this row: the colours are written too
+        ld      a,0
+        jr      z,cb_nf
+        inc     a
+cb_nf:  ld      (cb_fire),a
+        ld      a,(cb_y)
         rrca
         rrca
         rrca
@@ -1905,6 +1966,9 @@ cb_p:   ld      a,d
         out     (VDP_DATA),a
         call    vd
         djnz    cb_p
+        ld      a,(cb_fire)             ; no fire in the row: its colours are the plain ones already
+        or      a
+        ret     z
         ld      a,h
         add     a,$20
         or      $40
