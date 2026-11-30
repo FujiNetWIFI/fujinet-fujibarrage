@@ -1,603 +1,482 @@
-; ply.asm -- the script player's timeline (docs/PROTOCOL.md "Playing a
-; segment"): the CoCo's src/6809/ply.asm in Z80 (from the 6502's), each
-; routine the same steps in the same order. Each frame every track, blast,
-; path, flow, beam and settle moves a step, then the ops due run. The ops
-; about tanks, talk, damage and sound go to C (c_op in play.c), which reads
-; their arguments at ply_pc. Coordinates are 16-bit; the script's words
-; are little-endian, as the Z80's are.
-;
-; void ply_reset(void)   a new shot: nothing moving
-; void ply_step(void)    a frame
-; void ply_draw(void)    the blasts at their size now
-; void ply_end(void)     the segment's bytes are going: settles land, paths
-;                        and flows finish (ops.asm)
-; ply_pc, ply_wait, ply_done: where it is in script[], frames to wait, OP_END
-;
-; The field engine (src/tms9918/fld.asm) is called directly; it keeps IX
-; and IY. The records are walked with IX; the C entries keep IX and IY
-; for zsdcc, and so does each call back into C.
+*
+* ply.asm -- the script player's timeline (docs/PROTOCOL.md "Playing a
+* segment"), the 6502's src/6502/ply.s in 6809: each frame every track,
+* blast, path, flow, beam and settle moves a step, then the ops due run.
+* The ops about tanks, talk, damage and sound go to C (c_op in play.c),
+* which reads their arguments at ply_pc. Coordinates are 16-bit (the CoCo
+* 3's field is 320 wide); the script's words are little-endian.
+*
+* void ply_reset(void)   a new shot: nothing moving
+* void ply_step(void)    a frame
+* void ply_draw(void)    the blasts at their size now
+* void ply_end(void)     the segment's bytes are going: settles land, paths
+*                        and flows finish (ops.asm)
+* ply_pc, ply_wait, ply_done: where it is in script[], frames to wait, OP_END
+*
+* The field engine (src/coco2/fld2.asm, src/coco3/fld3.asm) is called at
+* its internal entries, DP = $0E throughout (dp.inc).
+*
+        section plycode
 
-        SECTION code_user
+        include "dp.inc"
+        include "proto.inc"
 
-        INCLUDE "proto.inc"
+        export  _ply_reset,_ply_step,_ply_draw,_ply_end
+        export  _ply_pc,_ply_wait,_ply_done
+        import  _script,_seg_len,_st,_c_op,_c_anim,_field_fire,_shake_n
+        import  trk_reset,trk_load,trk_stop,trk_step
+        import  ops_path,ops_flow,ops_beam,ops_step,ops_seg_end,ops_reset
+        import  pt_step,pt_clear
+        import  fld_ellipse,fld_cols,fld_release
 
-        PUBLIC  _ply_reset, _ply_step, _ply_draw, _ply_end
-        PUBLIC  _ply_pc, _ply_wait, _ply_done
-        EXTERN  _script, _seg_len, _st, _c_op, _c_anim, _field_fire, _shake_n
-        IFDEF   SCRIPT_VRAM
-        EXTERN  opbuf, opbase, opcopy
-        ENDIF
-        EXTERN  trk_reset, trk_load, trk_stop, trk_step
-        EXTERN  ops_path, ops_flow, ops_beam, ops_step, ops_seg_end, ops_reset
-        EXTERN  pt_step, pt_clear
-        EXTERN  _fld_ellipse, _fld_cols, _fld_ncols
-        EXTERN  _fx, _fent, _ex, _ey, _erx, _ery, _fv, _emode
+PX_SKY  equ     1               ; (field.h)
+PX_DIRT equ     2
+PX_FX   equ     3
+NBLAST  equ     10
+NSETTLE equ     8
+DIRTBALL equ    $80             ; an OP_DIRT, kept with the blasts
 
-        defc    PX_SKY = 1
-        defc    PX_DIRT = 2
-        defc    PX_FX = 3
-        IFNDEF  NBLAST
-        defc    NBLAST = 10
-        ENDIF
-        IFNDEF  NSETTLE
-        defc    NSETTLE = 8
-        ENDIF
-        defc    DIRTBALL = $80          ; an OP_DIRT, kept with the blasts
+* a blast
+B_ON    equ     0
+B_KIND  equ     1
+B_N     equ     2
+B_TOT   equ     3
+B_RX    equ     4
+B_RY    equ     5
+B_DN    equ     6               ; the size last drawn
+B_X     equ     7               ; 2
+B_Y     equ     9               ; 2
+B_SIZE  equ     11
+* a settle
+S_ON    equ     0
+S_LEFT  equ     1
+S_N     equ     2
+S_X     equ     3               ; 2
+S_A     equ     5               ; 2: its columns at script + this
+S_SIZE  equ     7
 
-; a blast
-        defc    B_ON = 0
-        defc    B_KIND = 1
-        defc    B_N = 2
-        defc    B_TOT = 3
-        defc    B_RX = 4
-        defc    B_RY = 5
-        defc    B_DN = 6                ; the size last drawn
-        defc    B_X = 7                 ; 2
-        defc    B_Y = 9                 ; 2
-        defc    B_SIZE = 11
-; a settle
-        defc    S_ON = 0
-        defc    S_LEFT = 1
-        defc    S_N = 2
-        defc    S_X = 3                 ; 2
-        defc    S_A = 5                 ; 2: its columns at script + this
-        defc    S_SIZE = 7
+_ply_reset      PENTRY  ply_reset
+_ply_step       PENTRY  ply_step
+_ply_draw       PENTRY  ply_draw
+_ply_end        PENTRY  ply_end
 
-_ply_reset:
-        ld      hl,ply_reset
-        jr      centry
-_ply_step:
-        ld      hl,ply_step
-        jr      centry
-_ply_draw:
-        ld      hl,ply_draw
-        jr      centry
-_ply_end:
-        ld      hl,ply_end
-; centry: a C entry: IX and IY kept around HL's routine
-centry: push    ix
-        push    iy
-        ld      de,ce_back
-        push    de
-        jp      (hl)
-ce_back:
-        pop     iy
-        pop     ix
-        ret
+* pp = script + ply_pc
+setp    ldd     _ply_pc
+        addd    #_script
+        std     <pp
+        rts
 
-; setp: ply_p = script + ply_pc
-        IFDEF   SCRIPT_VRAM
-; (the script is in VRAM: the next bytes of the op are copied into opbuf, ply_p points there,
-; opbase says where they came from: op2v turns an opbuf address back into a script one)
-setp:   ld      b,20
-setpn:  ld      hl,(_ply_pc)
-        ld      (opbase),hl
-        ld      de,SCRIPT_V
-        add     hl,de
-        ld      de,opbuf
-        call    opcopy                  ; B bytes: VRAM HL -> RAM DE (the client's)
-        ld      hl,opbuf
-        ld      (ply_p),hl
-        ret
-setp1:  ld      b,1
-        jr      setpn
-        ELSE
-setp:   ld      hl,(_ply_pc)
-        ld      de,_script
-        add     hl,de
-        ld      (ply_p),hl
-        ret
-        ENDIF
+* ply_pc += D
+adv     addd    _ply_pc
+        std     _ply_pc
+        rts
 
-; adv: ply_pc += HL
-adv:    ld      de,(_ply_pc)
-        add     hl,de
-        ld      (_ply_pc),hl
-        ret
+ply_reset
+        lbsr    pt_clear
+        lbsr    trk_reset
+        lbsr    ops_reset
+        clra
+        clrb
+        std     _ply_wait
+        ldx     #tabs
+@c      sta     ,x+
+        cmpx    #tabs_end
+        blo     @c
+        inca
+        sta     <pfirst
+        rts
 
-ply_reset:
-        call    pt_clear
-        call    trk_reset
-        call    ops_reset
-        ld      hl,0
-        ld      (_ply_wait),hl
-        ld      hl,tabs
-        ld      de,tabs+1
-        ld      bc,tabs_end-tabs-1
-        ld      (hl),0
-        ldir
-        ld      a,1
-        ld      (pfirst),a
-        ret
+* ---- a frame -----------------------------------------------------------------
 
-; ---- a frame ------------------------------------------------------------------
+* (the shot's first frame only runs its ops: view.go's Frame 0)
+ply_step
+        tst     <pfirst
+        bne     @ops
+        lbsr    anim
+@ops    clr     <pfirst
+        ldd     _ply_wait
+        beq     @run
+        subd    #1
+        std     _ply_wait
+@run    ldd     _ply_wait
+        bne     @x
+        tst     _ply_done
+        bne     @x
+        ldd     _ply_pc
+        cmpd    _seg_len
+        bhs     @x
+        bsr     op
+        bra     @run
+@x      rts
 
-; (the shot's first frame only runs its ops: view.go's Frame 0)
-ply_step:
-        ld      a,(pfirst)
-        or      a
-        call    z,anim
-        xor     a
-        ld      (pfirst),a
-        ld      hl,(_ply_wait)
-        ld      a,h
-        or      l
-        jr      z,ps_run
-        dec     hl
-        ld      (_ply_wait),hl
-ps_run: ld      hl,(_ply_wait)
-        ld      a,h
-        or      l
-        ret     nz
-        ld      a,(_ply_done)
-        or      a
-        ret     nz
-        ld      hl,(_ply_pc)
-        ld      de,(_seg_len)
-        or      a
-        sbc     hl,de
-        ret     nc
-        call    op
-        jr      ps_run
+* ---- the ops --------------------------------------------------------------------
 
-; ---- the ops ------------------------------------------------------------------
+op      bsr     setp
+        ldx     <pp
+        lda     ,x+
+        stx     <pp
+        pshs    a
+        ldd     #1
+        bsr     adv
+        puls    a               ; A: the op; X, pp: its arguments
+        cmpa    #OP_WAIT
+        beq     o_wait
+        cmpa    #OP_END
+        beq     o_end
+        cmpa    #OP_ARC
+        beq     o_arc
+        cmpa    #OP_STOP
+        beq     o_stop
+        cmpa    #OP_PATH
+        beq     o_path
+        cmpa    #OP_FLOW
+        beq     o_flow
+        cmpa    #OP_BEAM
+        beq     o_beam
+        cmpa    #OP_EXPLODE
+        lbeq    o_blast
+        cmpa    #OP_DIRT
+        lbeq    o_blast
+        cmpa    #OP_SETTLE
+        lbeq    o_settle
+        cmpa    #OP_WIND
+        beq     o_wind
+        cmpa    #OP_SHAKE
+        beq     o_shake
+        cmpa    #OP_TALK        ; $30-$3A: C's
+        blo     o_end
+        cmpa    #OP_FIRE+1
+        bhs     o_end
+        tfr     a,b             ; c_op(op)
+        clra
+        pshs    d
+        CCALL   _c_op
+        leas    2,s
+        rts
 
-op:     call    setp
-        ld      hl,(ply_p)
-        ld      a,(hl)
-        inc     hl
-        ld      (ply_p),hl         ; its arguments
-        push    af
-        ld      hl,1
-        call    adv
-        pop     af              ; A: the op
-        cp      OP_WAIT
-        jr      z,o_wait
-        cp      OP_END
-        jr      z,o_end
-        cp      OP_ARC
-        jr      z,o_arc
-        cp      OP_STOP
-        jr      z,o_stop
-        cp      OP_PATH
-        jr      z,o_path
-        cp      OP_FLOW
-        jr      z,o_flow
-        cp      OP_BEAM
-        jr      z,o_beam
-        cp      OP_EXPLODE
-        jp      z,o_blast
-        cp      OP_DIRT
-        jp      z,o_blast
-        cp      OP_SETTLE
-        jp      z,o_settle
-        cp      OP_WIND
-        jr      z,o_wind
-        cp      OP_SHAKE
-        jr      z,o_shake
-        cp      OP_TALK         ; 30h-3Ah: C's
-        jr      c,o_end
-        cp      OP_FIRE+1
-        jr      nc,o_end
-        push    ix              ; c_op(op)
-        push    iy
-        push    af
-        inc     sp
-        call    _c_op
-        inc     sp
-        pop     iy
-        pop     ix
-        ret
+o_end   lda     #1              ; OP_END, or not ours: this segment is done
+        sta     _ply_done
+        rts
 
-o_end:  ld      a,1             ; OP_END, or not ours: this segment is done
-        ld      (_ply_done),a
-        ret
+o_wait  clra                    ; n (0: 256)
+        ldb     ,x
+        bne     @w
+        inca
+@w      std     _ply_wait
+        ldd     #1
+        lbra    adv
 
-o_wait: ld      hl,(ply_p)         ; n (0: 256)
-        ld      l,(hl)
-        ld      h,0
-        ld      a,l
-        or      a
-        jr      nz,ow_1
-        inc     h
-ow_1:   ld      (_ply_wait),hl
-        ld      hl,1
-        jp      adv
+o_arc   lbsr    trk_load
+        ldd     #18
+        lbra    adv
 
-o_arc:  ld      hl,(ply_p)
-        call    trk_load
-        ld      hl,18
-        jp      adv
+o_stop  ldb     ,x
+        lbsr    trk_stop
+        ldd     #1
+        lbra    adv
 
-o_stop: ld      hl,(ply_p)
-        ld      a,(hl)
-        call    trk_stop
-        ld      hl,1
-        jp      adv
+o_path  lbsr    ops_path        ; (each says how many bytes it took)
+        lbra    adv
 
-o_path: ld      hl,(ply_p)         ; (each says how many bytes it took)
-        call    ops_path
-        jp      adv
+o_flow  lbsr    ops_flow
+        lbra    adv
 
-o_flow: ld      hl,(ply_p)
-        call    ops_flow
-        jp      adv
+o_beam  lbsr    ops_beam
+        lbra    adv
 
-o_beam: ld      hl,(ply_p)
-        call    ops_beam
-        jp      adv
+o_wind  ldd     ,x              ; (the state's bytes as they come: little-endian)
+        std     _st+OFF_WIND
+        ldd     #2
+        lbra    adv
 
-o_wind: ld      hl,(ply_p)         ; (the state's bytes as they come)
-        ld      e,(hl)
-        inc     hl
-        ld      d,(hl)
-        ld      (_st+OFF_WIND),de
-        ld      hl,2
-        jp      adv
+o_shake lda     ,x
+        sta     _shake_n
+        ldd     #1
+        lbra    adv
 
-o_shake:
-        ld      hl,(ply_p)
-        ld      a,(hl)
-        ld      (_shake_n),a
-        ld      hl,1
-        jp      adv
+* EXPLODE: x16, y16, rx, ry, kind, frames; DIRT: the same without kind
+o_blast pshs    a
+        ldu     #blasts         ; the first free one (or the last)
+        ldb     #NBLAST-1
+@f      tst     B_ON,u
+        beq     @got
+        leau    B_SIZE,u
+        decb
+        bne     @f
+@got    ldd     ,x
+        exg     a,b
+        std     B_X,u
+        ldd     2,x
+        exg     a,b
+        std     B_Y,u
+        lda     4,x
+        sta     B_RX,u
+        lda     5,x
+        sta     B_RY,u
+        leax    6,x
+        puls    a
+        cmpa    #OP_DIRT
+        beq     @dirt
+        lda     ,x+
+        bra     @k
+@dirt   lda     #DIRTBALL
+@k      sta     B_KIND,u
+        cmpa    #EX_NUKE        ; a nuke shakes the screen
+        bne     @nn
+        ldb     #30
+        stb     _shake_n
+@nn     lda     ,x+
+        bne     @t
+        inca
+@t      sta     B_TOT,u
+        lda     #1
+        sta     B_ON,u
+        clr     B_N,u
+        clr     B_DN,u
+        tfr     x,d
+        subd    <pp
+        lbra    adv
 
-; EXPLODE: x16, y16, rx, ry, kind, frames; DIRT: the same without kind
-o_blast:
-        ld      (ob_op),a
-        ld      ix,blasts       ; the first free one (or the last)
-        ld      b,NBLAST-1
-ob_f:   ld      a,(ix+B_ON)
-        or      a
-        jr      z,ob_got
-        ld      de,B_SIZE
-        add     ix,de
-        djnz    ob_f
-ob_got: ld      hl,(ply_p)
-        ld      a,(hl)
-        ld      (ix+B_X),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+B_X+1),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+B_Y),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+B_Y+1),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+B_RX),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+B_RY),a
-        inc     hl
-        ld      a,(ob_op)
-        cp      OP_DIRT
-        ld      a,DIRTBALL
-        jr      z,ob_k
-        ld      a,(hl)
-        inc     hl
-ob_k:   ld      (ix+B_KIND),a
-        cp      EX_NUKE         ; a nuke shakes the screen
-        jr      nz,ob_nn
-        ld      a,30
-        ld      (_shake_n),a
-ob_nn:  ld      a,(hl)
-        inc     hl
-        or      a
-        jr      nz,ob_t
-        inc     a
-ob_t:   ld      (ix+B_TOT),a
-        ld      (ix+B_ON),1
-        ld      (ix+B_N),0
-        ld      (ix+B_DN),0
-        ld      de,(ply_p)
-        or      a
-        sbc     hl,de
-        jp      adv
+* SETTLE: x16, n, frames, n column entries
+o_settle
+        ldu     #settles
+        ldb     #NSETTLE
+@f      tst     S_ON,u
+        beq     @got
+        leau    S_SIZE,u
+        decb
+        bne     @f
+        ldu     #settles        ; full: the oldest lands now
+        lbsr    settle
+        lbsr    setp
+        ldu     #settles
+@got    stu     <bp
+        ldx     <pp
+        ldd     ,x
+        exg     a,b
+        std     S_X,u
+        lda     2,x
+        sta     S_N,u
+        lda     3,x
+        sta     S_LEFT,u
+        ldd     #4
+        lbsr    adv
+        ldu     <bp
+        ldd     _ply_pc         ; its columns start here
+        std     S_A,u
+        lda     #1
+        sta     S_ON,u
+        lda     S_N,u           ; past them
+        sta     <den
+@skip   tst     <den
+        beq     @now
+        lbsr    setp
+        ldx     <pp
+        bsr     elen
+        clra
+        lbsr    adv
+        dec     <den
+        bra     @skip
+@now    ldu     <bp
+        tst     S_LEFT,u
+        bne     @x
+        bra     settle
+@x      rts
 
-; SETTLE: x16, n, frames, n column entries
-o_settle:
-        ld      ix,settles
-        ld      b,NSETTLE
-os_f:   ld      a,(ix+S_ON)
-        or      a
-        jr      z,os_got
-        ld      de,S_SIZE
-        add     ix,de
-        djnz    os_f
-        ld      ix,settles      ; full: the oldest lands now
-        call    settle
-        call    setp
-        ld      ix,settles
-os_got: ld      hl,(ply_p)
-        ld      a,(hl)
-        ld      (ix+S_X),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+S_X+1),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+S_N),a
-        inc     hl
-        ld      a,(hl)
-        ld      (ix+S_LEFT),a
-        ld      hl,4
-        call    adv
-        ld      hl,(_ply_pc)    ; its columns start here
-        ld      (ix+S_A),l
-        ld      (ix+S_A+1),h
-        ld      (ix+S_ON),1
-        ld      a,(ix+S_N)      ; past them
-        ld      (os_n),a
-os_skip:
-        ld      a,(os_n)
-        or      a
-        jr      z,os_now
-        IFDEF   SCRIPT_VRAM
-        call    setp1                   ; (only the entry's first byte is wanted)
-        ELSE
-        call    setp
-        ENDIF
-        ld      hl,(ply_p)
-        call    elen
-        ld      l,a
-        ld      h,0
-        call    adv
-        ld      hl,os_n
-        dec     (hl)
-        jr      os_skip
-os_now: ld      a,(ix+S_LEFT)
-        or      a
-        ret     nz
-        jr      settle
+* elen: B = the length of the column entry at X (1, or 1 + 2 a span)
+elen    ldb     ,x
+        cmpb    #T_SPANS+1
+        blo     @one
+        subb    #T_SPANS
+        lslb
+        incb
+        rts
+@one    ldb     #1
+        rts
 
-; elen: A = the length of the column entry at HL (1, or 1 + 2 a span)
-elen:   ld      a,(hl)
-        cp      T_SPANS+1
-        jr      c,el_one
-        sub     T_SPANS
-        add     a,a
-        inc     a
-        ret
-el_one: ld      a,1
-        ret
+* settle U: its columns written (a byte's at once: the engines' fld_cols)
+settle  stu     <bp
+        ldd     S_A,u
+        addd    #_script
+        std     <fent
+        ldd     S_X,u
+        std     <fx
+        ldb     S_N,u
+        lbsr    fld_cols
+        ldu     <bp
+        clr     S_ON,u
+        rts
 
-; settle IX: its columns written (fld_cols)
-settle: ld      l,(ix+S_A)
-        ld      h,(ix+S_A+1)
-        IFDEF   SCRIPT_VRAM
-        ld      de,SCRIPT_V             ; (the entries stay in VRAM: fld_cols reads them there)
-        ELSE
-        ld      de,_script
-        ENDIF
-        add     hl,de
-        ld      (_fent),hl
-        ld      l,(ix+S_X)
-        ld      h,(ix+S_X+1)
-        ld      (_fx),hl
-        ld      a,(ix+S_N)
-        ld      (_fld_ncols),a
-        call    _fld_cols
-        ld      (ix+S_ON),0
-        ret
+* ---- a frame's step ---------------------------------------------------------------
 
-; ---- a frame's step -------------------------------------------------------------
+anim    lbsr    trk_step
+        clr     <fire
+        ldu     #blasts+(NBLAST-1)*B_SIZE
+        lda     #NBLAST
+        sta     <bi
+@b      tst     B_ON,u
+        beq     @nb
+        inc     B_N,u
+        lda     B_N,u
+        cmpa    B_TOT,u
+        bhs     @end
+        lda     #1
+        sta     <fire
+        bra     @nb
+@end    stu     <bp             ; done: the crater (or the dirt) now
+        lda     B_RX,u
+        ldb     B_RY,u
+        lbsr    elargs
+        lda     B_KIND,u
+        cmpa    #DIRTBALL
+        bne     @cr
+        lda     #PX_DIRT
+        ldb     #1
+        bra     @go
+@cr     cmpa    #EX_PLASMA
+        beq     @fl
+        cmpa    #EX_PUFF
+        beq     @fl
+        lda     #PX_SKY
+        clrb
+        bra     @go
+@fl     lda     #PX_SKY
+        ldb     #2
+@go     sta     <fv
+        stb     <emode
+        lbsr    fld_ellipse
+        ldu     <bp
+        clr     B_ON,u
+@nb     leau    -B_SIZE,u
+        dec     <bi
+        bne     @b
+        lbsr    ops_step        ; (A: a fire flow burns)
+        ora     <fire
+        sta     <fire
+        ldu     #settles+(NSETTLE-1)*S_SIZE
+        lda     #NSETTLE
+        sta     <bi
+@s      tst     S_ON,u
+        beq     @ns
+        dec     S_LEFT,u
+        bne     @ns
+        lbsr    settle
+        ldu     <bp
+@ns     leau    -S_SIZE,u
+        dec     <bi
+        bne     @s
+        lbsr    pt_step         ; sparks glow like fire
+        ora     <fire
+        tfr     a,b
+        clra
+        pshs    d
+        CCALL   _field_fire
+        leas    2,s
+        CCALL   _c_anim
+        rts
 
-anim:   call    trk_step
-        xor     a
-        ld      (fire),a
-        ld      ix,blasts+(NBLAST-1)*B_SIZE
-        ld      a,NBLAST
-        ld      (bi),a
-an_b:   ld      a,(ix+B_ON)
-        or      a
-        jr      z,an_nb
-        inc     (ix+B_N)
-        ld      a,(ix+B_N)
-        cp      (ix+B_TOT)
-        jr      nc,an_end
-        ld      a,1
-        ld      (fire),a
-        jr      an_nb
-an_end: ld      a,(ix+B_RX)     ; done: the crater (or the dirt) now
-        ld      b,(ix+B_RY)
-        call    elargs
-        ld      a,(ix+B_KIND)
-        cp      DIRTBALL
-        jr      nz,an_cr
-        ld      a,PX_DIRT
-        ld      b,1
-        jr      an_go
-an_cr:  cp      EX_PLASMA
-        jr      z,an_fl
-        cp      EX_PUFF
-        jr      z,an_fl
-        ld      a,PX_SKY
-        ld      b,0
-        jr      an_go
-an_fl:  ld      a,PX_SKY
-        ld      b,2
-an_go:  ld      (_fv),a
-        ld      a,b
-        ld      (_emode),a
-        call    _fld_ellipse
-        ld      (ix+B_ON),0
-an_nb:  ld      de,-B_SIZE
-        add     ix,de
-        ld      hl,bi
-        dec     (hl)
-        jr      nz,an_b
-        call    ops_step        ; (A: a fire flow burns)
-        ld      hl,fire
-        or      (hl)
-        ld      (hl),a
-        ld      ix,settles+(NSETTLE-1)*S_SIZE
-        ld      a,NSETTLE
-        ld      (bi),a
-an_s:   ld      a,(ix+S_ON)
-        or      a
-        jr      z,an_ns
-        dec     (ix+S_LEFT)
-        call    z,settle
-an_ns:  ld      de,-S_SIZE
-        add     ix,de
-        ld      hl,bi
-        dec     (hl)
-        jr      nz,an_s
-        call    pt_step         ; sparks glow like fire
-        ld      hl,fire
-        or      (hl)
-        push    ix
-        push    iy
-        push    af
-        inc     sp
-        call    _field_fire
-        inc     sp
-        call    _c_anim
-        pop     iy
-        pop     ix
-        ret
+* elargs: the ellipse at blast U, radii A, B (0 is 1; ry at most 200)
+elargs  tsta
+        bne     @a
+        inca
+@a      sta     <erx
+        tstb
+        bne     @b
+        incb
+@b      cmpb    #201
+        blo     @c
+        ldb     #200
+@c      stb     <ery
+        ldd     B_X,u
+        std     <ex
+        ldd     B_Y,u
+        std     <ey
+        rts
 
-; elargs: the ellipse at blast IX, radii A, B (0 is 1; ry at most 200)
-elargs: or      a
-        jr      nz,ea_a
-        inc     a
-ea_a:   ld      (_erx),a
-        ld      a,b
-        or      a
-        jr      nz,ea_b
-        inc     a
-ea_b:   cp      201
-        jr      c,ea_c
-        ld      a,200
-ea_c:   ld      (_ery),a
-        ld      l,(ix+B_X)
-        ld      h,(ix+B_X+1)
-        ld      (_ex),hl
-        ld      l,(ix+B_Y)
-        ld      h,(ix+B_Y+1)
-        ld      (_ey),hl
-        ret
+* ---- the blasts drawn at their size now -------------------------------------------
 
-; ---- the blasts drawn at their size now --------------------------------------------
+ply_draw
+        ldu     #blasts+(NBLAST-1)*B_SIZE
+        lda     #NBLAST
+        sta     <bi
+@b      tst     B_ON,u
+        beq     @nb
+        lda     B_N,u
+        cmpa    B_DN,u
+        beq     @nb
+        sta     B_DN,u
+        stu     <bp
+        lda     B_RX,u          ; rx n / total, ry n / total
+        bsr     scale
+        pshs    a
+        lda     B_RY,u
+        bsr     scale
+        tfr     a,b
+        puls    a
+        bsr     elargs
+        lda     B_KIND,u
+        cmpa    #DIRTBALL
+        bne     @fi
+        lda     #PX_DIRT
+        ldb     #1
+        bra     @go
+@fi     ldb     #1              ; plasma, a puff: over the air only
+        cmpa    #EX_PLASMA
+        beq     @f
+        cmpa    #EX_PUFF
+        beq     @f
+        clrb                    ; a crater's fireball eats the dirt
+@f      lda     #PX_FX
+@go     sta     <fv
+        stb     <emode
+        lbsr    fld_ellipse
+        ldu     <bp
+@nb     leau    -B_SIZE,u
+        dec     <bi
+        bne     @b
+        rts
 
-ply_draw:
-        ld      ix,blasts+(NBLAST-1)*B_SIZE
-        ld      a,NBLAST
-        ld      (bi),a
-pd_b:   ld      a,(ix+B_ON)
-        or      a
-        jr      z,pd_nb
-        ld      a,(ix+B_N)
-        cp      (ix+B_DN)
-        jr      z,pd_nb
-        ld      (ix+B_DN),a
-        ld      a,(ix+B_RX)     ; rx n / total, ry n / total
-        call    scale
-        push    af
-        ld      a,(ix+B_RY)
-        call    scale
-        ld      b,a
-        pop     af
-        call    elargs
-        ld      a,(ix+B_KIND)
-        cp      DIRTBALL
-        jr      nz,pd_fi
-        ld      a,PX_DIRT
-        ld      b,1
-        jr      pd_go
-pd_fi:  ld      b,1             ; plasma, a puff: over the air only
-        cp      EX_PLASMA
-        jr      z,pd_f
-        cp      EX_PUFF
-        jr      z,pd_f
-        ld      b,0             ; a crater's fireball eats the dirt
-pd_f:   ld      a,PX_FX
-pd_go:  ld      (_fv),a
-        ld      a,b
-        ld      (_emode),a
-        call    _fld_ellipse
-pd_nb:  ld      de,-B_SIZE
-        add     ix,de
-        ld      hl,bi
-        dec     (hl)
-        jr      nz,pd_b
-        ret
+* scale: A = A * n / total of blast U (at most A: n <= total)
+scale   ldb     B_N,u
+        mul
+        std     <mul
+        lda     B_TOT,u
+        sta     <den
+        lda     #8
+        sta     <scnt
+        lda     <mul            ; (the high byte is below the divisor)
+@d      lsl     <mul+1
+        rola
+        bcs     @sub
+        cmpa    <den
+        blo     @dn
+@sub    suba    <den
+        inc     <mul+1
+@dn     dec     <scnt
+        bne     @d
+        lda     <mul+1
+        rts
 
-; scale: A = A * n / total of blast IX (at most A: n <= total)
-scale:  ld      e,(ix+B_N)
-        ld      hl,0
-        ld      d,0
-        ld      b,8
-sc_m:   add     hl,hl           ; HL = A * n
-        rlca
-        jr      nc,sc_mn
-        add     hl,de
-sc_mn:  djnz    sc_m
-        ld      c,(ix+B_TOT)    ; / total: the high byte is below it
-        ld      a,h
-        ld      b,8
-sc_d:   sla     l
-        rla
-        jr      c,sc_sub
-        cp      c
-        jr      c,sc_dn
-sc_sub: sub     c
-        inc     l
-sc_dn:  djnz    sc_d
-        ld      a,l
-        ret
+* ---- a segment's end ---------------------------------------------------------------
 
-; ---- a segment's end ------------------------------------------------------------------
+ply_end lbsr    pt_clear
+        ldu     #settles+(NSETTLE-1)*S_SIZE
+        lda     #NSETTLE
+        sta     <bi
+@s      tst     S_ON,u
+        beq     @n
+        lbsr    settle
+        ldu     <bp
+@n      leau    -S_SIZE,u
+        dec     <bi
+        bne     @s
+        lbra    ops_seg_end
 
-ply_end:
-        call    pt_clear
-        ld      ix,settles+(NSETTLE-1)*S_SIZE
-        ld      a,NSETTLE
-        ld      (bi),a
-pe_s:   ld      a,(ix+S_ON)
-        or      a
-        call    nz,settle
-        ld      de,-S_SIZE
-        add     ix,de
-        ld      hl,bi
-        dec     (hl)
-        jr      nz,pe_s
-        jp      ops_seg_end
-
-        SECTION bss_user
-_ply_pc:        defs    2
-_ply_wait:      defs    2
-_ply_done:      defs    1
-ply_p:           defs    2
-fire:           defs    1
-pfirst:         defs    1
-bi:             defs    1
-ob_op:          defs    1
-os_n:           defs    1
-tabs:
-blasts:         defs    NBLAST * B_SIZE
-settles:        defs    NSETTLE * S_SIZE
-tabs_end:
+        section bss,bss
+_ply_pc         rmb     2
+_ply_wait       rmb     2
+_ply_done       rmb     1
+tabs
+blasts          rmb     NBLAST*B_SIZE
+settles         rmb     NSETTLE*S_SIZE
+tabs_end

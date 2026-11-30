@@ -24,6 +24,9 @@
         PUBLIC  _ply_reset, _ply_step, _ply_draw, _ply_end
         PUBLIC  _ply_pc, _ply_wait, _ply_done
         EXTERN  _script, _seg_len, _st, _c_op, _c_anim, _field_fire, _shake_n
+        IFDEF   SCRIPT_VRAM
+        EXTERN  opbuf, opbase, opcopy
+        ENDIF
         EXTERN  trk_reset, trk_load, trk_stop, trk_step
         EXTERN  ops_path, ops_flow, ops_beam, ops_step, ops_seg_end, ops_reset
         EXTERN  pt_step, pt_clear
@@ -33,8 +36,12 @@
         defc    PX_SKY = 1
         defc    PX_DIRT = 2
         defc    PX_FX = 3
+        IFNDEF  NBLAST
         defc    NBLAST = 10
+        ENDIF
+        IFNDEF  NSETTLE
         defc    NSETTLE = 8
+        ENDIF
         defc    DIRTBALL = $80          ; an OP_DIRT, kept with the blasts
 
 ; a blast
@@ -79,11 +86,28 @@ ce_back:
         ret
 
 ; setp: ply_p = script + ply_pc
+        IFDEF   SCRIPT_VRAM
+; (the script is in VRAM: the next bytes of the op are copied into opbuf, ply_p points there,
+; opbase says where they came from: op2v turns an opbuf address back into a script one)
+setp:   ld      b,20
+setpn:  ld      hl,(_ply_pc)
+        ld      (opbase),hl
+        ld      de,SCRIPT_V
+        add     hl,de
+        ld      de,opbuf
+        call    opcopy                  ; B bytes: VRAM HL -> RAM DE (the client's)
+        ld      hl,opbuf
+        ld      (ply_p),hl
+        ret
+setp1:  ld      b,1
+        jr      setpn
+        ELSE
 setp:   ld      hl,(_ply_pc)
         ld      de,_script
         add     hl,de
         ld      (ply_p),hl
         ret
+        ENDIF
 
 ; adv: ply_pc += HL
 adv:    ld      de,(_ply_pc)
@@ -331,7 +355,11 @@ os_skip:
         ld      a,(os_n)
         or      a
         jr      z,os_now
+        IFDEF   SCRIPT_VRAM
+        call    setp1                   ; (only the entry's first byte is wanted)
+        ELSE
         call    setp
+        ENDIF
         ld      hl,(ply_p)
         call    elen
         ld      l,a
@@ -359,7 +387,11 @@ el_one: ld      a,1
 ; settle IX: its columns written (fld_cols)
 settle: ld      l,(ix+S_A)
         ld      h,(ix+S_A+1)
+        IFDEF   SCRIPT_VRAM
+        ld      de,SCRIPT_V             ; (the entries stay in VRAM: fld_cols reads them there)
+        ELSE
         ld      de,_script
+        ENDIF
         add     hl,de
         ld      (_fent),hl
         ld      l,(ix+S_X)
