@@ -9,28 +9,23 @@ scenario, one command a line; times are in frames of the game's clock
 (FRAMES).
 The scenario language is the other sims' (clients/mekkogx/tools/cocosim):
 
-    test SCENE [ARG]            offline test scene (p_test.inc): the scene, its argument
     wait N                      let N frames pass
     waitfor SYMBOL[+OFF] V [N]  wait until that byte is V (>V: above V; at most N frames, 3000)
     snap NAME                   save OUTDIR/NAME.png
-    hold DIRS                   hold directions: any of u d l r (or 'none')
-    press                       tap the button
-    key 0-9|end|leave|back      a keypad key (end = #, leave = *, back)
     peek SYMBOL [N]             print N bytes at a symbol (from the listing)
     poke SYMBOL VALUE
     dump FROM TO FILE           save memory (hex addresses) to OUTDIR/FILE
     vdump FROM TO FILE          save VRAM (hex addresses) to OUTDIR/FILE
     fill FROM TO VALUE          fill memory (hex addresses) with VALUE
-    pad PORT MASK               tap a real control (e.g. STD_KEYPAD1 0x0400 = '#',
-                                STD_JOY1 0x40 = fire)
+    pad PORT MASK               tap a real control (the client reads the controller ports):
+                                STD_JOY1 0x40 = fire, 0x01 up, 0x04 down, STD_KEYPAD1 0x0400 = '#'
     reset                       the console's RESET (the script carries on after it)
     pc N                        print the CPU's PC for N (MAME) frames
     trace FILE | trace off      log every instruction to OUTDIR/FILE (slow)
     show N SYMBOL[+OFF]...      for N frames (under 32768), print FRAMES and a byte at each
                                 whenever one of them changes (SHOW)
 
-The input goes through the game's test hook (INPHK in input.inc); symbols
-come from the zmac listing's symbol table (build/mule.lst).
+Symbols come from z80asm's map (build/coleco/barrage.map).
 
 Environment:
     COLSIM_FUJINET=host:port  a fujinet-pc's BoIP listener (live run,
@@ -80,10 +75,7 @@ def main():
             continue
         w = line.split()
         c = w[0]
-        if c == "test":
-            args = [int(x) for x in w[1:]] + [0, 0, 0]
-            steps.append(("test", sym("TESTHK"), args[0], args[1], 0))
-        elif c == "wait":
+        if c == "wait":
             steps.append(("wait", int(w[1])))
         elif c == "waitfor":
             gt = w[2].startswith(">")
@@ -91,21 +83,6 @@ def main():
                           int(w[3]) if len(w) > 3 else 3000))
         elif c == "snap":
             steps.append(("snap", w[1]))
-        elif c == "hold":
-            bits = 0 if w[1] == "none" else sum(DIRBITS[ch] for ch in w[1])
-            steps.append(("poke", sym("INPHK"), 1))
-            steps.append(("poke", sym("INPHKD"), bits))
-        elif c == "press":
-            steps.append(("poke", sym("INPHK"), 1))
-            steps.append(("poke", sym("INPHKB"), 1))
-            steps.append(("wait", 3))
-            steps.append(("poke", sym("INPHKB"), 0))
-        elif c == "key":
-            # the game's keys: 0-9 digits, # = 10 (end), * = 11 (leave), 13 = back
-            k = {"#": 10, "end": 10, "*": 11, "leave": 11, "back": 13}.get(w[1], int(w[1]) if w[1].isdigit() else ord(w[1][0]))
-            steps.append(("poke", sym("INPHK"), 1))
-            steps.append(("poke", sym("INPHKK"), k + 1))
-            steps.append(("wait", 2))
         elif c == "show":
             steps.append(("show", int(w[1]), [sym(x) for x in w[2:]]))
         elif c == "peek":

@@ -247,6 +247,7 @@ nt9:    ld      hl,0                    ; (what is waiting asked again: a STATUS
         ret
 nlost:  xor     a
         ld      (nlink),a
+        ld      (nkind),a               ; (given up on: sclose has nothing to wait for)
         ld      a,(nevt)
         or      EV_LOST
         ld      (nevt),a

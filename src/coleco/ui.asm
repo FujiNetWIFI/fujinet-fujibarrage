@@ -321,9 +321,13 @@ tl4:    push    bc                      ; a room a row from row 2
         ld      a,ST_LABEL
 tl5:    call    tx_style
         call    txt_begin
-        ld      hl,rbuf+8               ; its name (12), seated / seats, playing: its round
-        ld      b,14
+        ld      hl,rbuf+8               ; its name (12 bytes), seated / seats, playing: its round
+        ld      b,12
         call    tx_n
+        ld      a,' '
+        call    tx_put
+        ld      a,' '
+        call    tx_put
         ld      a,(rbuf+20)
         call    tx_num
         ld      a,'/'
@@ -455,11 +459,26 @@ wr1:    call    frame
         ld      a,(nevt)
         and     EV_LOST|EV_NOANS|EV_ERROR
         jr      z,wr2
+        ld      a,(nevt)                ; the server said no (3), no answer (4), the link lost (1)
+        and     EV_ERROR
+        jr      nz,wrerr
+        ld      a,(nevt)
+        and     EV_NOANS
         ld      a,1
+        ret     z
+        ld      a,4
+        ret
+wrerr:  ld      a,3
         ret
 wr2:    ld      a,(nevt)
         and     EV_STATE
-        call    nz,wseats
+        jr      z,wr2b
+        call    ccheck                  ; a server whose catalog isn't ours: out (5)
+        jr      nz,wr2a
+        ld      a,5
+        ret
+wr2a:   call    wseats
+wr2b:
         ld      a,(evkey)               ; * leaves
         cp      K_CLR
         jr      z,wrleave
@@ -618,14 +637,6 @@ ws6:    ld      hl,t0
         ld      a,(hl)
         cp      SEATS
         jp      nz,ws1
-        call    ccheck                  ; a server whose catalog isn't ours: UPDATE
-        jr      nz,ws8
-        ld      a,ST_LABEL
-        call    tx_style
-        ld      d,14
-        ld      hl,s_update
-        call    txt_ctr
-ws8:
         call    ishost                  ; the hint
         ld      hl,s_wait
         jr      nz,ws7
@@ -659,6 +670,5 @@ s_bot:  defb    " BOT", 0
 s_linkd: defb   " LINK DOWN", 0
 s_host: defb    " HOST", 0
 s_blank6: defb  0
-s_update: defb  "UPDATE FUJIBARRAGE", 0
 s_wait: defb    "WAITING FOR THE HOST", 0
 s_hseat: defb   "FIRE STARTS (BOTS FILL)", 0

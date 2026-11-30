@@ -173,7 +173,7 @@ akread: ld      c,0
         jr      c,akr9
         ld      a,64
 akr9:   or      a
-        ret
-akr8:   call    akclose
+        ret     nz
+akr8:   call    akclose                 ; (a key of no bytes: closed too)
         xor     a
         ret

@@ -7,6 +7,7 @@ cd "$here"
 OUT=${OUT:-build/coleco}
 R2R=${R2R:-r2r/coleco}
 mkdir -p "$OUT" "$R2R" gen/coleco
+rm -f "$OUT"/barrage_*.bin "$OUT"/barrage.map     # (a section that is gone must not come back from an old build)
 python3 -I tools/mkgfx_tms.py font gen/coleco/font.asm
 SERVER=${SERVER:-fujinet.online:9913}
 mkdir -p "$OUT"

@@ -1,8 +1,9 @@
 ; barrage.asm -- FujiBarrage for the stock ColecoVision on the FujiNet cartridge.
 ;
-; M1 so far: the image skeleton (header, START, the frame interrupt with the VDP's
-; lock, page switching), a text screen, the mailbox and the appkeys. A stock
-; console: 1K of RAM at 7000h-73FFh, no OS7 (the BIOS boots us; we never call it).
+; M1 (done): the image (header, START, the frame interrupt with the VDP's lock, page
+; switching), the text screens (title, name, rooms, the waiting room), the mailbox, the
+; appkeys and the link (net.asm). A stock console: 1K of RAM at 7000h-73FFh, no OS7 (the
+; BIOS boots us; we never call it). The state and the script live in VRAM (ST_V, SCRIPT_V).
 ;
 ;   8000h-BFFFh  code_fixed   the header, the core, the link
 ;   C000h-DFFFh  code_p0..pN  one image page at a time (read FNBKSEL+n)
@@ -228,23 +229,9 @@ fcjmp:  push    hl
         INCLUDE "boot.asm"
         INCLUDE "main.asm"
 
-; ---- page 0 (the window's own: image 4000h) ---------------------------------------
-        SECTION code_p0
-        org     $C000
-p0_hello:
-        ld      hl,s_p0
-        call    tx_str
-        ret
-s_p0:   defb    "PAGE 0 OK", 0
-
-; ---- page 1 ----------------------------------------------------------------------
-        SECTION code_p1
-        org     $C000
-p1_hello:
-        ld      hl,s_p1
-        call    tx_str
-        ret
-s_p1:   defb    "PAGE 1 OK", 0
+; (pages: C000h-DFFFh, code_p0 the window's own, code_p1.. image pages 1..N, each its own
+; section at org C000h: none yet. The skeleton's page-switch test passed in M1: farcall
+; works over APPBANK, and mkimage lays out whatever sections exist.)
 
 ; ---- the font and tables (E000h-F7FFh) ------------------------------------------------
         SECTION rodata_user

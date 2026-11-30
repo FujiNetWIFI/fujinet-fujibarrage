@@ -1,0 +1,9 @@
+wait 240
+pad STD_JOY1 0x40
+wait 600
+snap refused
+wait 200
+snap title2
+pad STD_JOY1 0x40
+wait 700
+snap list

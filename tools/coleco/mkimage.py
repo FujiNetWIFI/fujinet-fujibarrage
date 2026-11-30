@@ -44,7 +44,9 @@ def main():
             sys.exit("mkimage: page %d is %d bytes, over 8K" % (n, len(data)))
         image += data + bytes(PAGE - len(data))
         n += 1
-    if len(image) in (0x10000, 0x20000):
+    if len(image) == 0x20000:
+        sys.exit("mkimage: exactly 128K looks like a MegaCart to firmware without APPBANK: use 11 pages or fewer")
+    if len(image) == 0x10000:
         image += bytes(PAGE)
     if len(image) > 0x20000:
         sys.exit("mkimage: %d bytes, over the cart's 128K" % len(image))

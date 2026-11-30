@@ -42,14 +42,39 @@ ap4:    ld      a,S_FIELD-1             ; (not the field: no script is waiting)
         call    wroom
         or      a
         jr      z,left                  ; 0: left
+        cp      2
+        jp      z,started               ; 2: a game began
+        push    af
+        call    sclose
+        pop     af
+        cp      3
+        jr      z,refused               ; 3: the server said no
+        ld      hl,s_lost               ; 1: the link lost
         cp      1
-        jr      nz,started
-        call    sclose                  ; 1: the link lost
-        ld      hl,s_lost
-        call    msg
-        jr      app
+        jr      z,wmsg
+        ld      hl,s_noans              ; 4: no answer
+        cp      4
+        jr      z,wmsg
+        ld      hl,s_update             ; 5: its catalog isn't ours
+wmsg:   call    msg
+        jp      app
+refused: ld     a,(nerr)                ; (src/main.c's play_room: what it said)
+        ld      hl,s_update
+        cp      ERR_VERSION
+        jr      z,wmsg
+        ld      hl,s_notserved
+        cp      ERR_CAPS
+        jr      z,wmsg
+        ld      hl,s_full
+        cp      ERR_FULL
+        jr      z,rfgone
+        ld      hl,s_noroom
+rfgone: push    hl                      ; the room is gone or full: forget it, the list next time
+        call    clrroom
+        pop     hl
+        jr      wmsg
 left:   call    clrroom                 ; the room forgotten: the list next time
-        jr      app
+        jp      app
 started: ld     hl,s_game               ; 2: a game began (M2's)
         call    msg0
 mhalt:  halt
@@ -69,4 +94,9 @@ s_join: defb    "JOINING...", 0
 s_nosock: defb  "NO SOCKET", 0
 s_nolist: defb  "NO ROOM LIST", 0
 s_lost: defb    "LINK LOST", 0
+s_noans: defb   "NO ANSWER", 0
+s_update: defb  "UPDATE FUJIBARRAGE", 0
+s_notserved: defb "THIS MACHINE ISN'T SERVED", 0
+s_full: defb    "THE ROOM IS FULL", 0
+s_noroom: defb  "NO SUCH ROOM", 0
 s_game: defb    "THE GAME STARTS (M2)", 0

@@ -47,8 +47,11 @@ akl2a:  call    akclose
 akl3:   ld      b,AKROOM                ; the server: its table, if it has one
         call    akread
         cp      5
-        ret     c                       ; (4 bytes or fewer: none; closed)
-        ld      b,a
+        jr      nc,akl3b
+        or      a                       ; (4 bytes or fewer: none; 0 is closed already)
+        ret     z
+        jp      akclose
+akl3b:  ld      b,a
         ld      hl,FNRDATA+2
 akl4:   ld      a,(hl)                  ; to the "="
         inc     hl
