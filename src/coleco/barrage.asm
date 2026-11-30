@@ -1,0 +1,245 @@
+; barrage.asm -- FujiBarrage for the stock ColecoVision on the FujiNet cartridge.
+;
+; M1 so far: the image skeleton (header, START, the frame interrupt with the VDP's
+; lock, page switching), a text screen, the mailbox and the appkeys. A stock
+; console: 1K of RAM at 7000h-73FFh, no OS7 (the BIOS boots us; we never call it).
+;
+;   8000h-BFFFh  code_fixed   the header, the core, the link
+;   C000h-DFFFh  code_p0..pN  one image page at a time (read FNBKSEL+n)
+;   E000h-F7FFh  rodata_user  the font, the tables
+;   F800h-FFFFh  the cartridge's mailbox
+;
+; The image (tools/coleco/mkimage.py) is the 32K window, then pages 1..N.
+        INCLUDE "equ.inc"
+
+; ---- RAM ----------------------------------------------------------------------
+        SECTION bss_ram
+        org     RAMBASE
+frames: defs    2                       ; the frame count (the NMI's)
+lastf:  defs    2
+vdpbusy: defs   1                       ; the game is at the VDP: the NMI leaves its status
+vdppend: defs   1
+curpg:  defs    1                       ; the page at C000h
+fca:    defs    1
+fchl:   defs    2
+fctgt:  defs    2
+nseq:   defs    1                       ; the SEQ the last transaction was posted with
+ramend:
+
+; ---- the fixed code -------------------------------------------------------------
+        SECTION code_fixed
+        org     $8000
+        defb    $55, $AA                ; (no title screen)
+        defw    0, 0, 0, 0              ; sprite names, order, the WP buffer, the controllers
+        defw    start
+        jp      rstret                  ; RST 08h-38h
+        jp      rstret
+        jp      rstret
+        jp      rstret
+        jp      rstret
+        jp      rstret
+        jp      rstret
+        jp      nmi                     ; 8021h: the BIOS's NMI (0066h) jumps here
+rstret: ret
+
+; nmi: the VDP's frame interrupt. Reading the status acknowledges it but resets the
+; VDP's address latch, which would spoil an address being set or a burst under way:
+; while the game is at the VDP (vdpbusy) the status is left and vdppend set (the VDP
+; holds its interrupt line down, so no other NMI comes); vfree catches up. It must
+; never read F800h or above.
+nmi:    push    af
+        ld      a,(vdpbusy)
+        or      a
+        jr      nz,nmidef
+        call    nmisave
+        pop     af
+        retn
+nmidef: ld      a,1
+        ld      (vdppend),a
+        pop     af
+        retn
+
+nmisave:
+        push    bc
+        push    de
+        push    hl
+        push    ix
+        push    iy
+        ex      af,af'
+        push    af
+        exx
+        push    bc
+        push    de
+        push    hl
+        call    nmiwork
+        pop     hl
+        pop     de
+        pop     bc
+        exx
+        pop     af
+        ex      af,af'
+        pop     iy
+        pop     ix
+        pop     hl
+        pop     de
+        pop     bc
+        ret
+
+; nmiwork: one frame: the status (acknowledged) and the clock.
+nmiwork:
+        in      a,(VDPC)
+        ld      hl,(frames)
+        inc     hl
+        ld      (frames),hl
+        ret
+
+; vlock / vfree: around every VDP address and data burst once the interrupt is on.
+; Both keep every register.
+vlock:  push    af
+        ld      a,1
+        ld      (vdpbusy),a
+        pop     af
+        ret
+vfree:  push    af
+vfr0:   xor     a
+        ld      (vdpbusy),a
+        ld      a,(vdppend)
+        or      a
+        jr      nz,vfr1
+        pop     af
+        ret
+vfr1:   ld      a,1                     ; a frame came meanwhile: take it now, with the
+        ld      (vdpbusy),a             ; next one kept out until it is done
+        xor     a
+        ld      (vdppend),a
+        call    nmisave
+        jr      vfr0
+
+; vd: a 27 T pause (the call and return) between two VDP accesses: 8 us.
+vd:     ret
+
+; ---- start-up ------------------------------------------------------------------
+; start: power-on or RESET. RESET restarts here but never resets the cart: the
+; page, the socket and ACKSEQ are as they were.
+start:  di
+        ld      sp,STACK
+        ld      a,1                     ; first: the NMI waits until we are set up
+        ld      (vdpbusy),a
+        ld      a,(FNBKSEL+0)           ; page 0 (RESET leaves the page as it was)
+        xor     a
+        ld      (curpg),a
+        ld      hl,RAMBASE              ; our variables: zero
+        ld      de,RAMBASE+1
+        ld      bc,STKLOW-RAMBASE-1
+        ld      (hl),0
+        ldir
+        ld      a,1
+        ld      (vdpbusy),a
+        call    gfx_init                ; the screen, blank
+        xor     a
+        ld      (vdpbusy),a
+        call    gfx_show                ; the frame interrupt on
+        ld      b,120                   ; the cart: 'F', 'N', a protocol (it may take a
+st2:    push    bc                      ; moment to paint its mailbox)
+        ld      a,(FNMAGF)
+        cp      'F'
+        jr      nz,st3
+        ld      a,(FNMAGN)
+        cp      'N'
+        jr      nz,st3
+        ld      a,(FNPVER)
+        cp      1                       ; (the Coleco's: 1 serves flat and APPBANK images)
+        jr      c,st3
+        pop     bc
+        jp      main
+st3:    call    wait1
+        pop     bc
+        djnz    st2
+        ld      de,10*256+8             ; no FujiNet cart: say so, stop
+        call    txt_begin
+        ld      hl,s_needs
+        call    tx_str
+        call    txt_end
+sthalt: halt
+        jr      sthalt
+s_needs: defb   "NEEDS A FUJINET CART", 0
+
+; ---- paging ---------------------------------------------------------------------
+; selpg: map page A at C000h. Preserves BC, DE, HL.
+selpg:  and     $7F
+        ld      (curpg),a
+        push    hl
+        add     a,FNBKLO
+        ld      l,a
+        ld      h,FNRSELP
+        ld      a,(hl)
+        pop     hl
+        ret
+
+; farcall: call into a page; the page and address follow the CALL:
+;       call    farcall
+;       defb    page
+;       defw    routine
+; A, BC, DE, HL go in and come back as the routine left them (and F). The caller's
+; page is mapped again on return, so a page may call another this way.
+farcall:
+        ld      (fca),a
+        ld      (fchl),hl
+        pop     hl
+        ld      a,(hl)                  ; page
+        inc     hl
+        push    de
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      (fctgt),de
+        pop     de
+        push    hl                      ; the real return
+        ld      h,a
+        ld      a,(curpg)
+        push    af                      ; the caller's page
+        ld      a,h
+        call    selpg
+        ld      hl,(fchl)
+        ld      a,(fca)
+        call    fcjmp
+        ld      (fchl),hl
+        pop     hl                      ; H = the caller's page
+        push    af
+        ld      a,h
+        call    selpg
+        pop     af
+        ld      hl,(fchl)
+        ret
+fcjmp:  push    hl
+        ld      hl,(fctgt)
+        ex      (sp),hl
+        ret
+
+        INCLUDE "fujilib.inc"
+        INCLUDE "gfx.asm"
+        INCLUDE "main.asm"
+
+; ---- page 0 (the window's own: image 4000h) ---------------------------------------
+        SECTION code_p0
+        org     $C000
+p0_hello:
+        ld      hl,s_p0
+        call    tx_str
+        ret
+s_p0:   defb    "PAGE 0 OK", 0
+
+; ---- page 1 ----------------------------------------------------------------------
+        SECTION code_p1
+        org     $C000
+p1_hello:
+        ld      hl,s_p1
+        call    tx_str
+        ret
+s_p1:   defb    "PAGE 1 OK", 0
+
+; ---- the font and tables (E000h-F7FFh) ------------------------------------------------
+        SECTION rodata_user
+        org     $E000
+        INCLUDE "font.asm"
