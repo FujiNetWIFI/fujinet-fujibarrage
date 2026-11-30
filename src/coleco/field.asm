@@ -386,7 +386,16 @@ hud_update:
         ld      (hu_w+1),a
         ld      a,(su_s)
         call    getseat
-        ld      de,hbuf                 ; row 0: NAME  A nnn  P nnn  (in the seat's colour)
+        ld      a,(wasmine)             ; our turn: the local aim, not the state's
+        or      a
+        jr      z,hu_na
+        ld      a,(aima)
+        ld      (sbuf+P_ANGLE),a
+        ld      hl,(aimp)
+        ld      (sbuf+P_POWER),hl
+        ld      a,(aimw)
+        ld      (sbuf+P_WEAPON),a
+hu_na:  ld      de,hbuf                 ; row 0: NAME  A nnn  P nnn  (in the seat's colour)
         ld      hl,sbuf
         ld      b,8
 hu1:    ld      a,(hl)

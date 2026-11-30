@@ -232,6 +232,7 @@ fcjmp:  push    hl
         INCLUDE "boot.asm"
         INCLUDE "vfld.asm"
         INCLUDE "field.asm"
+        INCLUDE "aim.asm"
         INCLUDE "main.asm"
 
 ; (pages: C000h-DFFFh, code_p0 the window's own, code_p1.. image pages 1..N, each its own

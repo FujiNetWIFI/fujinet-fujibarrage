@@ -1,0 +1,15 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3670
+pad STD_JOY1 0x08
+wait 12
+pad STD_JOY1 0x08
+wait 12
+pad STD_JOY1 0x01
+wait 30
+snap aimed
+pad STD_JOY1 0x40
+wait 200
+snap fired

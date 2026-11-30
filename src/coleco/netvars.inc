@@ -76,6 +76,13 @@ hu_code: defs   1                       ; the HUD cell character
 hu_t:   defs    1                       ; the timer
 hu_w:   defs    2                       ; the wind
 hbuf:   defs    34                      ; a HUD row
+aima:   defs    1                       ; our aim: angle, power, weapon; held frames, frames since sent,
+aimp:   defs    2                       ;  changed since sent, and whether the turn is ours
+aimw:   defs    1
+aimh:   defs    1
+aimt:   defs    1
+aimd:   defs    1
+wasmine: defs   1
 scr:    defs    1                       ; the screen the phase wants (0 a note, S_FIELD, FF none yet)
 gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
 gcols:  defs    1                       ;  place, how many columns, the first column

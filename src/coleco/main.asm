@@ -85,6 +85,7 @@ pl1:    call    frame
         ld      a,(nevt)                ; a new state: the tanks and the HUD again
         and     EV_STATE
         call    nz,field_update
+        call    aim_tick                ; our turn: the disc aims, FIRE shoots
         ld      hl,ST_V+OFF_PHASE       ; the phase's screen: the shop (a note: M4's), the field
         call    vget                    ;  while a round is on (defence, aim, the shot)
         ld      b,0
