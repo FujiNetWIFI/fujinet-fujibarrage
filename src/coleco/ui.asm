@@ -509,6 +509,31 @@ aq1:    ld      (aseq),a
         ld      (txf),a
         ret
 
+; ccheck: Z when the state's catalog (OFF_CAT_LEN, OFF_CAT_SUM) is not ours (a server whose names and
+; prices aren't these: UPDATE), NZ when it is.
+ccheck: ld      hl,ST_V+OFF_CAT_LEN
+        call    vget
+        ld      e,a
+        inc     hl
+        call    vget
+        ld      d,a
+        ld      hl,CATLEN
+        or      a
+        sbc     hl,de
+        jr      nz,cck9
+        ld      hl,ST_V+OFF_CAT_SUM
+        call    vget
+        cp      CATS1
+        jr      nz,cck9
+        inc     hl
+        call    vget
+        cp      CATS2
+        jr      nz,cck9
+        or      1
+        ret
+cck9:   xor     a
+        ret
+
 ; ishost: Z if we are the host.
 ishost: ld      hl,ST_V+OFF_HOST
         call    vget
@@ -593,6 +618,14 @@ ws6:    ld      hl,t0
         ld      a,(hl)
         cp      SEATS
         jp      nz,ws1
+        call    ccheck                  ; a server whose catalog isn't ours: UPDATE
+        jr      nz,ws8
+        ld      a,ST_LABEL
+        call    tx_style
+        ld      d,14
+        ld      hl,s_update
+        call    txt_ctr
+ws8:
         call    ishost                  ; the hint
         ld      hl,s_wait
         jr      nz,ws7
@@ -626,5 +659,6 @@ s_bot:  defb    " BOT", 0
 s_linkd: defb   " LINK DOWN", 0
 s_host: defb    " HOST", 0
 s_blank6: defb  0
+s_update: defb  "UPDATE FUJIBARRAGE", 0
 s_wait: defb    "WAITING FOR THE HOST", 0
 s_hseat: defb   "FIRE STARTS (BOTS FILL)", 0

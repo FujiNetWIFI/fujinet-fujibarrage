@@ -1,0 +1,17 @@
+wait 30
+fill 7300 73ef 0xaa
+wait 170
+pad STD_JOY1 0x40
+wait 60
+pad STD_JOY1 0x40
+wait 40
+pad STD_JOY1 0x40
+wait 40
+pad STD_KEYPAD1 0x0400
+wait 500
+pad STD_JOY1 0x40
+wait 500
+snap lastroom
+pad STD_JOY1 0x40
+wait 300
+dump 7300 7400 stk.bin

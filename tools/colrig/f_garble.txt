@@ -1,0 +1,6 @@
+wait 240
+pad STD_JOY1 0x40
+wait 1500
+snap garble
+peek NBAD
+peek NLINK

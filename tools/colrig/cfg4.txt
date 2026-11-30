@@ -1,0 +1,11 @@
+wait 500
+pad STD_JOY1 0x40
+wait 200
+pad STD_JOY1 0x04
+wait 40
+pad STD_JOY1 0x40
+wait 700
+pad STD_JOY1 0x40
+wait 500
+snap c5
+peek NBAD

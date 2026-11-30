@@ -1,0 +1,14 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+reset
+wait 300
+pad STD_JOY1 0x40
+wait 500
+snap afterreset
+reset
+wait 300
+pad STD_JOY1 0x40
+wait 500
+snap afterreset2
+peek NBAD

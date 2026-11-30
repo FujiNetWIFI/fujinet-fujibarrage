@@ -1,0 +1,9 @@
+wait 500
+pad STD_JOY1 0x40
+wait 200
+pad STD_JOY1 0x04
+wait 40
+snap c3
+pad STD_JOY1 0x40
+wait 900
+snap c4

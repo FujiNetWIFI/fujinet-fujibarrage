@@ -52,6 +52,15 @@ for line in open(sys.argv[1]).read().replace("\r", "").splitlines():
     out.append(line)
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 PY
+# CONFIG=1: the cart boots CONFIG (CONFIGBIN, fujinet-config's coleco build; MAME's cart takes
+# it as the image): host 1 is the SD, with ours on it as barrage.col. Needs FNPC=the fn-coleco-board
+# dist (the shared rs232 one stalls at "LOADING 0").
+if [ "${CONFIG:-0}" = 1 ]; then
+    printf '\n[Host1]\ntype=SD\nname=SD\n' >> "$RIG/fn/fnconfig.ini"
+    cp "$ROM" "$RIG/fn/SD/barrage.col"
+    COLSIM_CART=$(realpath "${CONFIGBIN:-$HOME/Workspace/fujinet-config/coleco/build/config.bin}")
+    export COLSIM_CART
+fi
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
 [ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010113.key"
 

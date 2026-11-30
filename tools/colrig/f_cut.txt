@@ -1,0 +1,9 @@
+wait 240
+pad STD_JOY1 0x40
+wait 1800
+snap cut
+pad STD_JOY1 0x40
+wait 300
+pad STD_JOY1 0x40
+wait 600
+snap cut2
