@@ -100,6 +100,12 @@
         defc    vs_bd = RAMB + $75      ; a whole run of fv: its pattern and colour
         defc    vs_bc = RAMB + $76
         defc    vs_end = RAMB + $77
+        defc    sy_kp = RAMB + $78      ; word: key_tab's column for the sky's m
+        defc    sy_col = RAMB + $7A     ; the line's plain colour: dirt on sky
+        defc    vr_cx8 = RAMB + $7B
+        defc    sy_ckey = RAMB + $7C    ; col_of's cache: the key of its line and its colour
+        defc    sy_ccol = RAMB + $7D
+        defc    cb_y = RAMB + $7E
         defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
@@ -143,6 +149,16 @@ fld_setup:
         inc     c
 fs_m:   ld      a,c
         ld      (sy_msel),a
+        ld      hl,0                    ; sy_kp = key_tab + 168 * msel (B, the dirt palette, kept)
+        or      a
+        jr      z,fs_k
+        ld      de,168
+fs_kl:  add     hl,de
+        dec     c
+        jr      nz,fs_kl
+fs_k:   ld      de,key_tab
+        add     hl,de
+        ld      (sy_kp),hl
         ld      a,b
         and     7
         add     a,a
@@ -159,6 +175,7 @@ fs_m:   ld      a,c
         ld      (sy_cy),a
         ld      (sy_ps),a
         ld      (sy_key),a
+        ld      (sy_ckey),a
         ret
 
 ; sty: A = line y (0-167): the line's s, d, t, fa, fb in RAM (cached by y)
@@ -166,6 +183,16 @@ sty:    ld      hl,sy_cy
         cp      (hl)
         ret     z
         ld      (hl),a
+        ld      e,a                     ; the line's key from key_tab: the same as the last line's?
+        ld      d,0
+        ld      hl,(sy_kp)
+        add     hl,de
+        ld      a,(hl)
+        ld      hl,sy_key
+        cp      (hl)
+        ret     z
+        ld      (hl),a
+        ld      a,(sy_cy)
         ld      l,a
         ld      h,0
         add     hl,hl
@@ -194,15 +221,6 @@ sy_m2:  ld      a,b
 sy_q:   inc     a                       ; the colour: row[1 + (q + 1) / 2]
         srl     a
         inc     a
-        ld      b,a                     ; this line looks like the last one's?
-        ld      a,c
-        and     $30
-        or      b
-        ld      hl,sy_key
-        cp      (hl)
-        ret     z
-        ld      (hl),a
-        ld      a,b
         ld      hl,(sy_sp)
         ld      e,a
         ld      d,0
@@ -232,6 +250,13 @@ sy_dx:  ld      b,a
         ld      b,10
 sy_dok: ld      a,b
         ld      (sy_d),a
+        rlca                            ; the plain colour: dirt on sky
+        rlca
+        rlca
+        rlca
+        ld      hl,sy_s
+        or      (hl)
+        ld      (sy_col),a
         xor     a
         ld      (sy_t),a
         ld      a,(sy_kind)
@@ -1708,29 +1733,45 @@ il_s:   inc     hl
         ret
 
 ; vrows: lines r_cur .. r_cnt-1 of the group's run column (fx >> 3): the group's
-; columns (g_mask) become sp_d's bits, no fire; a whole run (mask FF) is written blind
+; columns (g_mask) become sp_d's bits, no fire. A whole run (mask FF) is written
+; blind; a part of one: a plain run (dirt bits) by its pattern byte alone, else the codec.
 vrows:  ld      a,(fx)
-        rrca
-        rrca
-        rrca
-        and     $1F
-        ld      (vr_cx),a
+        and     $F8
+        ld      (vr_cx8),a
+        ld      a,1
+        ld      (c3_stale),a
 vr_l:   ld      a,(r_cur)
         ld      hl,r_cnt
         cp      (hl)
         ret     nc
+        ld      b,a                     ; a whole cell (8 lines) of a whole run: in bursts
+        and     7
+        jr      nz,vr_ln
+        ld      a,(g_mask)
+        cp      $FF
+        jr      nz,vr_ln
+        ld      a,b
+        add     a,8
+        ld      hl,r_cnt
+        cp      (hl)
+        jr      c,vr_cb
+        jr      nz,vr_ln
+vr_cb:  ld      a,b
+        call    cell_blind
+        ld      a,(r_cur)
+        add     a,8
+        ld      (r_cur),a
+        jp      vr_l
+vr_ln:  ld      a,b
         ld      (fy),a
         call    sty
-        ld      a,(vr_cx)
-        rlca
-        rlca
-        rlca
-        ld      l,a
         ld      a,(fy)
+        ld      b,a
         and     7
-        or      l
+        ld      hl,vr_cx8
+        or      (hl)
         ld      l,a
-        ld      a,(fy)
+        ld      a,b
         rrca
         rrca
         rrca
@@ -1738,25 +1779,40 @@ vr_l:   ld      a,(r_cur)
         ld      h,a
         ld      a,(g_mask)
         cp      $FF
-        jr      nz,vr_rmw
-        push    hl
-        ld      a,(sy_d)
-        rlca
-        rlca
-        rlca
-        rlca
-        ld      hl,sy_s
-        or      (hl)
+        jr      nz,vr_part
+        ld      a,(sy_col)
         ld      e,a
         ld      a,(sp_d)
         ld      d,a
-        pop     hl
-        ld      a,1
-        ld      (c3_stale),a
         call    run_wr
         jr      vr_n
-vr_rmw: ld      (a_adr),hl
-        call    run_dec
+vr_part:
+        ld      (a_adr),hl
+        ld      a,h
+        add     a,$20
+        ld      h,a
+        call    vrd1                    ; the colour byte
+        ld      d,a
+        ld      hl,(a_adr)
+        ld      a,(sy_col)
+        cp      d
+        jr      nz,vr_gen
+        call    vrd1                    ; the pattern
+        ld      b,a
+        ld      a,(g_mask)
+        ld      e,a
+        cpl
+        and     b
+        ld      c,a
+        ld      a,(sp_d)
+        and     e
+        or      c
+        cp      b
+        jr      z,vr_n
+        ld      hl,(a_adr)
+        call    vwr1
+        jr      vr_n
+vr_gen: call    run_dec
         ld      a,(g_mask)
         cpl
         ld      e,a
@@ -1776,7 +1832,99 @@ vr_rmw: ld      (a_adr),hl
         call    run_enc
 vr_n:   ld      hl,r_cur
         inc     (hl)
-        jr      vr_l
+        jp      vr_l
+
+; col_of: A = line y -> A = the plain colour (dirt on sky) of that line; clobbers BC, DE, HL.
+; The same colours as sty's, from the key table alone (no fire or star work).
+col_of: ld      e,a
+        ld      d,0
+        ld      hl,(sy_kp)
+        add     hl,de
+        ld      a,(hl)
+        ld      hl,sy_ckey
+        cp      (hl)
+        jr      nz,co_miss
+        ld      a,(sy_ccol)
+        ret
+co_miss:
+        ld      (hl),a
+        ld      c,a
+        and     $0F                     ; the sky: row[idx]
+        ld      e,a
+        ld      d,0
+        ld      hl,(sy_sp)
+        add     hl,de
+        ld      b,(hl)
+        ld      a,c                     ; the dirt: d0 above the deep level, d1 below
+        and     $10
+        ld      a,(sy_d0)
+        jr      z,cc_d
+        ld      a,(sy_d1)
+cc_d:   cp      b
+        jr      nz,cc_ok
+        ld      c,a                     ; = the sky's: the palette's other colour, else grey / gold
+        ld      a,(sy_d0)
+        cp      c
+        jr      nz,cc_x
+        ld      a,(sy_d1)
+cc_x:   cp      b
+        jr      nz,cc_ok
+        ld      a,14
+        cp      b
+        jr      nz,cc_ok
+        ld      a,10
+cc_ok:  rlca
+        rlca
+        rlca
+        rlca
+        or      b
+        ld      (sy_ccol),a
+        ret
+
+; cell_blind: A = a cell's first line (a multiple of 8): its 8 pattern bytes are all
+; sp_d, its 8 colour bytes the lines' plain colours: two address sets and 16 writes
+cell_blind:
+        ld      (cb_y),a
+        rrca
+        rrca
+        rrca
+        and     $1F
+        ld      h,a
+        ld      a,(vr_cx8)
+        ld      l,a
+        call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        or      $40
+        out     (VDP_CTRL),a
+        ld      a,(sp_d)
+        ld      d,a
+        ld      b,8
+cb_p:   ld      a,d
+        out     (VDP_DATA),a
+        call    vd
+        djnz    cb_p
+        ld      a,h
+        add     a,$20
+        or      $40
+        ld      h,a
+        call    vd
+        ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        out     (VDP_CTRL),a
+        ld      a,(cb_y)
+        ld      c,a
+        ld      b,8
+cb_c:   push    bc
+        ld      a,c
+        call    col_of
+        pop     bc
+        out     (VDP_DATA),a
+        inc     c
+        djnz    cb_c
+        ret
 
 ; ---- CELL3's sweep ------------------------------------------------------------
 ; vrd1: HL = VRAM address -> A = the byte
