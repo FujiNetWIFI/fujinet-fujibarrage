@@ -1,0 +1,367 @@
+src/sn76489/sn.asm:
+     1                          ; sn.asm -- the sound's back end on the SN76489 (the Adam's, port FFh; the
+     2                          ; ColecoVision's): src/sound/snd.asm's three voices onto its three tones
+     3                          ; and its noise, each register written only when it changes (a write to
+     4                          ; the noise's control starts its shift register again).
+     5                          ;
+     6                          ;   A  tone 1        B  tone 2        C  tone 3
+     7                          ;
+     8                          ; The noise goes to one voice that wants it, A's first, then C's, then
+     9                          ; B's; it wants it to sound noise, or a tone under 109 Hz (a period past
+    10                          ; 1023, beyond the tones' 10 bits): true bass, the noise's periodic mode
+    11                          ; clocked by tone 3 (at a fifteenth of tone 3: period / 15). A noise
+    12                          ; clocked by tone 3 is the effects' own rate exactly (tone 3's period is
+    13                          ; the noise's); when C has tone 3 the noise takes the nearest of the
+    14                          ; chip's fixed rates, and a bass that can't have tone 3 goes up octaves
+    15                          ; on its own tone. Tone 3 driving the noise is silent itself.
+    16                          ;
+    17                          ; The volume: the AY's 3 dB a step as the SN's 2 dB attenuation.
+    18                          
+    19                                  SECTION code_user
+    20                          
+    21                                  PUBLIC  sn_update, sn_quiet
+    22                          IFDEF SN_SEGA                           ; (the SMS's tunes share the chip: src/sms/mus.asm)
+    23                                  PUBLIC  s_tone, s_nctl, s_natt
+    24                          ENDIF
+    25                                  EXTERN  snd_va, snd_vb, snd_vc
+    26                          
+    27                          IFDEF SN_SEGA                           ; (the Master System's: port 7Fh; its noise's
+    28                                  defc    SN = $7F                ; periodic mode is 16 steps, the TI's 15)
+    29                                  defc    PDIV = 16
+    30                          ELSE
+    31                                  defc    SN = $FF
+    32                                  defc    PDIV = 15
+    33                          ENDIF
+    34                          
+    35                          ; the AY's volume (3 dB a step) as the SN's attenuation (2 dB a step)
+    36  0000  0f0f0f0f0e0c0b09  att:    defb    15, 15, 15, 15, 14, 12, 11, 9, 8, 6, 5, 3, 2, 0, 0, 0
+              0806050302000000  
+    37                          
+    38                          ; void sn_quiet(void): everything off, the shadows forgotten
+    39                          sn_quiet:
+    40  0010  3e9f                      ld      a,$9F
+    41  0012  cd2f00                    call    out
+    42  0015  3ebf                      ld      a,$BF
+    43  0017  cd2f00                    call    out
+    44  001a  3edf                      ld      a,$DF
+    45  001c  cd2f00                    call    out
+    46  001f  3eff                      ld      a,$FF
+    47  0021  cd2f00                    call    out
+    48  0024  210900                    ld      hl,shadow
+    49  0027  060b                      ld      b,shadow_end-shadow
+    50  0029  36ff              sq_l:   ld      (hl),$FF
+    51  002b  23                        inc     hl
+    52  002c  10fb                      djnz    sq_l
+    53  002e  c9                        ret
+    54                          
+    55                          ; out: A to the chip (a write every 9 us at most: its 32 clocks)
+    56  002f  d3ff              out:    out     (SN),a
+    57  0031  e3                        ex      (sp),hl
+    58  0032  e3                        ex      (sp),hl
+    59  0033  c9                        ret
+    60                          
+    61                          ; wants: voice HL wants the noise? NZ if so (a noise, or a tone past 1023)
+    62  0034  7e                wants:  ld      a,(hl)
+    63  0035  fe02                      cp      2
+    64  0037  280f                      jr      z,wn_y
+    65  0039  fe01                      cp      1
+    66  003b  2009                      jr      nz,wn_n
+    67  003d  23                        inc     hl
+    68  003e  23                        inc     hl
+    69  003f  7e                        ld      a,(hl)          ; the period's high byte: past 3 is past 1023
+    70  0040  2b                        dec     hl
+    71  0041  2b                        dec     hl
+    72  0042  fe04                      cp      4
+    73  0044  3002                      jr      nc,wn_y
+    74  0046  af                wn_n:   xor     a
+    75  0047  c9                        ret
+    76  0048  f601              wn_y:   or      1
+    77  004a  c9                        ret
+    78                          
+    79                          sn_update:
+    80                                  ; who has the noise: A, C, B
+    81  004b  af                        xor     a
+    82  004c  320000                    ld      (owner),a
+    83  004f  210000                    ld      hl,snd_va
+    84  0052  cd3400                    call    wants
+    85  0055  2804                      jr      z,su_c
+    86  0057  3e01                      ld      a,1
+    87  0059  1816                      jr      su_own
+    88  005b  210000            su_c:   ld      hl,snd_vc
+    89  005e  cd3400                    call    wants
+    90  0061  2804                      jr      z,su_b
+    91  0063  3e03                      ld      a,3
+    92  0065  180a                      jr      su_own
+    93  0067  210000            su_b:   ld      hl,snd_vb
+    94  006a  cd3400                    call    wants
+    95  006d  2805                      jr      z,su_tones
+    96  006f  3e02                      ld      a,2
+    97  0071  320000            su_own: ld      (owner),a
+    98                          su_tones:
+    99                                  ; C keeps tone 3 if it sounds a tone and isn't the noise's
+   100  0074  af                        xor     a
+   101  0075  320100                    ld      (ctone),a
+   102  0078  3a0000                    ld      a,(snd_vc)
+   103  007b  fe01                      cp      1
+   104  007d  200c                      jr      nz,su_nz
+   105  007f  3a0000                    ld      a,(owner)
+   106  0082  fe03                      cp      3
+   107  0084  2805                      jr      z,su_nz
+   108  0086  3e01                      ld      a,1
+   109  0088  320100                    ld      (ctone),a
+   110                          su_nz:  ; the noise: its control, its volume, and tone 3 if it drives it
+   111  008b  3eff                      ld      a,$FF
+   112  008d  320200                    ld      (want_t3),a     ; (FF: tone 3 not the noise's)
+   113  0090  3a0000                    ld      a,(owner)
+   114  0093  b7                        or      a
+   115  0094  287d                      jr      z,su_nzoff
+   116  0096  cddb01                    call    owner_voice     ; HL the owner's voice
+   117  0099  7e                        ld      a,(hl)
+   118  009a  fe02                      cp      2
+   119  009c  283b                      jr      z,su_white
+   120                                  ; a bass: periodic, tone 3 at period / 15 (unless C has tone 3: then
+   121                                  ; the bass on its own tone, octaves up)
+   122  009e  3a0100                    ld      a,(ctone)
+   123  00a1  b7                        or      a
+   124  00a2  202f                      jr      nz,su_unown
+   125  00a4  23                        inc     hl
+   126  00a5  5e                        ld      e,(hl)
+   127  00a6  23                        inc     hl
+   128  00a7  56                        ld      d,(hl)
+   129  00a8  23                        inc     hl
+   130  00a9  7e                        ld      a,(hl)          ; volume
+   131  00aa  f5                        push    af
+   132  00ab  eb                        ex      de,hl
+   133  00ac  ed5b0500                  ld      de,(b_per)      ; (period / 15: worked out when the note changes)
+   134  00b0  b7                        or      a
+   135  00b1  ed52                      sbc     hl,de
+   136  00b3  19                        add     hl,de
+   137  00b4  2809                      jr      z,su_same
+   138  00b6  220500                    ld      (b_per),hl
+   139  00b9  cdeb01                    call    div15
+   140  00bc  220700                    ld      (b_div),hl
+   141                          su_same:
+   142  00bf  2a0700                    ld      hl,(b_div)
+   143  00c2  220300                    ld      (t3_per),hl
+   144  00c5  3e00                      ld      a,0
+   145  00c7  320200                    ld      (want_t3),a
+   146  00ca  f1                        pop     af
+   147  00cb  cdcd01                    call    vatt
+   148  00ce  4f                        ld      c,a
+   149  00cf  3ee3                      ld      a,$E3           ; periodic, clocked by tone 3
+   150  00d1  1833                      jr      su_nset
+   151                          su_unown:
+   152  00d3  af                        xor     a
+   153  00d4  320000                    ld      (owner),a
+   154  00d7  183a                      jr      su_nzoff
+   155                          su_white:
+   156  00d9  23                        inc     hl
+   157  00da  5e                        ld      e,(hl)          ; n: its period
+   158  00db  23                        inc     hl
+   159  00dc  23                        inc     hl
+   160  00dd  7e                        ld      a,(hl)
+   161  00de  cdcd01                    call    vatt
+   162  00e1  4f                        ld      c,a
+   163  00e2  3a0100                    ld      a,(ctone)
+   164  00e5  b7                        or      a
+   165  00e6  200e                      jr      nz,su_fixed
+   166  00e8  1600                      ld      d,0             ; clocked by tone 3, at the effect's own rate
+   167  00ea  eb                        ex      de,hl
+   168  00eb  220300                    ld      (t3_per),hl
+   169  00ee  af                        xor     a
+   170  00ef  320200                    ld      (want_t3),a
+   171  00f2  3ee7                      ld      a,$E7
+   172  00f4  1810                      jr      su_nset
+   173                          su_fixed:
+   174  00f6  7b                        ld      a,e             ; the nearest fixed rate: n ~16, ~32, ~64
+   175  00f7  fe17                      cp      23
+   176  00f9  3ee4                      ld      a,$E4
+   177  00fb  3809                      jr      c,su_nset
+   178  00fd  7b                        ld      a,e
+   179  00fe  fe2e                      cp      46
+   180  0100  3ee5                      ld      a,$E5
+   181  0102  3802                      jr      c,su_nset
+   182  0104  3ee6                      ld      a,$E6
+   183                          su_nset:
+   184  0106  211200                    ld      hl,s_nctl
+   185  0109  be                        cp      (hl)
+   186  010a  2804                      jr      z,su_nv
+   187  010c  77                        ld      (hl),a
+   188  010d  cd2f00                    call    out
+   189  0110  79                su_nv:  ld      a,c
+   190  0111  1802                      jr      su_nvol
+   191                          su_nzoff:
+   192  0113  3e0f                      ld      a,15
+   193                          su_nvol:
+   194  0115  211300                    ld      hl,s_natt
+   195  0118  be                        cp      (hl)
+   196  0119  2806                      jr      z,su_t
+   197  011b  77                        ld      (hl),a
+   198  011c  f6f0                      or      $F0
+   199  011e  cd2f00                    call    out
+   200                          su_t:   ; the tones
+   201  0121  210000                    ld      hl,snd_va
+   202  0124  3a0000                    ld      a,(owner)
+   203  0127  fe01                      cp      1
+   204  0129  0600                      ld      b,0
+   205  012b  cd5501                    call    tone
+   206  012e  210000                    ld      hl,snd_vb
+   207  0131  3a0000                    ld      a,(owner)
+   208  0134  fe02                      cp      2
+   209  0136  0601                      ld      b,1
+   210  0138  cd5501                    call    tone
+   211  013b  3a0200                    ld      a,(want_t3)     ; tone 3: the noise's clock, silent
+   212  013e  b7                        or      a
+   213  013f  200a                      jr      nz,su_c3
+   214  0141  2a0300                    ld      hl,(t3_per)
+   215  0144  3e0f                      ld      a,15
+   216  0146  0602                      ld      b,2
+   217  0148  c37801                    jp      set_tone
+   218  014b  210000            su_c3:  ld      hl,snd_vc
+   219  014e  3a0000                    ld      a,(owner)
+   220  0151  fe03                      cp      3
+   221  0153  0602                      ld      b,2
+   222                          ; tone: channel B sounds voice HL (Z: it's the noise's, so silent)
+   223  0155  281c              tone:   jr      z,tn_off
+   224  0157  7e                        ld      a,(hl)
+   225  0158  fe01                      cp      1
+   226  015a  2017                      jr      nz,tn_off
+   227  015c  23                        inc     hl
+   228  015d  5e                        ld      e,(hl)
+   229  015e  23                        inc     hl
+   230  015f  56                        ld      d,(hl)
+   231  0160  23                        inc     hl
+   232  0161  7e                        ld      a,(hl)
+   233  0162  cdcd01                    call    vatt
+   234  0165  eb                        ex      de,hl
+   235  0166  4f                tn_oct: ld      c,a             ; (past 1023: octaves up)
+   236  0167  7c                        ld      a,h
+   237  0168  fe04                      cp      4
+   238  016a  79                        ld      a,c
+   239  016b  380b                      jr      c,set_tone
+   240  016d  cb3c                      srl     h
+   241  016f  cb1d                      rr      l
+   242  0171  18f3                      jr      tn_oct
+   243  0173  3e0f              tn_off: ld      a,15
+   244  0175  210000                    ld      hl,0
+   245                          ; set_tone: channel B (0-2) at period HL (10 bits), attenuation A
+   246                          set_tone:
+   247  0178  f5                        push    af
+   248  0179  78                        ld      a,b
+   249  017a  87                        add     a,a
+   250  017b  87                        add     a,a             ; 3 bytes a channel in the shadow: period (2), attenuation
+   251                                  ; (b * 3)
+   252  017c  90                        sub     b
+   253  017d  110900                    ld      de,s_tone
+   254  0180  83                        add     a,e
+   255  0181  5f                        ld      e,a
+   256  0182  3001                      jr      nc,st_1
+   257  0184  14                        inc     d
+   258  0185  f1                st_1:   pop     af
+   259  0186  f5                        push    af
+   260  0187  7c                        ld      a,h             ; (silent: the period as it was)
+   261  0188  b5                        or      l
+   262  0189  2830                      jr      z,st_att
+   263  018b  1a                        ld      a,(de)
+   264  018c  bd                        cp      l
+   265  018d  2006                      jr      nz,st_per
+   266  018f  13                        inc     de
+   267  0190  1a                        ld      a,(de)
+   268  0191  1b                        dec     de
+   269  0192  bc                        cp      h
+   270  0193  2826                      jr      z,st_att
+   271  0195  7d                st_per: ld      a,l
+   272  0196  12                        ld      (de),a
+   273  0197  13                        inc     de
+   274  0198  7c                        ld      a,h
+   275  0199  12                        ld      (de),a
+   276  019a  1b                        dec     de
+   277  019b  78                        ld      a,b             ; latch: 1 cc 0 low 4 bits
+   278  019c  0f                        rrca
+   279  019d  0f                        rrca
+   280  019e  0f                        rrca
+   281  019f  4f                        ld      c,a
+   282  01a0  7d                        ld      a,l
+   283  01a1  e60f                      and     $0F
+   284  01a3  b1                        or      c
+   285  01a4  f680                      or      $80
+   286  01a6  cd2f00                    call    out
+   287  01a9  7d                        ld      a,l             ; data: the high 6 bits
+   288  01aa  cb3c                      srl     h
+   289  01ac  1f                        rra
+   290  01ad  cb3c                      srl     h
+   291  01af  1f                        rra
+   292  01b0  cb3c                      srl     h
+   293  01b2  1f                        rra
+   294  01b3  cb3c                      srl     h
+   295  01b5  1f                        rra
+   296  01b6  e63f                      and     $3F
+   297  01b8  cd2f00                    call    out
+   298  01bb  13                st_att: inc     de
+   299  01bc  13                        inc     de
+   300  01bd  f1                        pop     af
+   301  01be  eb                        ex      de,hl
+   302  01bf  be                        cp      (hl)
+   303  01c0  c8                        ret     z
+   304  01c1  77                        ld      (hl),a
+   305  01c2  4f                        ld      c,a
+   306  01c3  78                        ld      a,b
+   307  01c4  0f                        rrca
+   308  01c5  0f                        rrca
+   309  01c6  0f                        rrca
+   310  01c7  b1                        or      c
+   311  01c8  f690                      or      $90
+   312  01ca  c32f00                    jp      out
+   313                          
+   314                          ; vatt: A = the attenuation of AY volume A
+   315  01cd  e60f              vatt:   and     15
+   316  01cf  e5                        push    hl
+   317  01d0  210000                    ld      hl,att
+   318  01d3  85                        add     a,l
+   319  01d4  6f                        ld      l,a
+   320  01d5  3001                      jr      nc,va_1
+   321  01d7  24                        inc     h
+   322  01d8  7e                va_1:   ld      a,(hl)
+   323  01d9  e1                        pop     hl
+   324  01da  c9                        ret
+   325                          
+   326                          ; owner_voice: HL = the noise's owner's voice (1 A, 2 B, 3 C)
+   327                          owner_voice:
+   328  01db  210000                    ld      hl,snd_va
+   329  01de  fe01                      cp      1
+   330  01e0  c8                        ret     z
+   331  01e1  210000                    ld      hl,snd_vb
+   332  01e4  fe02                      cp      2
+   333  01e6  c8                        ret     z
+   334  01e7  210000                    ld      hl,snd_vc
+   335  01ea  c9                        ret
+   336                          
+   337                          ; div15: HL = HL / 15 (at least 1)
+   338  01eb  110000            div15:  ld      de,0
+   339  01ee  010f00                    ld      bc,PDIV
+   340  01f1  b7                d15:    or      a
+   341  01f2  ed42                      sbc     hl,bc
+   342  01f4  3803                      jr      c,d15x
+   343  01f6  13                        inc     de
+   344  01f7  18f8                      jr      d15
+   345  01f9  eb                d15x:   ex      de,hl
+   346  01fa  7c                        ld      a,h
+   347  01fb  b5                        or      l
+   348  01fc  c0                        ret     nz
+   349  01fd  2c                        inc     l
+   350  01fe  c9                        ret
+   351                          
+   352                                  SECTION bss_user
+   353  0000  00                owner:  defs    1
+   354  0001  00                ctone:  defs    1
+   355  0002  00                want_t3: defs   1
+   356  0003  0000              t3_per: defs    2
+   357  0005  0000              b_per:  defs    2
+   358  0007  0000              b_div:  defs    2
+   359                          shadow:
+   360  0009  0000000000000000  s_tone: defs    9               ; per channel: period (2), attenuation
+              00                
+   361  0012  00                s_nctl: defs    1
+   362  0013  00                s_natt: defs    1
+   363                          shadow_end:
+   364                          

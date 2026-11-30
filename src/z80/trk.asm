@@ -17,6 +17,9 @@
         INCLUDE "proto.inc"
 
         PUBLIC  trk_load, trk_step, trk_stop, trk_reset
+IFDEF SND_OVERLAY
+        PUBLIC  tracks
+ENDIF
         PUBLIC  _trk_stop, _trk_fall
         EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
 

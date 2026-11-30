@@ -63,7 +63,10 @@ aq1:    ld      (aseq),a
         SECTION code_p1
         org     $C000
 ; ---- the title ---------------------------------------------------------------------------
-title:  call    txt_clear
+title:  ld      hl,_t_title1            ; the menus' tune
+        ld      de,_t_title2
+        call    sndtune
+        call    txt_clear
         ld      a,ST_LABEL
         call    tx_style
         ld      d,5

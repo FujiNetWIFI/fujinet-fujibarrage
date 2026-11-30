@@ -134,7 +134,10 @@ pl_res: ld     a,4
         call    farcall                 ; round over, game over
         defb    2
         defw    results
-pl_scr: or      a
+pl_scr: push   af
+        call    _snd_stop               ; (the field has the tune's RAM: stopped before it)
+        pop     af
+        or      a
         jr      nz,pl9                  ; the link lost
         xor     a
         ld      (scr),a                 ; the field again when a round is on

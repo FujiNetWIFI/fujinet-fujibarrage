@@ -9,7 +9,7 @@
 ; ---- RAM: 7000h-73FFh only (7800h and up would look like the mailbox) --------
         defc    RAMBASE = $7000
         defc    STACK = $7400           ; top (the stack grows down from here)
-        defc    STKLOW = $7390          ; 112 bytes of stack
+        defc    STKLOW = $73A8          ; 88 bytes of stack (the peak, shot + NMI + sound, is 46)
 
 ; ---- the FujiNet cartridge's mailbox (fuji_mailbox.h, console addresses) -----
         defc    FNRDATA = $F800         ; the whole reply, 1K
@@ -100,6 +100,11 @@
         defc    TX_RESYNC = $20
         defc    TX_ROOMS = $40
         defc    TX_BYE = $80
+        defc    UI_TICK = $40           ; the cues (src/platform-specific/sound.h)
+        defc    UI_SELECT = $41
+        defc    UI_GO = $42
+        defc    UI_ERROR = $43
+        defc    UI_TURN = $44
         defc    S_FIELD = 3             ; SHOWN: the field screen
         defc    JOIN_WAIT = 900         ; frames for the first state before giving up
         defc    PING_EVERY = 300        ; frames between keepalives (each is answered)

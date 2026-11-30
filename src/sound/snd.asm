@@ -595,8 +595,10 @@ on:     defs    1
 last:   defs    1
 stop_req: defs  1
 tq_go:  defs    1
+IFNDEF SND_OVERLAY
 tq1:    defs    2
 tq2:    defs    2
+ENDIF
 qhead:  defs    1
 qtail:  defs    1
 queue:  defs    8
@@ -609,8 +611,16 @@ bl_per: defs    2
 mu_on:  defs    1
 fx0:    defs    FX_SIZE
 fx1:    defs    FX_SIZE
+IFNDEF SND_OVERLAY
 mu0:    defs    MU_SIZE
 mu1:    defs    MU_SIZE
+ELSE                                    ; (the ColecoVision: 1K of RAM: a tune's state and its start are
+        EXTERN  tracks                  ;  where the shot's tracks are: a tune plays only between games)
+        defc    mu0 = tracks+48         ;  (tracks+0..47: the terrain's group buffer, netvars.inc)
+        defc    mu1 = tracks+57
+        defc    tq1 = tracks+66
+        defc    tq2 = tracks+68
+ENDIF
 snd_va: defs    4
 snd_vb: defs    4
 snd_vc: defs    4

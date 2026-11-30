@@ -286,292 +286,295 @@ src/z80/proto.inc:
 src/z80/trk.asm:
     18                          
     19                                  PUBLIC  trk_load, trk_step, trk_stop, trk_reset
-    20                                  PUBLIC  _trk_stop, _trk_fall
-    21                                  EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
-    22                          
-    23                                  IFNDEF  N
-    24                                  defc    N = 16
-    25                                  ENDIF
-    26                                  defc    PX_SKY = 1
-    27                                  defc    PX_FX = 3
-    28                          
-    29                          ; a track
-    30                                  defc    T_ON = 0
-    31                                  defc    T_STY = 1
-    32                                  defc    T_X = 2                 ; 3
-    33                                  defc    T_Y = 5                 ; 3
-    34                                  defc    T_VX = 8                ; 3
-    35                                  defc    T_VY = 11               ; 3
-    36                                  defc    T_AX = 14               ; 2
-    37                                  defc    T_AY = 16               ; 2
-    38                                  defc    T_N = 18                ; 2: steps left
-    39                                  defc    T_PX = 20               ; 2: where its head is
-    40                                  defc    T_PY = 22               ; 2
-    41                                  defc    T_UND = 24              ; what was under it
-    42                                  defc    T_DRAWN = 25
-    43                                  defc    T_SIZE = 26
-    44                          
-    45                          ; void trk_stop(uint8_t s)
-    46                          _trk_stop:
-    47  0000  210200                    ld      hl,2
-    48  0003  39                        add     hl,sp
-    49  0004  7e                        ld      a,(hl)
-    50  0005  dde5                      push    ix
-    51  0007  fde5                      push    iy
-    52  0009  cd4300                    call    trk_stop
-    53  000c  fde1                      pop     iy
-    54  000e  dde1                      pop     ix
-    55  0010  c9                        ret
-    56                          
-    57                          ; uint8_t trk_fall(void): the lowest falling shell's line | 1, or 0
-    58                          _trk_fall:
-    59  0011  3a0000                    ld      a,(tfall)
-    60  0014  6f                        ld      l,a
-    61  0015  c9                        ret
-    62                          
-    63                          ; slot: IX = the track in slot A (& 15): tracks + 26 A
-    64                          slot:
-    65                                  IFDEF   SLOTCLAMP               ; (a table that isn't a power of two: the server's slots stay below N)
-    66  0016  fe06                      cp      N
-    67  0018  3802                      jr      c,sl_ok
-    68  001a  3e05                      ld      a,N-1
-    69                          sl_ok:
-    70                                  ELSE
-    71                                  and     N-1
-    72                                  ENDIF
-    73  001c  6f                        ld      l,a
-    74  001d  2600                      ld      h,0
-    75  001f  29                        add     hl,hl           ; 2a
-    76  0020  5d                        ld      e,l
-    77  0021  54                        ld      d,h
-    78  0022  29                        add     hl,hl
-    79  0023  29                        add     hl,hl           ; 8a
-    80  0024  e5                        push    hl
-    81  0025  29                        add     hl,hl           ; 16a
-    82  0026  19                        add     hl,de           ; 18a
-    83  0027  d1                        pop     de
-    84  0028  19                        add     hl,de           ; 26a
-    85  0029  110200                    ld      de,tracks
-    86  002c  19                        add     hl,de
-    87  002d  e5                        push    hl
-    88  002e  dde1                      pop     ix
-    89  0030  c9                        ret
-    90                          
-    91                          trk_reset:
-    92  0031  210200                    ld      hl,tracks
-    93  0034  110300                    ld      de,tracks+1
-    94  0037  019b00                    ld      bc,N * T_SIZE - 1
-    95  003a  3600                      ld      (hl),0
-    96  003c  edb0                      ldir
-    97  003e  af                        xor     a
-    98  003f  320000                    ld      (tfall),a
-    99  0042  c9                        ret
-   100                          
-   101                          ; trk_stop: the track in slot A ends now
-   102                          trk_stop:
-   103  0043  cd1600                    call    slot
-   104  0046  cd6601                    call    off
-   105  0049  dd360000                  ld      (ix+T_ON),0
-   106  004d  c9                        ret
-   107                          
-   108                          ; trk_load: an OP_ARC's arguments at HL (slot, style, x16, y16, vx24, vy24,
-   109                          ; ax16, ay16, n16: little-endian) start a track
-   110                          trk_load:
-   111  004e  7e                        ld      a,(hl)
-   112  004f  e5                        push    hl
-   113  0050  cd1600                    call    slot
-   114  0053  cd6601                    call    off             ; its old head away
-   115  0056  e1                        pop     hl
-   116  0057  23                        inc     hl
-   117  0058  7e                        ld      a,(hl)
-   118  0059  dd7701                    ld      (ix+T_STY),a
-   119  005c  23                        inc     hl
-   120  005d  dd360200                  ld      (ix+T_X),0      ; X = x16 << 8
-   121  0061  7e                        ld      a,(hl)
-   122  0062  dd7703                    ld      (ix+T_X+1),a
-   123  0065  23                        inc     hl
-   124  0066  7e                        ld      a,(hl)
-   125  0067  dd7704                    ld      (ix+T_X+2),a
-   126  006a  23                        inc     hl
-   127  006b  dd360500                  ld      (ix+T_Y),0
-   128  006f  7e                        ld      a,(hl)
-   129  0070  dd7706                    ld      (ix+T_Y+1),a
-   130  0073  23                        inc     hl
-   131  0074  7e                        ld      a,(hl)
-   132  0075  dd7707                    ld      (ix+T_Y+2),a
-   133  0078  23                        inc     hl
-   134  0079  dde5                      push    ix              ; vx, vy, ax, ay, n: as they come
-   135  007b  d1                        pop     de
-   136  007c  7b                        ld      a,e
-   137  007d  c608                      add     a,T_VX
-   138  007f  5f                        ld      e,a
-   139  0080  3001                      jr      nc,tl_1
-   140  0082  14                        inc     d
-   141  0083  010c00            tl_1:   ld      bc,12
-   142  0086  edb0                      ldir
-   143  0088  dd360001                  ld      (ix+T_ON),1
-   144  008c  c39801                    jp      on
-   145                          
-   146                          ; trk_step: every live track one step
-   147                          trk_step:
-   148  008f  af                        xor     a
-   149  0090  320000                    ld      (tfall),a
-   150  0093  dd218400                  ld      ix,tracks+(N-1)*T_SIZE
-   151  0097  3e06                      ld      a,N
-   152  0099  320100                    ld      (tslot),a
-   153  009c  dd7e00            ts_t:   ld      a,(ix+T_ON)
-   154  009f  b7                        or      a
-   155  00a0  ca5901                    jp      z,ts_n
-   156  00a3  cd6601                    call    off
-   157  00a6  dd6e12                    ld      l,(ix+T_N)      ; no steps left: it ends
-   158  00a9  dd6613                    ld      h,(ix+T_N+1)
-   159  00ac  7c                        ld      a,h
-   160  00ad  b5                        or      l
-   161  00ae  2007                      jr      nz,ts_go
-   162  00b0  dd360000                  ld      (ix+T_ON),0
-   163  00b4  c35901                    jp      ts_n
-   164  00b7  2b                ts_go:  dec     hl
-   165  00b8  dd7512                    ld      (ix+T_N),l
-   166  00bb  dd7413                    ld      (ix+T_N+1),h
-   167  00be  dd7e02                    ld      a,(ix+T_X)      ; X += VX
-   168  00c1  dd8608                    add     a,(ix+T_VX)
-   169  00c4  dd7702                    ld      (ix+T_X),a
-   170  00c7  dd7e03                    ld      a,(ix+T_X+1)
-   171  00ca  dd8e09                    adc     a,(ix+T_VX+1)
-   172  00cd  dd7703                    ld      (ix+T_X+1),a
-   173  00d0  dd7e04                    ld      a,(ix+T_X+2)
-   174  00d3  dd8e0a                    adc     a,(ix+T_VX+2)
-   175  00d6  dd7704                    ld      (ix+T_X+2),a
-   176  00d9  dd7e05                    ld      a,(ix+T_Y)      ; Y += VY
-   177  00dc  dd860b                    add     a,(ix+T_VY)
-   178  00df  dd7705                    ld      (ix+T_Y),a
-   179  00e2  dd7e06                    ld      a,(ix+T_Y+1)
-   180  00e5  dd8e0c                    adc     a,(ix+T_VY+1)
-   181  00e8  dd7706                    ld      (ix+T_Y+1),a
-   182  00eb  dd7e07                    ld      a,(ix+T_Y+2)
-   183  00ee  dd8e0d                    adc     a,(ix+T_VY+2)
-   184  00f1  dd7707                    ld      (ix+T_Y+2),a
-   185  00f4  dd7e0f                    ld      a,(ix+T_AX+1)   ; VX += AX, sign-extended
-   186  00f7  17                        rla
-   187  00f8  9f                        sbc     a,a
-   188  00f9  4f                        ld      c,a
-   189  00fa  dd7e08                    ld      a,(ix+T_VX)
-   190  00fd  dd860e                    add     a,(ix+T_AX)
-   191  0100  dd7708                    ld      (ix+T_VX),a
-   192  0103  dd7e09                    ld      a,(ix+T_VX+1)
-   193  0106  dd8e0f                    adc     a,(ix+T_AX+1)
-   194  0109  dd7709                    ld      (ix+T_VX+1),a
-   195  010c  dd7e0a                    ld      a,(ix+T_VX+2)
-   196  010f  89                        adc     a,c
-   197  0110  dd770a                    ld      (ix+T_VX+2),a
-   198  0113  dd7e11                    ld      a,(ix+T_AY+1)   ; VY += AY
-   199  0116  17                        rla
-   200  0117  9f                        sbc     a,a
-   201  0118  4f                        ld      c,a
-   202  0119  dd7e0b                    ld      a,(ix+T_VY)
-   203  011c  dd8610                    add     a,(ix+T_AY)
-   204  011f  dd770b                    ld      (ix+T_VY),a
-   205  0122  dd7e0c                    ld      a,(ix+T_VY+1)
-   206  0125  dd8e11                    adc     a,(ix+T_AY+1)
-   207  0128  dd770c                    ld      (ix+T_VY+1),a
-   208  012b  dd7e0d                    ld      a,(ix+T_VY+2)
-   209  012e  89                        adc     a,c
-   210  012f  dd770d                    ld      (ix+T_VY+2),a
-   211  0132  cd9801                    call    on
-   212  0135  ddcb0d7e                  bit     7,(ix+T_VY+2)   ; falling (VY >= 0), on the field, not a digger:
-   213  0139  201e                      jr      nz,ts_n         ; the lowest is the whistle's
-   214  013b  dd7e17                    ld      a,(ix+T_PY+1)
-   215  013e  b7                        or      a
-   216  013f  2018                      jr      nz,ts_n
-   217  0141  dd7e01                    ld      a,(ix+T_STY)
-   218  0144  e60f                      and     15
-   219  0146  fe04                      cp      ST_DIGGER
-   220  0148  280f                      jr      z,ts_n
-   221  014a  3a0000                    ld      a,(tfall)
-   222  014d  47                        ld      b,a
-   223  014e  dd7e16                    ld      a,(ix+T_PY)
-   224  0151  b8                        cp      b
-   225  0152  3805                      jr      c,ts_n
-   226  0154  f601                      or      1
-   227  0156  320000                    ld      (tfall),a
-   228  0159  11e6ff            ts_n:   ld      de,-T_SIZE
-   229  015c  dd19                      add     ix,de
-   230  015e  210100                    ld      hl,tslot
-   231  0161  35                        dec     (hl)
-   232  0162  c29c00                    jp      nz,ts_t
-   233  0165  c9                        ret
-   234                          
-   235                          ; off: the head of track IX off (its pixel back, unless a trail or overdrawn)
-   236  0166  dd7e19            off:    ld      a,(ix+T_DRAWN)
-   237  0169  b7                        or      a
-   238  016a  c8                        ret     z
-   239  016b  dd361900                  ld      (ix+T_DRAWN),0
-   240  016f  dd7e01                    ld      a,(ix+T_STY)
-   241  0172  e60f                      and     15
-   242  0174  fe02                      cp      ST_SMOKE
-   243  0176  c8                        ret     z
-   244  0177  dd6e14                    ld      l,(ix+T_PX)
-   245  017a  dd6615                    ld      h,(ix+T_PX+1)
-   246  017d  220000                    ld      (_fx),hl
-   247  0180  dd6e16                    ld      l,(ix+T_PY)
-   248  0183  dd6617                    ld      h,(ix+T_PY+1)
-   249  0186  220000                    ld      (_fy),hl
-   250  0189  cd0000                    call    _fld_get
-   251  018c  fe03                      cp      PX_FX
-   252  018e  c0                        ret     nz
-   253  018f  dd7e18                    ld      a,(ix+T_UND)
-   254  0192  320000                    ld      (_fv),a
-   255  0195  c30000                    jp      _fld_plot
-   256                          
-   257                          ; on: the head of track IX on, at (X >> 12, Y >> 12)
-   258  0198  dd6e03            on:     ld      l,(ix+T_X+1)    ; (the top 16 bits) >> 4, arithmetic
-   259  019b  dd6604                    ld      h,(ix+T_X+2)
-   260  019e  cb2c                      sra     h
-   261  01a0  cb1d                      rr      l
-   262  01a2  cb2c                      sra     h
-   263  01a4  cb1d                      rr      l
-   264  01a6  cb2c                      sra     h
-   265  01a8  cb1d                      rr      l
-   266  01aa  cb2c                      sra     h
-   267  01ac  cb1d                      rr      l
-   268  01ae  dd7514                    ld      (ix+T_PX),l
-   269  01b1  dd7415                    ld      (ix+T_PX+1),h
-   270  01b4  220000                    ld      (_fx),hl
-   271  01b7  dd6e06                    ld      l,(ix+T_Y+1)
-   272  01ba  dd6607                    ld      h,(ix+T_Y+2)
-   273  01bd  cb2c                      sra     h
-   274  01bf  cb1d                      rr      l
-   275  01c1  cb2c                      sra     h
-   276  01c3  cb1d                      rr      l
-   277  01c5  cb2c                      sra     h
-   278  01c7  cb1d                      rr      l
-   279  01c9  cb2c                      sra     h
-   280  01cb  cb1d                      rr      l
-   281  01cd  dd7516                    ld      (ix+T_PY),l
-   282  01d0  dd7417                    ld      (ix+T_PY+1),h
-   283  01d3  220000                    ld      (_fy),hl
-   284  01d6  cd0000                    call    _fld_get
-   285  01d9  fe01                      cp      PX_SKY
-   286  01db  280d                      jr      z,on_draw
-   287  01dd  fe03                      cp      PX_FX           ; a trail's over fire too (refview's drawHead:
-   288  01df  c0                        ret     nz              ;  never over dirt or a tank)
-   289  01e0  47                        ld      b,a
-   290  01e1  dd7e01                    ld      a,(ix+T_STY)
-   291  01e4  e60f                      and     15
-   292  01e6  fe02                      cp      ST_SMOKE
-   293  01e8  c0                        ret     nz
-   294  01e9  78                        ld      a,b
-   295                          on_draw:
-   296  01ea  dd7718                    ld      (ix+T_UND),a
-   297  01ed  dd361901                  ld      (ix+T_DRAWN),1
-   298  01f1  3e03                      ld      a,PX_FX
-   299  01f3  320000                    ld      (_fv),a
-   300  01f6  c30000                    jp      _fld_plot
-   301                          
-   302                                  SECTION bss_user
-   303  0000  00                tfall:  defs    1
-   304  0001  00                tslot:  defs    1
-   305  0002  0000000000000000  tracks: defs    N * T_SIZE
+    20                          IFDEF SND_OVERLAY
+    21                                  PUBLIC  tracks
+    22                          ENDIF
+    23                                  PUBLIC  _trk_stop, _trk_fall
+    24                                  EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
+    25                          
+    26                                  IFNDEF  N
+    27                                  defc    N = 16
+    28                                  ENDIF
+    29                                  defc    PX_SKY = 1
+    30                                  defc    PX_FX = 3
+    31                          
+    32                          ; a track
+    33                                  defc    T_ON = 0
+    34                                  defc    T_STY = 1
+    35                                  defc    T_X = 2                 ; 3
+    36                                  defc    T_Y = 5                 ; 3
+    37                                  defc    T_VX = 8                ; 3
+    38                                  defc    T_VY = 11               ; 3
+    39                                  defc    T_AX = 14               ; 2
+    40                                  defc    T_AY = 16               ; 2
+    41                                  defc    T_N = 18                ; 2: steps left
+    42                                  defc    T_PX = 20               ; 2: where its head is
+    43                                  defc    T_PY = 22               ; 2
+    44                                  defc    T_UND = 24              ; what was under it
+    45                                  defc    T_DRAWN = 25
+    46                                  defc    T_SIZE = 26
+    47                          
+    48                          ; void trk_stop(uint8_t s)
+    49                          _trk_stop:
+    50  0000  210200                    ld      hl,2
+    51  0003  39                        add     hl,sp
+    52  0004  7e                        ld      a,(hl)
+    53  0005  dde5                      push    ix
+    54  0007  fde5                      push    iy
+    55  0009  cd4300                    call    trk_stop
+    56  000c  fde1                      pop     iy
+    57  000e  dde1                      pop     ix
+    58  0010  c9                        ret
+    59                          
+    60                          ; uint8_t trk_fall(void): the lowest falling shell's line | 1, or 0
+    61                          _trk_fall:
+    62  0011  3a0000                    ld      a,(tfall)
+    63  0014  6f                        ld      l,a
+    64  0015  c9                        ret
+    65                          
+    66                          ; slot: IX = the track in slot A (& 15): tracks + 26 A
+    67                          slot:
+    68                                  IFDEF   SLOTCLAMP               ; (a table that isn't a power of two: the server's slots stay below N)
+    69  0016  fe06                      cp      N
+    70  0018  3802                      jr      c,sl_ok
+    71  001a  3e05                      ld      a,N-1
+    72                          sl_ok:
+    73                                  ELSE
+    74                                  and     N-1
+    75                                  ENDIF
+    76  001c  6f                        ld      l,a
+    77  001d  2600                      ld      h,0
+    78  001f  29                        add     hl,hl           ; 2a
+    79  0020  5d                        ld      e,l
+    80  0021  54                        ld      d,h
+    81  0022  29                        add     hl,hl
+    82  0023  29                        add     hl,hl           ; 8a
+    83  0024  e5                        push    hl
+    84  0025  29                        add     hl,hl           ; 16a
+    85  0026  19                        add     hl,de           ; 18a
+    86  0027  d1                        pop     de
+    87  0028  19                        add     hl,de           ; 26a
+    88  0029  110200                    ld      de,tracks
+    89  002c  19                        add     hl,de
+    90  002d  e5                        push    hl
+    91  002e  dde1                      pop     ix
+    92  0030  c9                        ret
+    93                          
+    94                          trk_reset:
+    95  0031  210200                    ld      hl,tracks
+    96  0034  110300                    ld      de,tracks+1
+    97  0037  019b00                    ld      bc,N * T_SIZE - 1
+    98  003a  3600                      ld      (hl),0
+    99  003c  edb0                      ldir
+   100  003e  af                        xor     a
+   101  003f  320000                    ld      (tfall),a
+   102  0042  c9                        ret
+   103                          
+   104                          ; trk_stop: the track in slot A ends now
+   105                          trk_stop:
+   106  0043  cd1600                    call    slot
+   107  0046  cd6601                    call    off
+   108  0049  dd360000                  ld      (ix+T_ON),0
+   109  004d  c9                        ret
+   110                          
+   111                          ; trk_load: an OP_ARC's arguments at HL (slot, style, x16, y16, vx24, vy24,
+   112                          ; ax16, ay16, n16: little-endian) start a track
+   113                          trk_load:
+   114  004e  7e                        ld      a,(hl)
+   115  004f  e5                        push    hl
+   116  0050  cd1600                    call    slot
+   117  0053  cd6601                    call    off             ; its old head away
+   118  0056  e1                        pop     hl
+   119  0057  23                        inc     hl
+   120  0058  7e                        ld      a,(hl)
+   121  0059  dd7701                    ld      (ix+T_STY),a
+   122  005c  23                        inc     hl
+   123  005d  dd360200                  ld      (ix+T_X),0      ; X = x16 << 8
+   124  0061  7e                        ld      a,(hl)
+   125  0062  dd7703                    ld      (ix+T_X+1),a
+   126  0065  23                        inc     hl
+   127  0066  7e                        ld      a,(hl)
+   128  0067  dd7704                    ld      (ix+T_X+2),a
+   129  006a  23                        inc     hl
+   130  006b  dd360500                  ld      (ix+T_Y),0
+   131  006f  7e                        ld      a,(hl)
+   132  0070  dd7706                    ld      (ix+T_Y+1),a
+   133  0073  23                        inc     hl
+   134  0074  7e                        ld      a,(hl)
+   135  0075  dd7707                    ld      (ix+T_Y+2),a
+   136  0078  23                        inc     hl
+   137  0079  dde5                      push    ix              ; vx, vy, ax, ay, n: as they come
+   138  007b  d1                        pop     de
+   139  007c  7b                        ld      a,e
+   140  007d  c608                      add     a,T_VX
+   141  007f  5f                        ld      e,a
+   142  0080  3001                      jr      nc,tl_1
+   143  0082  14                        inc     d
+   144  0083  010c00            tl_1:   ld      bc,12
+   145  0086  edb0                      ldir
+   146  0088  dd360001                  ld      (ix+T_ON),1
+   147  008c  c39801                    jp      on
+   148                          
+   149                          ; trk_step: every live track one step
+   150                          trk_step:
+   151  008f  af                        xor     a
+   152  0090  320000                    ld      (tfall),a
+   153  0093  dd218400                  ld      ix,tracks+(N-1)*T_SIZE
+   154  0097  3e06                      ld      a,N
+   155  0099  320100                    ld      (tslot),a
+   156  009c  dd7e00            ts_t:   ld      a,(ix+T_ON)
+   157  009f  b7                        or      a
+   158  00a0  ca5901                    jp      z,ts_n
+   159  00a3  cd6601                    call    off
+   160  00a6  dd6e12                    ld      l,(ix+T_N)      ; no steps left: it ends
+   161  00a9  dd6613                    ld      h,(ix+T_N+1)
+   162  00ac  7c                        ld      a,h
+   163  00ad  b5                        or      l
+   164  00ae  2007                      jr      nz,ts_go
+   165  00b0  dd360000                  ld      (ix+T_ON),0
+   166  00b4  c35901                    jp      ts_n
+   167  00b7  2b                ts_go:  dec     hl
+   168  00b8  dd7512                    ld      (ix+T_N),l
+   169  00bb  dd7413                    ld      (ix+T_N+1),h
+   170  00be  dd7e02                    ld      a,(ix+T_X)      ; X += VX
+   171  00c1  dd8608                    add     a,(ix+T_VX)
+   172  00c4  dd7702                    ld      (ix+T_X),a
+   173  00c7  dd7e03                    ld      a,(ix+T_X+1)
+   174  00ca  dd8e09                    adc     a,(ix+T_VX+1)
+   175  00cd  dd7703                    ld      (ix+T_X+1),a
+   176  00d0  dd7e04                    ld      a,(ix+T_X+2)
+   177  00d3  dd8e0a                    adc     a,(ix+T_VX+2)
+   178  00d6  dd7704                    ld      (ix+T_X+2),a
+   179  00d9  dd7e05                    ld      a,(ix+T_Y)      ; Y += VY
+   180  00dc  dd860b                    add     a,(ix+T_VY)
+   181  00df  dd7705                    ld      (ix+T_Y),a
+   182  00e2  dd7e06                    ld      a,(ix+T_Y+1)
+   183  00e5  dd8e0c                    adc     a,(ix+T_VY+1)
+   184  00e8  dd7706                    ld      (ix+T_Y+1),a
+   185  00eb  dd7e07                    ld      a,(ix+T_Y+2)
+   186  00ee  dd8e0d                    adc     a,(ix+T_VY+2)
+   187  00f1  dd7707                    ld      (ix+T_Y+2),a
+   188  00f4  dd7e0f                    ld      a,(ix+T_AX+1)   ; VX += AX, sign-extended
+   189  00f7  17                        rla
+   190  00f8  9f                        sbc     a,a
+   191  00f9  4f                        ld      c,a
+   192  00fa  dd7e08                    ld      a,(ix+T_VX)
+   193  00fd  dd860e                    add     a,(ix+T_AX)
+   194  0100  dd7708                    ld      (ix+T_VX),a
+   195  0103  dd7e09                    ld      a,(ix+T_VX+1)
+   196  0106  dd8e0f                    adc     a,(ix+T_AX+1)
+   197  0109  dd7709                    ld      (ix+T_VX+1),a
+   198  010c  dd7e0a                    ld      a,(ix+T_VX+2)
+   199  010f  89                        adc     a,c
+   200  0110  dd770a                    ld      (ix+T_VX+2),a
+   201  0113  dd7e11                    ld      a,(ix+T_AY+1)   ; VY += AY
+   202  0116  17                        rla
+   203  0117  9f                        sbc     a,a
+   204  0118  4f                        ld      c,a
+   205  0119  dd7e0b                    ld      a,(ix+T_VY)
+   206  011c  dd8610                    add     a,(ix+T_AY)
+   207  011f  dd770b                    ld      (ix+T_VY),a
+   208  0122  dd7e0c                    ld      a,(ix+T_VY+1)
+   209  0125  dd8e11                    adc     a,(ix+T_AY+1)
+   210  0128  dd770c                    ld      (ix+T_VY+1),a
+   211  012b  dd7e0d                    ld      a,(ix+T_VY+2)
+   212  012e  89                        adc     a,c
+   213  012f  dd770d                    ld      (ix+T_VY+2),a
+   214  0132  cd9801                    call    on
+   215  0135  ddcb0d7e                  bit     7,(ix+T_VY+2)   ; falling (VY >= 0), on the field, not a digger:
+   216  0139  201e                      jr      nz,ts_n         ; the lowest is the whistle's
+   217  013b  dd7e17                    ld      a,(ix+T_PY+1)
+   218  013e  b7                        or      a
+   219  013f  2018                      jr      nz,ts_n
+   220  0141  dd7e01                    ld      a,(ix+T_STY)
+   221  0144  e60f                      and     15
+   222  0146  fe04                      cp      ST_DIGGER
+   223  0148  280f                      jr      z,ts_n
+   224  014a  3a0000                    ld      a,(tfall)
+   225  014d  47                        ld      b,a
+   226  014e  dd7e16                    ld      a,(ix+T_PY)
+   227  0151  b8                        cp      b
+   228  0152  3805                      jr      c,ts_n
+   229  0154  f601                      or      1
+   230  0156  320000                    ld      (tfall),a
+   231  0159  11e6ff            ts_n:   ld      de,-T_SIZE
+   232  015c  dd19                      add     ix,de
+   233  015e  210100                    ld      hl,tslot
+   234  0161  35                        dec     (hl)
+   235  0162  c29c00                    jp      nz,ts_t
+   236  0165  c9                        ret
+   237                          
+   238                          ; off: the head of track IX off (its pixel back, unless a trail or overdrawn)
+   239  0166  dd7e19            off:    ld      a,(ix+T_DRAWN)
+   240  0169  b7                        or      a
+   241  016a  c8                        ret     z
+   242  016b  dd361900                  ld      (ix+T_DRAWN),0
+   243  016f  dd7e01                    ld      a,(ix+T_STY)
+   244  0172  e60f                      and     15
+   245  0174  fe02                      cp      ST_SMOKE
+   246  0176  c8                        ret     z
+   247  0177  dd6e14                    ld      l,(ix+T_PX)
+   248  017a  dd6615                    ld      h,(ix+T_PX+1)
+   249  017d  220000                    ld      (_fx),hl
+   250  0180  dd6e16                    ld      l,(ix+T_PY)
+   251  0183  dd6617                    ld      h,(ix+T_PY+1)
+   252  0186  220000                    ld      (_fy),hl
+   253  0189  cd0000                    call    _fld_get
+   254  018c  fe03                      cp      PX_FX
+   255  018e  c0                        ret     nz
+   256  018f  dd7e18                    ld      a,(ix+T_UND)
+   257  0192  320000                    ld      (_fv),a
+   258  0195  c30000                    jp      _fld_plot
+   259                          
+   260                          ; on: the head of track IX on, at (X >> 12, Y >> 12)
+   261  0198  dd6e03            on:     ld      l,(ix+T_X+1)    ; (the top 16 bits) >> 4, arithmetic
+   262  019b  dd6604                    ld      h,(ix+T_X+2)
+   263  019e  cb2c                      sra     h
+   264  01a0  cb1d                      rr      l
+   265  01a2  cb2c                      sra     h
+   266  01a4  cb1d                      rr      l
+   267  01a6  cb2c                      sra     h
+   268  01a8  cb1d                      rr      l
+   269  01aa  cb2c                      sra     h
+   270  01ac  cb1d                      rr      l
+   271  01ae  dd7514                    ld      (ix+T_PX),l
+   272  01b1  dd7415                    ld      (ix+T_PX+1),h
+   273  01b4  220000                    ld      (_fx),hl
+   274  01b7  dd6e06                    ld      l,(ix+T_Y+1)
+   275  01ba  dd6607                    ld      h,(ix+T_Y+2)
+   276  01bd  cb2c                      sra     h
+   277  01bf  cb1d                      rr      l
+   278  01c1  cb2c                      sra     h
+   279  01c3  cb1d                      rr      l
+   280  01c5  cb2c                      sra     h
+   281  01c7  cb1d                      rr      l
+   282  01c9  cb2c                      sra     h
+   283  01cb  cb1d                      rr      l
+   284  01cd  dd7516                    ld      (ix+T_PY),l
+   285  01d0  dd7417                    ld      (ix+T_PY+1),h
+   286  01d3  220000                    ld      (_fy),hl
+   287  01d6  cd0000                    call    _fld_get
+   288  01d9  fe01                      cp      PX_SKY
+   289  01db  280d                      jr      z,on_draw
+   290  01dd  fe03                      cp      PX_FX           ; a trail's over fire too (refview's drawHead:
+   291  01df  c0                        ret     nz              ;  never over dirt or a tank)
+   292  01e0  47                        ld      b,a
+   293  01e1  dd7e01                    ld      a,(ix+T_STY)
+   294  01e4  e60f                      and     15
+   295  01e6  fe02                      cp      ST_SMOKE
+   296  01e8  c0                        ret     nz
+   297  01e9  78                        ld      a,b
+   298                          on_draw:
+   299  01ea  dd7718                    ld      (ix+T_UND),a
+   300  01ed  dd361901                  ld      (ix+T_DRAWN),1
+   301  01f1  3e03                      ld      a,PX_FX
+   302  01f3  320000                    ld      (_fv),a
+   303  01f6  c30000                    jp      _fld_plot
+   304                          
+   305                                  SECTION bss_user
+   306  0000  00                tfall:  defs    1
+   307  0001  00                tslot:  defs    1
+   308  0002  0000000000000000  tracks: defs    N * T_SIZE
               0000000000000000  
               0000000000000000  
               0000000000000000  
@@ -591,4 +594,4 @@ src/z80/trk.asm:
               0000000000000000  
               0000000000000000  
               00000000          
-   306                          
+   309                          

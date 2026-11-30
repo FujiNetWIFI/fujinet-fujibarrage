@@ -41,6 +41,9 @@ aim_tick:
         ld      (aimd),a
         inc     a
         ld      (wasmine),a
+        ld      a,UI_TURN               ; (it is our turn)
+        ld      b,0
+        call    sndq
 at_go:  ld      a,(indir)
         and     D_LEFT|D_RIGHT|D_UP|D_DOWN
         jr      nz,at_h
@@ -157,6 +160,9 @@ at_own: ld      a,c
         ld      b,ACT_WEAPON
         ld      c,1
         call    actq
+        ld      a,UI_SELECT
+        ld      b,0
+        call    sndq
         call    hud_update
 at_fire: ld     a,(evbtn)               ; FIRE
         or      a

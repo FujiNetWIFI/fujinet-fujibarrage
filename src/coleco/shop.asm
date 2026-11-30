@@ -176,6 +176,10 @@ nth2:    ld      a,c
 
 shop:   ld      a,S_FIELD-1             ; (no G frame is for this screen)
         ld      (shown),a
+        call    _snd_stop
+        ld      hl,_t_shop1
+        ld      de,_t_shop2
+        call    sndtune
         call    txt_clear
         ld      a,ST_LABEL
         call    tx_style
@@ -338,7 +342,9 @@ sb1:    ld      a,(de)
         ld      a,1                     ; not enough
         ld      (shmsg),a
         ld      (shdirty),a
-        ret
+        ld      a,UI_ERROR
+        ld      b,0
+        jp      sndq
 sb2:    xor     a
         ld      (shmsg),a
         ld      a,(shid)
@@ -347,7 +353,10 @@ sb2:    xor     a
         ld      (aargs+1),a
         ld      b,ACT_BUY
         ld      c,2
-        jp      actq
+        call    actq
+        ld      a,UI_SELECT
+        ld      b,0
+        jp      sndq
 
 sh_sell: ld     a,(shsel)
         call    nthitem
@@ -365,7 +374,10 @@ sh_sell: ld     a,(shsel)
         ld      (aargs+1),a
         ld      b,ACT_SELL
         ld      c,2
-        jp      actq
+        call    actq
+        ld      a,UI_TICK
+        ld      b,0
+        jp      sndq
 
 ; shdraw: the heading, the cash, the clock, the list, the message, the last line
 shdraw: xor     a
@@ -551,6 +563,16 @@ sl5:    ld      a,' '
 ; ---- round over, game over ----------------------------------------------------------------------
 results: ld     a,S_FIELD-1
         ld      (shown),a
+        call    _snd_stop
+        ld      hl,ST_V+OFF_PHASE
+        call    vget
+        ld      hl,_t_win1
+        ld      de,_t_win2
+        cp      PH_GAMEOVER
+        jr      nz,rs_t
+        ld      hl,_t_over1
+        ld      de,_t_over2
+rs_t:   call    sndtune
         call    txt_clear
         ld      a,1
         ld      (shdirty),a

@@ -12,6 +12,39 @@
         EXTERN  _ply_reset, _ply_step, _ply_draw, _ply_end, _ply_pc, _ply_done
         EXTERN  trk_stop, _ops_beams_off
 
+; sndq: A = a cue (the SND_* of a SOUND op, or UI_TICK + n), B = its size: asked of the sound
+; engine (snd.asm: C's snd_cue(id, size)). Keeps nothing.
+sndq:   push    af
+        push    bc
+        push    de
+        push    hl
+        ld      e,a
+        ld      d,b
+        push    de
+        call    _snd_cue
+        pop     de
+        pop     hl
+        pop     de
+        pop     bc
+        pop     af
+        ret
+
+; sndtune: HL = a tune's first channel, DE = its second: started (snd_tune(ch1, ch2))
+sndtune: push   af
+        push    bc
+        push    de
+        push    hl
+        push    de
+        push    hl
+        call    _snd_tune
+        pop     hl
+        pop     de
+        pop     hl
+        pop     de
+        pop     bc
+        pop     af
+        ret
+
 ; opcopy: B bytes from VRAM HL to RAM DE (the op's bytes: see ply.asm's setp). Keeps nothing.
 opcopy: call    vlock
         call    vd
@@ -73,7 +106,14 @@ _c_op:  ld      hl,2
         jr      z,co_death
         cp      OP_FIRE
         jr      z,co_fire
-        cp      OP_FLASH
+        cp      OP_SOUND
+        jr      nz,co_nsd
+        ld      a,(opbuf+2)             ; SOUND: the cue (the seat byte) and its size
+        ld      b,a
+        ld      a,(opbuf+1)
+        call    sndq
+        jp      co_len
+co_nsd: cp      OP_FLASH
         jr      nz,co_len
         ld      a,3                     ; FLASH: the screen white for a few frames
         ld      (flash_n),a

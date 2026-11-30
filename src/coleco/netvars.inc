@@ -98,7 +98,8 @@ scr:    defs    1                       ; the screen the phase wants (0 a note, 
 gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
 gcols:  defs    1                       ;  place, how many columns, the first column
 gx0:    defs    1
-gbuf:   defs    GBSZ
+        EXTERN  tracks
+        defc    gbuf = tracks           ; (the shot player's tracks: the terrain's groups and a shot never meet)
 indir:  defs    1                       ; input: directions held (D_*)
 prvdir: defs    1                       ;  last frame's
 inbtn:  defs    1                       ;  a fire button held

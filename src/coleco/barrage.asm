@@ -12,11 +12,15 @@
 ;
 ; The image (tools/coleco/mkimage.py) is the 32K window, then pages 1..N.
         INCLUDE "equ.inc"
+        EXTERN  _snd_init, _snd_nmi, _snd_cue, _snd_stop, _snd_tune
+        PUBLIC  _frame_count
+        EXTERN  _t_title1, _t_title2, _t_win1, _t_win2, _t_over1, _t_over2, _t_shop1, _t_shop2
 
 ; ---- RAM ----------------------------------------------------------------------
         SECTION bss_user
         org     RAMBASE
 frames: defs    2                       ; the frame count (the NMI's)
+        defc    _frame_count = frames
 lastf:  defs    2
 vdpbusy: defs   1                       ; the game is at the VDP: the NMI leaves its status
 vdppend: defs   1
@@ -95,7 +99,7 @@ nmiwork:
         ld      hl,(frames)
         inc     hl
         ld      (frames),hl
-        ret
+        jp      _snd_nmi                ; the sound's frame (src/sound/snd.asm)
 
 ; vlock / vfree: around every VDP address and data burst once the interrupt is on.
 ; Both keep every register.
@@ -144,6 +148,7 @@ start:  di
         call    gfx_init                ; the screen, blank
         xor     a
         ld      (vdpbusy),a
+        call    _snd_init               ; the sound quiet and on
         call    gfx_show                ; the frame interrupt on
         ld      b,120                   ; the cart: 'F', 'N', a protocol (it may take a
 st2:    push    bc                      ; moment to paint its mailbox)

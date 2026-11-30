@@ -1,0 +1,898 @@
+src/sound/snd.asm:
+     1                          ; snd.asm -- the sound (sound.h) on the Z80 machines: the CoCo's
+     2                          ; src/coco/sound.c (the Apple's mock.s) in Z80, stepped a jiffy at a time
+     3                          ; from the frame's NMI (snd_nmi). It makes three voices and hands them to
+     4                          ; the chip's back end (src/sn76489/sn.asm on the Adam: sn_update), which
+     5                          ; says how they sound:
+     6                          ;
+     7                          ;   A  an effect's body, or a tune's first channel
+     8                          ;   B  the falling shell's whistle and a talker's blips, or a tune's second
+     9                          ;   C  an effect's low end (a boom's rumble), or, while a tune plays, the
+    10                          ;      effect's body (the menus' cues)
+    11                          ;
+    12                          ; A voice is a kind (0 off, 1 tone, 2 noise), a period (111861 / Hz; a
+    13                          ; noise's: its bits' period) and a volume (0-15, the AY's 3 dB a step).
+    14                          ; The effects are tools/mksfx_z80.py's steps (the Intellivision's), the
+    15                          ; tunes its words (from music/).
+    16                          ;
+    17                          ; C asks; the NMI does. A cue goes into a queue of four, a tune's start
+    18                          ; and a stop are flags, the whistle and the blip variables: nothing C does
+    19                          ; is half done when the NMI comes (it can't be masked).
+    20                          
+    21                                  SECTION code_user
+    22                          
+    23                                  INCLUDE "proto.inc"
+src/z80/proto.inc:
+     1                          	defc PROTO_VERSION = 1
+     2                          	defc MAX_FRAME = 128
+     3                          	defc STREAM_PORT = 9913
+     4                          	defc NAME_LEN = 8
+     5                          	defc ROOM_LEN = 8
+     6                          	defc SEATS = 10
+     7                          	defc NO_SEAT = 255
+     8                          	defc WORLD_W = 640
+     9                          	defc WORLD_H = 400
+    10                          	defc ROOM_REC = 24
+    11                          	defc HELLO_LEN = 30
+    12                          	defc MAX_TALK = 40
+    13                          	defc HELLO_WATCH = 1
+    14                          	defc CAP_HOLD = 1
+    15                          	defc PLAT_ATARI = 1
+    16                          	defc PLAT_INTV = 2
+    17                          	defc PLAT_ASTROCADE = 3
+    18                          	defc PLAT_APPLE2 = 4
+    19                          	defc PLAT_COCO = 5
+    20                          	defc PLAT_COCO3 = 6
+    21                          	defc PLAT_ADAM = 7
+    22                          	defc PLAT_ATARI5200 = 8
+    23                          	defc PLAT_MSDOS = 9
+    24                          	defc PLAT_MSDOS_VGA = 10
+    25                          	defc PLAT_ARCADIA = 11
+    26                          	defc PLAT_H89 = 12
+    27                          	defc PLAT_SMS = 13
+    28                          	defc PLAT_NES = 14
+    29                          	defc PLAT_CHANNELF = 15
+    30                          	defc PLAT_ATARI7800 = 16
+    31                          	defc PLAT_STUDIO2 = 17
+    32                          	defc PLAT_COLECO = 18
+    33                          	defc SC_HELLO = 72
+    34                          	defc SC_ROOMS = 84
+    35                          	defc SC_ACT = 65
+    36                          	defc SC_DONE = 68
+    37                          	defc SC_WANT = 87
+    38                          	defc SC_RESYNC = 82
+    39                          	defc SC_CREDIT = 67
+    40                          	defc SC_PING = 80
+    41                          	defc SC_BYE = 66
+    42                          	defc CS_PATCH = 81
+    43                          	defc CS_COMMIT = 67
+    44                          	defc CS_ROOM = 84
+    45                          	defc CS_ERROR = 69
+    46                          	defc CS_CATALOG = 75
+    47                          	defc CS_TERRAIN = 71
+    48                          	defc CS_SCRIPT = 83
+    49                          	defc CS_HOLD = 90
+    50                          	defc G_LAST = 1
+    51                          	defc S_LAST_FRAME = 1
+    52                          	defc S_LAST_SEG = 2
+    53                          	defc S_HOLD = 4
+    54                          	defc HOLD_SHOP = 1
+    55                          	defc HOLD_MENU = 2
+    56                          	defc ERR_NO_ROOM = 1
+    57                          	defc ERR_VERSION = 2
+    58                          	defc ERR_FULL = 3
+    59                          	defc ERR_CAPS = 4
+    60                          	defc ACT_AIM = 1
+    61                          	defc ACT_WEAPON = 2
+    62                          	defc ACT_FIRE = 3
+    63                          	defc ACT_USE = 4
+    64                          	defc ACT_DRIVE = 5
+    65                          	defc ACT_BUY = 6
+    66                          	defc ACT_SELL = 7
+    67                          	defc ACT_DONE = 8
+    68                          	defc ACT_SET = 9
+    69                          	defc ACT_START = 10
+    70                          	defc ACT_LEAVE = 11
+    71                          	defc PH_WAIT = 0
+    72                          	defc PH_SHOP = 1
+    73                          	defc PH_DEFENSE = 2
+    74                          	defc PH_AIM = 3
+    75                          	defc PH_SHOT = 4
+    76                          	defc PH_ROUNDEND = 5
+    77                          	defc PH_GAMEOVER = 6
+    78                          	defc MODE_SEQUENTIAL = 0
+    79                          	defc MODE_SIMULTANEOUS = 1
+    80                          	defc MODE_SYNCHRONOUS = 2
+    81                          	defc WALL_NONE = 0
+    82                          	defc WALL_WRAP = 1
+    83                          	defc WALL_PADDED = 2
+    84                          	defc WALL_RUBBER = 3
+    85                          	defc WALL_SPRING = 4
+    86                          	defc WALL_CONCRETE = 5
+    87                          	defc WALL_RANDOM = 6
+    88                          	defc WALL_ERRATIC = 7
+    89                          	defc SKY_PLAIN = 0
+    90                          	defc SKY_GRADIENT = 1
+    91                          	defc SKY_STARS = 2
+    92                          	defc SKY_STORM = 3
+    93                          	defc SKY_SUNSET = 4
+    94                          	defc SKY_CAVERN = 5
+    95                          	defc SKY_BLACK = 6
+    96                          	defc SKY_RANDOM = 7
+    97                          	defc KIND_EMPTY = 0
+    98                          	defc KIND_HUMAN = 1
+    99                          	defc KIND_BOT = 2
+   100                          	defc N_TIERS = 8
+   101                          	defc N_ITEMS = 48
+   102                          	defc N_WEAPONS = 33
+   103                          	defc I_NONE = 255
+   104                          	defc I_MINI_MISSILE = 0
+   105                          	defc I_HEAT_SEEKER = 33
+   106                          	defc I_AUTOPILOT = 37
+   107                          	defc I_FUEL = 38
+   108                          	defc I_PARACHUTE = 39
+   109                          	defc I_BATTERY = 40
+   110                          	defc I_DEFLECTOR = 41
+   111                          	defc I_SHIELD = 42
+   112                          	defc I_BOUNCE_SHIELD = 43
+   113                          	defc I_HEAVY_SHIELD = 44
+   114                          	defc I_SUPER_DEFLECTOR = 45
+   115                          	defc I_DEFENSE_COMPUTER = 46
+   116                          	defc I_IMPACT_FUSE = 47
+   117                          	defc N_SETTINGS = 27
+   118                          	defc SET_SKY = 0
+   119                          	defc SET_BUMPINESS = 1
+   120                          	defc SET_SLOPE = 2
+   121                          	defc SET_FLATTEN = 3
+   122                          	defc SET_RANDOM_LAND = 4
+   123                          	defc SET_MAX_WIND = 5
+   124                          	defc SET_CHANGE_WIND = 6
+   125                          	defc SET_GRAVITY = 7
+   126                          	defc SET_VISCOSITY = 8
+   127                          	defc SET_SUSPEND = 9
+   128                          	defc SET_TANKS_FALL = 10
+   129                          	defc SET_IMPACT_DAMAGE = 11
+   130                          	defc SET_TUNNEL = 12
+   131                          	defc SET_SCALE = 13
+   132                          	defc SET_BORDERS = 14
+   133                          	defc SET_WALLS = 15
+   134                          	defc SET_TANKS = 16
+   135                          	defc SET_ROUNDS = 17
+   136                          	defc SET_MODE = 18
+   137                          	defc SET_ORDER = 19
+   138                          	defc SET_TIMER = 20
+   139                          	defc SET_TALK = 21
+   140                          	defc SET_TALK_PCT = 22
+   141                          	defc SET_ARMS = 23
+   142                          	defc SET_CASH = 24
+   143                          	defc SET_INTEREST = 25
+   144                          	defc SET_BOTS_BUY = 26
+   145                          	defc OFF_PHASE = 0
+   146                          	defc OFF_ROUND = 1
+   147                          	defc OFF_ROUNDS = 2
+   148                          	defc OFF_HOST = 3
+   149                          	defc OFF_TURN = 4
+   150                          	defc OFF_TIMER = 5
+   151                          	defc OFF_MODE = 6
+   152                          	defc OFF_TANKS = 7
+   153                          	defc OFF_WIND = 8
+   154                          	defc OFF_WALL = 10
+   155                          	defc OFF_SKY = 11
+   156                          	defc OFF_TV = 12
+   157                          	defc OFF_SID = 13
+   158                          	defc OFF_EPOCH = 14
+   159                          	defc OFF_SEQ = 15
+   160                          	defc OFF_SPECT = 16
+   161                          	defc OFF_RESULT = 17
+   162                          	defc OFF_MY_SEAT = 18
+   163                          	defc OFF_PALETTE = 19
+   164                          	defc OFF_CAT_LEN = 20
+   165                          	defc OFF_CAT_SUM = 22
+   166                          	defc OFF_ROOM_FLAGS = 24
+   167                          	defc ROOM_PEOPLE = 1
+   168                          	defc OFF_SETTINGS = 32
+   169                          	defc OFF_SEATS = 72
+   170                          	defc SEAT_SIZE = 25
+   171                          	defc OFF_CASH = 322
+   172                          	defc OFF_FUEL = 326
+   173                          	defc OFF_GUIDE = 328
+   174                          	defc OFF_TARGET = 329
+   175                          	defc OFF_INV = 330
+   176                          	defc STATE_SIZE = 378
+   177                          	defc P_NAME = 0
+   178                          	defc P_COLOUR = 8
+   179                          	defc P_KIND = 9
+   180                          	defc P_TIER = 10
+   181                          	defc P_ENERGY = 11
+   182                          	defc P_SHIELD = 12
+   183                          	defc P_SHIELD_HP = 13
+   184                          	defc P_ANGLE = 14
+   185                          	defc P_POWER = 15
+   186                          	defc P_X = 17
+   187                          	defc P_Y = 19
+   188                          	defc P_WEAPON = 20
+   189                          	defc P_FLAGS = 21
+   190                          	defc P_WINS = 22
+   191                          	defc P_SCORE = 23
+   192                          	defc PF_ALIVE = 1
+   193                          	defc PF_CONN = 2
+   194                          	defc PF_CHUTE = 4
+   195                          	defc PF_FUSE = 8
+   196                          	defc PF_DONE = 16
+   197                          	defc PF_FIRING = 32
+   198                          	defc PF_DEFENSE = 64
+   199                          	defc T_EMPTY = 240
+   200                          	defc T_SPANS = 240
+   201                          	defc OP_END = 0
+   202                          	defc OP_WAIT = 1
+   203                          	defc OP_ARC = 16
+   204                          	defc OP_PATH = 17
+   205                          	defc OP_STOP = 18
+   206                          	defc OP_EXPLODE = 32
+   207                          	defc OP_DIRT = 33
+   208                          	defc OP_TUNNEL = 34
+   209                          	defc OP_BEAM = 35
+   210                          	defc OP_FLOW = 36
+   211                          	defc OP_SETTLE = 37
+   212                          	defc OP_TALK = 48
+   213                          	defc OP_SOUND = 49
+   214                          	defc OP_SHIELD = 50
+   215                          	defc OP_DAMAGE = 51
+   216                          	defc OP_FALL = 52
+   217                          	defc OP_DEATH = 53
+   218                          	defc OP_TANK = 54
+   219                          	defc OP_WIND = 55
+   220                          	defc OP_SHAKE = 56
+   221                          	defc OP_FLASH = 57
+   222                          	defc OP_FIRE = 58
+   223                          	defc ST_SHELL = 0
+   224                          	defc ST_TRACER = 1
+   225                          	defc ST_SMOKE = 2
+   226                          	defc ST_ROLLER = 3
+   227                          	defc ST_DIGGER = 4
+   228                          	defc ST_BOMBLET = 5
+   229                          	defc EX_FIRE = 0
+   230                          	defc EX_NUKE = 1
+   231                          	defc EX_CLEAR = 2
+   232                          	defc EX_PLASMA = 3
+   233                          	defc EX_PUFF = 4
+   234                          	defc EX_DEATH = 5
+   235                          	defc FLOW_FIRE = 0
+   236                          	defc FLOW_MUD = 1
+   237                          	defc DEATH_FADE = 0
+   238                          	defc DEATH_BLAST = 1
+   239                          	defc DEATH_DOUBLE = 2
+   240                          	defc DEATH_TRIPLE = 3
+   241                          	defc DEATH_RAYS = 4
+   242                          	defc DEATH_SPRAY = 5
+   243                          	defc DEATH_PLUME = 6
+   244                          	defc DEATH_SCATTER = 7
+   245                          	defc SH_HIT = 0
+   246                          	defc SH_BREAK = 1
+   247                          	defc SH_DEFLECT = 2
+   248                          	defc SH_UP = 3
+   249                          	defc SH_LIFT = 4
+   250                          	defc SND_FIRE = 0
+   251                          	defc SND_BOOM = 1
+   252                          	defc SND_NUKE = 2
+   253                          	defc SND_NAPALM = 3
+   254                          	defc SND_LASER = 4
+   255                          	defc SND_PLASMA = 5
+   256                          	defc SND_DIG = 6
+   257                          	defc SND_ROLL = 7
+   258                          	defc SND_DIRT = 8
+   259                          	defc SND_SHIELD = 9
+   260                          	defc SND_DEFLECT = 10
+   261                          	defc SND_CHUTE = 11
+   262                          	defc SND_DEATH = 12
+   263                          	defc SND_BOUNCE = 13
+   264                          	defc SND_THUNDER = 14
+   265                          	defc SND_TICK = 15
+   266                          
+src/sound/snd.asm:
+    24                          
+    25                                  PUBLIC  _snd_init, _snd_cue, _snd_full, _snd_whistle, _snd_blip, _snd_stop
+    26                                  PUBLIC  _snd_busy, _snd_tune, _snd_nmi
+    27                                  PUBLIC  snd_va, snd_vb, snd_vc
+    28                                  EXTERN  sn_update, sn_quiet
+    29                                  EXTERN  _sx_cues, _sx_booms, _sx_ui, _mus_per, _mus_nz, _frame_count
+    30                          IFDEF SMS_MUSIC
+    31                                  EXTERN  _sms_tune, _sms_mus_stop
+    32                          ENDIF
+    33                          
+    34                                  defc    UI_TICK = $40
+    35                                  defc    NOISE0 = 112
+    36                          
+    37                          ; an effect's slot (0 the body, 1 the low end)
+    38                                  defc    FX_P = 0                ; 2: its next step (0: none)
+    39                                  defc    FX_LEFT = 2             ; jiffies left of this one
+    40                                  defc    FX_VOL = 3
+    41                                  defc    FX_FL = 4               ; bit 4 noise, bit 5 the envelope
+    42                                  defc    FX_PER = 5              ; 2
+    43                                  defc    FX_ENV = 7              ; 2: the envelope's volume (8.8)
+    44                                  defc    FX_DV = 9               ; 2: its fall a jiffy
+    45                                  defc    FX_SIZE = 11
+    46                          ; a tune's channel
+    47                                  defc    MU_P = 0                ; 2
+    48                                  defc    MU_R = 2                ; 2: back from a call
+    49                                  defc    MU_LEFT = 4
+    50                                  defc    MU_KIND = 5             ; its voice now
+    51                                  defc    MU_PER = 6              ; 2
+    52                                  defc    MU_VOL = 8
+    53                                  defc    MU_SIZE = 9
+    54                          
+    55                          ; ---- what C asks ----------------------------------------------------------------
+    56                          
+    57                          ; void snd_init(void)
+    58                          _snd_init:
+    59  0000  3a0000                    ld      a,(_frame_count)
+    60  0003  320100                    ld      (last),a
+    61  0006  cd0000                    call    sn_quiet
+    62  0009  3e01                      ld      a,1
+    63  000b  320000                    ld      (on),a
+    64  000e  c9                        ret
+    65                          
+    66                          ; void snd_cue(uint8_t id, uint8_t size)
+    67                          _snd_cue:
+    68  000f  210200                    ld      hl,2
+    69  0012  39                        add     hl,sp
+    70  0013  5e                        ld      e,(hl)
+    71  0014  23                        inc     hl
+    72  0015  56                        ld      d,(hl)
+    73  0016  3a0400                    ld      a,(qhead)       ; (full: dropped)
+    74  0019  3c                        inc     a
+    75  001a  e603                      and     3
+    76  001c  210500                    ld      hl,qtail
+    77  001f  be                        cp      (hl)
+    78  0020  c8                        ret     z
+    79  0021  3a0400                    ld      a,(qhead)
+    80  0024  87                        add     a,a
+    81  0025  210600                    ld      hl,queue
+    82  0028  cda700                    call    add_hl_a
+    83  002b  73                        ld      (hl),e
+    84  002c  23                        inc     hl
+    85  002d  72                        ld      (hl),d
+    86  002e  3a0400                    ld      a,(qhead)       ; (the index last: the NMI reads up to it)
+    87  0031  3c                        inc     a
+    88  0032  e603                      and     3
+    89  0034  320400                    ld      (qhead),a
+    90  0037  c9                        ret
+    91                          
+    92                          ; void snd_full(uint8_t on): (all the voices are the field's always)
+    93                          _snd_full:
+    94  0038  c9                        ret
+    95                          
+    96                          ; void snd_whistle(uint8_t on, uint8_t pitch): the falling shell's (the
+    97                          ; Atari's AUDF: the Apple's AY period 2 (p + 1) at 1020484 Hz, so the
+    98                          ; period here is 3.5 (p + 1))
+    99                          _snd_whistle:
+   100  0039  210200                    ld      hl,2
+   101  003c  39                        add     hl,sp
+   102  003d  7e                        ld      a,(hl)
+   103  003e  23                        inc     hl
+   104  003f  6e                        ld      l,(hl)
+   105  0040  320e00                    ld      (wh_on),a
+   106  0043  cd4a00                    call    blip_per
+   107  0046  220f00                    ld      (wh_per),hl
+   108  0049  c9                        ret
+   109                          
+   110                          ; blip_per: HL = 3.5 (L + 1)
+   111                          blip_per:
+   112  004a  7d                        ld      a,l
+   113  004b  e67f                      and     127
+   114  004d  3c                        inc     a
+   115  004e  6f                        ld      l,a
+   116  004f  2600                      ld      h,0
+   117  0051  5d                        ld      e,l
+   118  0052  54                        ld      d,h
+   119  0053  29                        add     hl,hl
+   120  0054  19                        add     hl,de
+   121  0055  29                        add     hl,hl
+   122  0056  19                        add     hl,de           ; 7 (p + 1)
+   123  0057  cb3c                      srl     h
+   124  0059  cb1d                      rr      l
+   125  005b  c9                        ret
+   126                          
+   127                          ; void snd_blip(uint8_t pitch): a talker's letter (0: off)
+   128                          _snd_blip:
+   129  005c  210200                    ld      hl,2
+   130  005f  39                        add     hl,sp
+   131  0060  7e                        ld      a,(hl)
+   132  0061  321100                    ld      (bl_req),a
+   133  0064  3e01                      ld      a,1
+   134  0066  321200                    ld      (bl_new),a
+   135  0069  c9                        ret
+   136                          
+   137                          ; void snd_tune(const uint8_t *ch1, const uint8_t *ch2)
+   138                          _snd_tune:
+   139                          IFDEF SMS_MUSIC                         ; (the SMS's tunes: src/sms/mus.asm)
+   140                                  jp      _sms_tune
+   141                          ENDIF
+   142  006a  210200                    ld      hl,2
+   143  006d  39                        add     hl,sp
+   144  006e  5e                        ld      e,(hl)
+   145  006f  23                        inc     hl
+   146  0070  56                        ld      d,(hl)
+   147  0071  23                        inc     hl
+   148  0072  ed530000                  ld      (tq1),de
+   149  0076  5e                        ld      e,(hl)
+   150  0077  23                        inc     hl
+   151  0078  56                        ld      d,(hl)
+   152  0079  ed530000                  ld      (tq2),de
+   153  007d  3e01                      ld      a,1
+   154  007f  320300                    ld      (tq_go),a
+   155  0082  c9                        ret
+   156                          
+   157                          ; void snd_stop(void)
+   158                          _snd_stop:
+   159                          IFDEF SMS_MUSIC
+   160                                  call    _sms_mus_stop
+   161                          ENDIF
+   162  0083  3e01                      ld      a,1
+   163  0085  320200                    ld      (stop_req),a
+   164  0088  af                        xor     a
+   165  0089  320e00                    ld      (wh_on),a
+   166  008c  c9                        ret
+   167                          
+   168                          ; uint8_t snd_busy(void): an effect still sounding (or asked for)
+   169                          _snd_busy:
+   170  008d  2a1700                    ld      hl,(fx0+FX_P)
+   171  0090  7c                        ld      a,h
+   172  0091  b5                        or      l
+   173  0092  2a2200                    ld      hl,(fx1+FX_P)
+   174  0095  b4                        or      h
+   175  0096  b5                        or      l
+   176  0097  6f                        ld      l,a
+   177  0098  3a0400                    ld      a,(qhead)
+   178  009b  67                        ld      h,a
+   179  009c  3a0500                    ld      a,(qtail)
+   180  009f  bc                        cp      h
+   181  00a0  2802                      jr      z,sb_x
+   182  00a2  2e01                      ld      l,1
+   183  00a4  2600              sb_x:   ld      h,0
+   184  00a6  c9                        ret
+   185                          
+   186                          add_hl_a:
+   187  00a7  85                        add     a,l
+   188  00a8  6f                        ld      l,a
+   189  00a9  d0                        ret     nc
+   190  00aa  24                        inc     h
+   191  00ab  c9                        ret
+   192                          
+   193                          ; ---- the NMI's ------------------------------------------------------------------
+   194                          
+   195                          ; void snd_nmi(void): the frame's sound (the NMI: every register but AF,
+   196                          ; BC, DE, HL, IX, IY kept by it)
+   197                          _snd_nmi:
+   198  00ac  3a0000                    ld      a,(on)
+   199  00af  b7                        or      a
+   200  00b0  c8                        ret     z
+   201  00b1  3a0200                    ld      a,(stop_req)
+   202  00b4  b7                        or      a
+   203  00b5  c41a01                    call    nz,do_stop
+   204  00b8  3a0300                    ld      a,(tq_go)
+   205  00bb  b7                        or      a
+   206  00bc  c43401                    call    nz,do_tune
+   207  00bf  3a0500            sn_q:   ld      a,(qtail)       ; the cues asked for
+   208  00c2  210400                    ld      hl,qhead
+   209  00c5  be                        cp      (hl)
+   210  00c6  2817                      jr      z,sn_bl
+   211  00c8  47                        ld      b,a
+   212  00c9  87                        add     a,a
+   213  00ca  210600                    ld      hl,queue
+   214  00cd  cda700                    call    add_hl_a
+   215  00d0  5e                        ld      e,(hl)
+   216  00d1  23                        inc     hl
+   217  00d2  56                        ld      d,(hl)
+   218  00d3  78                        ld      a,b
+   219  00d4  3c                        inc     a
+   220  00d5  e603                      and     3
+   221  00d7  320500                    ld      (qtail),a
+   222  00da  cd5f01                    call    cue
+   223  00dd  18e0                      jr      sn_q
+   224  00df  3a1200            sn_bl:  ld      a,(bl_new)      ; a blip asked for
+   225  00e2  b7                        or      a
+   226  00e3  2816                      jr      z,sn_j
+   227  00e5  af                        xor     a
+   228  00e6  321200                    ld      (bl_new),a
+   229  00e9  3a1100                    ld      a,(bl_req)
+   230  00ec  b7                        or      a
+   231  00ed  2809                      jr      z,sn_b0
+   232  00ef  6f                        ld      l,a
+   233  00f0  cd4a00                    call    blip_per
+   234  00f3  221400                    ld      (bl_per),hl
+   235  00f6  3e03                      ld      a,3
+   236  00f8  321300            sn_b0:  ld      (bl_left),a
+   237  00fb  3a0000            sn_j:   ld      a,(_frame_count) ; a jiffy each that passed (8 at most)
+   238  00fe  210100                    ld      hl,last
+   239  0101  46                        ld      b,(hl)
+   240  0102  77                        ld      (hl),a
+   241  0103  90                        sub     b
+   242  0104  280e                      jr      z,sn_out
+   243  0106  fe09                      cp      9
+   244  0108  3802                      jr      c,sn_n
+   245  010a  3e08                      ld      a,8
+   246  010c  47                sn_n:   ld      b,a
+   247  010d  c5                sn_jl:  push    bc
+   248  010e  cd0602                    call    jiffy
+   249  0111  c1                        pop     bc
+   250  0112  10f9                      djnz    sn_jl
+   251  0114  cd5203            sn_out: call    voices
+   252  0117  c30000                    jp      sn_update
+   253                          
+   254                          do_stop:
+   255  011a  af                        xor     a
+   256  011b  320200                    ld      (stop_req),a
+   257  011e  321600                    ld      (mu_on),a
+   258  0121  321300                    ld      (bl_left),a
+   259  0124  210000                    ld      hl,0
+   260  0127  221700                    ld      (fx0+FX_P),hl
+   261  012a  222200                    ld      (fx1+FX_P),hl
+   262  012d  3a0400                    ld      a,(qhead)
+   263  0130  320500                    ld      (qtail),a
+   264  0133  c9                        ret
+   265                          
+   266                          do_tune:
+   267  0134  af                        xor     a
+   268  0135  320300                    ld      (tq_go),a
+   269  0138  2a0000                    ld      hl,(tq1)
+   270  013b  220000                    ld      (mu0+MU_P),hl
+   271  013e  2a0000                    ld      hl,(tq2)
+   272  0141  220000                    ld      (mu1+MU_P),hl
+   273  0144  320400                    ld      (mu0+MU_LEFT),a
+   274  0147  320400                    ld      (mu1+MU_LEFT),a
+   275  014a  320500                    ld      (mu0+MU_KIND),a
+   276  014d  320500                    ld      (mu1+MU_KIND),a
+   277  0150  210000                    ld      hl,0            ; the low end gone (C is the cues' now),
+   278  0153  222200                    ld      (fx1+FX_P),hl
+   279  0156  221700                    ld      (fx0+FX_P),hl   ;  and the body (it was on A)
+   280  0159  3e03                      ld      a,3
+   281  015b  321600                    ld      (mu_on),a
+   282  015e  c9                        ret
+   283                          
+   284                          ; cue: E the id, D the size
+   285  015f  7b                cue:    ld      a,e
+   286  0160  fe40                      cp      UI_TICK
+   287  0162  3816                      jr      c,cu_snd
+   288  0164  d640                      sub     UI_TICK
+   289  0166  fe06                      cp      6
+   290  0168  d0                        ret     nc
+   291  0169  87                        add     a,a
+   292  016a  210000                    ld      hl,_sx_ui
+   293  016d  cda700                    call    add_hl_a
+   294  0170  cdb001                    call    ptr
+   295  0173  dd211700                  ld      ix,fx0
+   296  0177  c3b501                    jp      start
+   297  017a  fe10              cu_snd: cp      16
+   298  017c  d0                        ret     nc
+   299  017d  fe01                      cp      SND_BOOM
+   300  017f  200a                      jr      nz,cu_c
+   301  0181  7a                        ld      a,d
+   302  0182  e603                      and     3
+   303  0184  87                        add     a,a
+   304  0185  87                        add     a,a
+   305  0186  210000                    ld      hl,_sx_booms
+   306  0189  1805                      jr      cu_t
+   307  018b  87                cu_c:   add     a,a
+   308  018c  87                        add     a,a
+   309  018d  210000                    ld      hl,_sx_cues
+   310  0190  cda700            cu_t:   call    add_hl_a
+   311  0193  e5                        push    hl
+   312  0194  cdb001                    call    ptr
+   313  0197  dd211700                  ld      ix,fx0
+   314  019b  cdb501                    call    start
+   315  019e  e1                        pop     hl
+   316  019f  23                        inc     hl
+   317  01a0  23                        inc     hl
+   318  01a1  3a1600                    ld      a,(mu_on)
+   319  01a4  b7                        or      a
+   320  01a5  c0                        ret     nz
+   321  01a6  cdb001                    call    ptr
+   322  01a9  dd212200                  ld      ix,fx1
+   323  01ad  c3b501                    jp      start
+   324                          
+   325                          ; ptr: HL = the word at HL
+   326  01b0  7e                ptr:    ld      a,(hl)
+   327  01b1  23                        inc     hl
+   328  01b2  66                        ld      h,(hl)
+   329  01b3  6f                        ld      l,a
+   330  01b4  c9                        ret
+   331                          
+   332                          ; start: effect slot IX from steps HL (0: none)
+   333  01b5  7c                start:  ld      a,h
+   334  01b6  b5                        or      l
+   335  01b7  c8                        ret     z
+   336  01b8  dd7500                    ld      (ix+FX_P),l
+   337  01bb  dd7401                    ld      (ix+FX_P+1),h
+   338                          ; fx_next: slot IX's next step
+   339                          fx_next:
+   340  01be  dd6e00                    ld      l,(ix+FX_P)
+   341  01c1  dd6601                    ld      h,(ix+FX_P+1)
+   342  01c4  7e                        ld      a,(hl)
+   343  01c5  b7                        or      a
+   344  01c6  2007                      jr      nz,fn_go
+   345  01c8  dd7700                    ld      (ix+FX_P),a     ; the end
+   346  01cb  dd7701                    ld      (ix+FX_P+1),a
+   347  01ce  c9                        ret
+   348  01cf  dd7702            fn_go:  ld      (ix+FX_LEFT),a
+   349  01d2  23                        inc     hl
+   350  01d3  7e                        ld      a,(hl)
+   351  01d4  dd7704                    ld      (ix+FX_FL),a
+   352  01d7  e60f                      and     15
+   353  01d9  dd7703                    ld      (ix+FX_VOL),a
+   354  01dc  23                        inc     hl
+   355  01dd  7e                        ld      a,(hl)
+   356  01de  dd7705                    ld      (ix+FX_PER),a
+   357  01e1  23                        inc     hl
+   358  01e2  7e                        ld      a,(hl)
+   359  01e3  dd7706                    ld      (ix+FX_PER+1),a
+   360  01e6  23                        inc     hl
+   361  01e7  ddcb046e                  bit     5,(ix+FX_FL)
+   362  01eb  2812                      jr      z,fn_p
+   363  01ed  dd360700                  ld      (ix+FX_ENV),0   ; the envelope: from 15, falling
+   364  01f1  dd36080f                  ld      (ix+FX_ENV+1),15
+   365  01f5  7e                        ld      a,(hl)
+   366  01f6  dd7709                    ld      (ix+FX_DV),a
+   367  01f9  23                        inc     hl
+   368  01fa  7e                        ld      a,(hl)
+   369  01fb  dd770a                    ld      (ix+FX_DV+1),a
+   370  01fe  23                        inc     hl
+   371  01ff  dd7500            fn_p:   ld      (ix+FX_P),l
+   372  0202  dd7401                    ld      (ix+FX_P+1),h
+   373  0205  c9                        ret
+   374                          
+   375                          ; jiffy: everything a jiffy on
+   376  0206  dd211700          jiffy:  ld      ix,fx0
+   377  020a  cd3002                    call    fx_jiffy
+   378  020d  dd212200                  ld      ix,fx1
+   379  0211  cd3002                    call    fx_jiffy
+   380  0214  dd210000                  ld      ix,mu0
+   381  0218  0e01                      ld      c,1
+   382  021a  cd5e02                    call    mu_step
+   383  021d  dd210000                  ld      ix,mu1
+   384  0221  0e02                      ld      c,2
+   385  0223  cd5e02                    call    mu_step
+   386  0226  3a1300                    ld      a,(bl_left)
+   387  0229  b7                        or      a
+   388  022a  c8                        ret     z
+   389  022b  3d                        dec     a
+   390  022c  321300                    ld      (bl_left),a
+   391  022f  c9                        ret
+   392                          
+   393                          fx_jiffy:
+   394  0230  dd7e00                    ld      a,(ix+FX_P)
+   395  0233  ddb601                    or      (ix+FX_P+1)
+   396  0236  c8                        ret     z
+   397  0237  ddcb046e                  bit     5,(ix+FX_FL)
+   398  023b  281a                      jr      z,fj_l
+   399  023d  dd6e07                    ld      l,(ix+FX_ENV)   ; the envelope falls
+   400  0240  dd6608                    ld      h,(ix+FX_ENV+1)
+   401  0243  dd5e09                    ld      e,(ix+FX_DV)
+   402  0246  dd560a                    ld      d,(ix+FX_DV+1)
+   403  0249  b7                        or      a
+   404  024a  ed52                      sbc     hl,de
+   405  024c  3003                      jr      nc,fj_e
+   406  024e  210000                    ld      hl,0
+   407  0251  dd7507            fj_e:   ld      (ix+FX_ENV),l
+   408  0254  dd7408                    ld      (ix+FX_ENV+1),h
+   409  0257  dd3502            fj_l:   dec     (ix+FX_LEFT)
+   410  025a  c0                        ret     nz
+   411  025b  c3be01                    jp      fx_next
+   412                          
+   413                          ; mu_step: tune channel IX (C its bit in mu_on) a jiffy on
+   414                          mu_step:
+   415  025e  3a1600                    ld      a,(mu_on)
+   416  0261  a1                        and     c
+   417  0262  c8                        ret     z
+   418  0263  dd7e04                    ld      a,(ix+MU_LEFT)
+   419  0266  b7                        or      a
+   420  0267  2804                      jr      z,ms_w
+   421  0269  dd3504                    dec     (ix+MU_LEFT)
+   422  026c  c0                        ret     nz
+   423  026d  dd6e00            ms_w:   ld      l,(ix+MU_P)
+   424  0270  dd6601                    ld      h,(ix+MU_P+1)
+   425  0273  5e                        ld      e,(hl)
+   426  0274  23                        inc     hl
+   427  0275  56                        ld      d,(hl)          ; DE the word, HL at its high byte
+   428  0276  7a                        ld      a,d
+   429  0277  e6f8                      and     $F8             ; the jiffies (bits 11-15)
+   430  0279  203e                      jr      nz,ms_note
+   431  027b  7b                        ld      a,e             ; a control
+   432  027c  e603                      and     3
+   433  027e  200e                      jr      nz,ms_c1
+   434  0280  dd7e02                    ld      a,(ix+MU_R)     ; return
+   435  0283  dd7700                    ld      (ix+MU_P),a
+   436  0286  dd7e03                    ld      a,(ix+MU_R+1)
+   437  0289  dd7701                    ld      (ix+MU_P+1),a
+   438  028c  18df                      jr      ms_w
+   439  028e  fe03              ms_c1:  cp      3
+   440  0290  200c                      jr      nz,ms_c2
+   441  0292  79                        ld      a,c             ; the end: the channel quiet
+   442  0293  2f                        cpl
+   443  0294  211600                    ld      hl,mu_on
+   444  0297  a6                        and     (hl)
+   445  0298  77                        ld      (hl),a
+   446  0299  dd360500                  ld      (ix+MU_KIND),0
+   447  029d  c9                        ret
+   448  029e  fe01              ms_c2:  cp      1
+   449  02a0  23                        inc     hl              ; (HL at the address word)
+   450  02a1  200a                      jr      nz,ms_jp
+   451  02a3  e5                        push    hl              ; a call: back to the word after the address
+   452  02a4  23                        inc     hl
+   453  02a5  23                        inc     hl
+   454  02a6  dd7502                    ld      (ix+MU_R),l
+   455  02a9  dd7403                    ld      (ix+MU_R+1),h
+   456  02ac  e1                        pop     hl
+   457  02ad  7e                ms_jp:  ld      a,(hl)
+   458  02ae  23                        inc     hl
+   459  02af  66                        ld      h,(hl)
+   460  02b0  6f                        ld      l,a
+   461  02b1  dd7500                    ld      (ix+MU_P),l
+   462  02b4  dd7401                    ld      (ix+MU_P+1),h
+   463  02b7  18b4                      jr      ms_w
+   464                          ms_note:
+   465  02b9  0f                        rrca
+   466  02ba  0f                        rrca
+   467  02bb  0f                        rrca
+   468  02bc  dd7704                    ld      (ix+MU_LEFT),a  ; (the jiffies: the high byte's top 5 bits)
+   469  02bf  23                        inc     hl
+   470  02c0  dd7500                    ld      (ix+MU_P),l
+   471  02c3  dd7401                    ld      (ix+MU_P+1),h
+   472  02c6  7b                        ld      a,e             ; the volume: bits 7-10
+   473  02c7  17                        rla
+   474  02c8  7a                        ld      a,d
+   475  02c9  17                        rla
+   476  02ca  e60f                      and     15
+   477  02cc  dd7708                    ld      (ix+MU_VOL),a
+   478  02cf  7b                        ld      a,e
+   479  02d0  e67f                      and     $7F             ; the code
+   480  02d2  2004                      jr      nz,ms_snd
+   481  02d4  dd7705                    ld      (ix+MU_KIND),a  ; (silent)
+   482  02d7  c9                        ret
+   483  02d8  fe70              ms_snd: cp      NOISE0
+   484  02da  3815                      jr      c,ms_tone
+   485  02dc  d670                      sub     NOISE0
+   486  02de  210000                    ld      hl,_mus_nz
+   487  02e1  cda700                    call    add_hl_a
+   488  02e4  7e                        ld      a,(hl)
+   489  02e5  dd7706                    ld      (ix+MU_PER),a
+   490  02e8  dd360700                  ld      (ix+MU_PER+1),0
+   491  02ec  dd360502                  ld      (ix+MU_KIND),2
+   492  02f0  c9                        ret
+   493                          ms_tone:
+   494  02f1  87                        add     a,a
+   495  02f2  210000                    ld      hl,_mus_per
+   496  02f5  cda700                    call    add_hl_a
+   497  02f8  7e                        ld      a,(hl)
+   498  02f9  dd7706                    ld      (ix+MU_PER),a
+   499  02fc  23                        inc     hl
+   500  02fd  7e                        ld      a,(hl)
+   501  02fe  dd7707                    ld      (ix+MU_PER+1),a
+   502  0301  dd360501                  ld      (ix+MU_KIND),1
+   503  0305  c9                        ret
+   504                          
+   505                          ; ---- the voices -------------------------------------------------------------
+   506                          
+   507                          ; fx_voice: voice DE (4 bytes: kind, period, volume) from effect slot IX
+   508                          fx_voice:
+   509  0306  dd7e00                    ld      a,(ix+FX_P)
+   510  0309  ddb601                    or      (ix+FX_P+1)
+   511  030c  2823                      jr      z,vo_off
+   512  030e  3e01                      ld      a,1
+   513  0310  ddcb0466                  bit     4,(ix+FX_FL)
+   514  0314  2801                      jr      z,fv_k
+   515  0316  3c                        inc     a
+   516  0317  12                fv_k:   ld      (de),a
+   517  0318  13                        inc     de
+   518  0319  dd7e05                    ld      a,(ix+FX_PER)
+   519  031c  12                        ld      (de),a
+   520  031d  13                        inc     de
+   521  031e  dd7e06                    ld      a,(ix+FX_PER+1)
+   522  0321  12                        ld      (de),a
+   523  0322  13                        inc     de
+   524  0323  dd7e03                    ld      a,(ix+FX_VOL)
+   525  0326  ddcb046e                  bit     5,(ix+FX_FL)
+   526  032a  2803                      jr      z,fv_v
+   527  032c  dd7e08                    ld      a,(ix+FX_ENV+1)
+   528  032f  12                fv_v:   ld      (de),a
+   529  0330  c9                        ret
+   530  0331  af                vo_off: xor     a
+   531  0332  12                        ld      (de),a
+   532  0333  c9                        ret
+   533                          
+   534                          ; mu_voice: voice DE from tune channel IX
+   535                          mu_voice:
+   536  0334  dd7e05                    ld      a,(ix+MU_KIND)
+   537  0337  12                        ld      (de),a
+   538  0338  13                        inc     de
+   539  0339  dd7e06                    ld      a,(ix+MU_PER)
+   540  033c  12                        ld      (de),a
+   541  033d  13                        inc     de
+   542  033e  dd7e07                    ld      a,(ix+MU_PER+1)
+   543  0341  12                        ld      (de),a
+   544  0342  13                        inc     de
+   545  0343  dd7e08                    ld      a,(ix+MU_VOL)
+   546  0346  12                        ld      (de),a
+   547  0347  c9                        ret
+   548                          
+   549                          ; tone_voice: voice DE a tone of period HL, volume A
+   550                          tone_voice:
+   551  0348  eb                        ex      de,hl
+   552  0349  3601                      ld      (hl),1
+   553  034b  23                        inc     hl
+   554  034c  73                        ld      (hl),e
+   555  034d  23                        inc     hl
+   556  034e  72                        ld      (hl),d
+   557  034f  23                        inc     hl
+   558  0350  77                        ld      (hl),a
+   559  0351  c9                        ret
+   560                          
+   561  0352  3a1600            voices: ld      a,(mu_on)
+   562  0355  b7                        or      a
+   563  0356  281d                      jr      z,vs_fx
+   564  0358  dd210000                  ld      ix,mu0          ; a tune: its channels on A and B, the cues on C
+   565  035c  112d00                    ld      de,snd_va
+   566  035f  cd3403                    call    mu_voice
+   567  0362  dd210000                  ld      ix,mu1
+   568  0366  113100                    ld      de,snd_vb
+   569  0369  cd3403                    call    mu_voice
+   570  036c  dd211700                  ld      ix,fx0
+   571  0370  113500                    ld      de,snd_vc
+   572  0373  1891                      jr      fx_voice
+   573  0375  dd211700          vs_fx:  ld      ix,fx0          ; the effects: the body on A, the low end on C
+   574  0379  112d00                    ld      de,snd_va
+   575  037c  cd0603                    call    fx_voice
+   576  037f  dd212200                  ld      ix,fx1
+   577  0383  113500                    ld      de,snd_vc
+   578  0386  cd0603                    call    fx_voice
+   579  0389  113100                    ld      de,snd_vb       ; B: a blip, else the whistle
+   580  038c  3a1300                    ld      a,(bl_left)
+   581  038f  b7                        or      a
+   582  0390  2807                      jr      z,vs_wh
+   583  0392  2a1400                    ld      hl,(bl_per)
+   584  0395  3e0d                      ld      a,13
+   585  0397  18af                      jr      tone_voice
+   586  0399  3a0e00            vs_wh:  ld      a,(wh_on)
+   587  039c  b7                        or      a
+   588  039d  2892                      jr      z,vo_off
+   589  039f  2a0f00                    ld      hl,(wh_per)
+   590  03a2  3e0b                      ld      a,11
+   591  03a4  18a2                      jr      tone_voice
+   592                          
+   593                                  SECTION bss_user
+   594  0000  00                on:     defs    1
+   595  0001  00                last:   defs    1
+   596  0002  00                stop_req: defs  1
+   597  0003  00                tq_go:  defs    1
+   598                          IFNDEF SND_OVERLAY
+   599                          tq1:    defs    2
+   600                          tq2:    defs    2
+   601                          ENDIF
+   602  0004  00                qhead:  defs    1
+   603  0005  00                qtail:  defs    1
+   604  0006  0000000000000000  queue:  defs    8
+   605  000e  00                wh_on:  defs    1
+   606  000f  0000              wh_per: defs    2
+   607  0011  00                bl_req: defs    1
+   608  0012  00                bl_new: defs    1
+   609  0013  00                bl_left: defs   1
+   610  0014  0000              bl_per: defs    2
+   611  0016  00                mu_on:  defs    1
+   612  0017  0000000000000000  fx0:    defs    FX_SIZE
+              000000            
+   613  0022  0000000000000000  fx1:    defs    FX_SIZE
+              000000            
+   614                          IFNDEF SND_OVERLAY
+   615                          mu0:    defs    MU_SIZE
+   616                          mu1:    defs    MU_SIZE
+   617                          ELSE                                    ; (the ColecoVision: 1K of RAM: a tune's state and its start are
+   618                                  EXTERN  tracks                  ;  where the shot's tracks are: a tune plays only between games)
+   619                                  defc    mu0 = tracks+48         ;  (tracks+0..47: the terrain's group buffer, netvars.inc)
+   620                                  defc    mu1 = tracks+57
+   621                                  defc    tq1 = tracks+66
+   622                                  defc    tq2 = tracks+68
+   623                          ENDIF
+   624  002d  00000000          snd_va: defs    4
+   625  0031  00000000          snd_vb: defs    4
+   626  0035  00000000          snd_vc: defs    4
+   627                          
