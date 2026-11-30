@@ -1,0 +1,69 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3600
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+snap soak
+peek NBAD
+peek NLINK
+peek SEGRDY

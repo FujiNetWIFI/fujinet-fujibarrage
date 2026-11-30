@@ -2,11 +2,15 @@
 ; there is none, the room (from key 0x13, or the room list), the waiting room. A game itself
 ; is M2 and on: it shows a note.
 main:   call    akload                  ; the name, the server and table
-app:    call    title
+app:    call    farcall
+        defb    1
+        defw    title
         ld      a,(myname)              ; a name: done, else ask
         or      a
         jr      nz,ap1
-        call    namein
+        call    farcall
+        defb    1
+        defw    namein
         call    savenm
 ap1:    ld      a,(flags)               ; a room kept (key 0x13): join it, else list the rooms
         and     FL_ROOM
@@ -20,7 +24,9 @@ ap1:    ld      a,(flags)               ; a room kept (key 0x13): join it, else 
         call    msg
         jr      app
 ap2:    call    ninit
-        call    roomlist
+        call    farcall
+        defb    1
+        defw    roomlist
         or      a
         jr      nz,ap3
         call    sclose
@@ -39,7 +45,9 @@ join:   ld      hl,s_join
 ap4:    ld      a,S_FIELD-1             ; (not the field: no script is waiting)
         ld      (shown),a
         call    nhello
-        call    wroom
+        call    farcall
+        defb    1
+        defw    wroom
         or      a
         jr      z,left                  ; 0: left
         cp      2

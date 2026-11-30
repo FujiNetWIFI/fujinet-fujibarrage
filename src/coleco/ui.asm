@@ -41,6 +41,27 @@ msg1:   push    bc
         djnz    msg1
         ret
 
+
+; actq: an action to send: B its kind (ACT_*), C its argument count (the arguments in aargs); the
+; next seq (never 0). One waits at a time: a second replaces it. Clobbers A.
+actq:   ld      a,b
+        ld      (ak),a
+        ld      a,c
+        ld      (anarg),a
+        ld      a,(aseq)
+        inc     a
+        jr      nz,aq1
+        inc     a
+aq1:    ld      (aseq),a
+        ld      a,(txf)
+        or      TX_ACT
+        ld      (txf),a
+        ret
+
+
+; ---- the text screens live in image page 1 (C000h): main.asm farcalls their entries ----------------
+        SECTION code_p1
+        org     $C000
 ; ---- the title ---------------------------------------------------------------------------
 title:  call    txt_clear
         ld      a,ST_LABEL
@@ -512,22 +533,6 @@ wl1:    push    bc
         xor     a
         ret
 
-; actq: an action to send: B its kind (ACT_*), C its argument count (the arguments in aargs); the
-; next seq (never 0). One waits at a time: a second replaces it. Clobbers A.
-actq:   ld      a,b
-        ld      (ak),a
-        ld      a,c
-        ld      (anarg),a
-        ld      a,(aseq)
-        inc     a
-        jr      nz,aq1
-        inc     a
-aq1:    ld      (aseq),a
-        ld      a,(txf)
-        or      TX_ACT
-        ld      (txf),a
-        ret
-
 ; ccheck: Z when the state's catalog (OFF_CAT_LEN, OFF_CAT_SUM) is not ours (a server whose names and
 ; prices aren't these: UPDATE), NZ when it is.
 ccheck: ld      hl,ST_V+OFF_CAT_LEN
@@ -672,3 +677,5 @@ s_host: defb    " HOST", 0
 s_blank6: defb  0
 s_wait: defb    "WAITING FOR THE HOST", 0
 s_hseat: defb   "FIRE STARTS (BOTS FILL)", 0
+
+        SECTION code_user
