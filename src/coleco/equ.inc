@@ -112,4 +112,3 @@
         defc    DF_BLK = 1              ; DFLAG: a COBS block began (a zero before the next)
         defc    DF_255 = 2              ;  a 254-byte one (no zero after it)
         defc    FNRPAGE = $F8           ; the reply window's page
-        INCLUDE "cat.inc"               ; CATLEN, CATS1, CATS2: the catalog's length and sum (build.sh)

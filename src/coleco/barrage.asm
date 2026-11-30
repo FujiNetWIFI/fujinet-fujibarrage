@@ -227,6 +227,7 @@ fcjmp:  push    hl
         INCLUDE "gfx.asm"
         INCLUDE "input.asm"
         INCLUDE "ui.asm"
+        INCLUDE "shop.asm"
         INCLUDE "net.asm"
         INCLUDE "boot.asm"
         INCLUDE "vfld.asm"

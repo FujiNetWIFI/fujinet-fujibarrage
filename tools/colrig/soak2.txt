@@ -1,0 +1,82 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3600
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+pad STD_JOY1 0x40
+wait 420
+snap s0
+wait 200
+snap s1
+wait 200
+snap s2
+wait 200
+snap s3
+wait 200
+peek NBAD

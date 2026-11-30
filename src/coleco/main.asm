@@ -103,13 +103,12 @@ pl1:    call    frame
         call    vget                    ;  while a round is on (defence, aim, the shot)
         or      a                       ; the room again: the game is over
         jr      z,pl_over
-        ld      b,0
         cp      PH_SHOP
-        jr      z,pl2
+        jr      z,pl_shop
         cp      PH_DEFENSE
-        jr      c,pl2                   ; (the room again, round end, game over: a note)
+        jr      c,pl_shop
         cp      PH_ROUNDEND
-        jr      nc,pl2
+        jr      nc,pl_res
         ld      b,S_FIELD
 pl2:    ld      a,(scr)
         cp      b
@@ -123,6 +122,22 @@ pl2:    ld      a,(scr)
         jr      pl1
 pl3:    call    field_enter
         jr      pl1
+pl_shop: ld     a,2                     ; (scr 2: in the shop; 4: results)
+        ld      (scr),a
+        call    farcall                 ; the shop (a screen of its own, till the phase moves on)
+        defb    2
+        defw    shop
+        jr      pl_scr
+pl_res: ld     a,4
+        ld      (scr),a
+        call    farcall                 ; round over, game over
+        defb    2
+        defw    results
+pl_scr: or      a
+        jr      nz,pl9                  ; the link lost
+        xor     a
+        ld      (scr),a                 ; the field again when a round is on
+        jp      pl1
 pl_over: ld     hl,s_over               ; the game is over: back to the waiting room
         call    msg
         jp      rewait
