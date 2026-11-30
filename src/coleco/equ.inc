@@ -57,6 +57,7 @@
         defc    TANK_H = 5
         defc    SCRIPT_BUF = 576        ; the script buffer, in VRAM
         defc    MAX_ROOMS = 8           ; the room list's records (src/game.h)
+        defc    GBSZ = 64               ; the terrain entries collected for one fld_cols call
 
 ; ---- VRAM scratch: the state and the script live in the VDP's spare RAM ---------
         defc    ST_V = $1CB0            ; the state, STATE_SIZE (378) bytes; before it is live,

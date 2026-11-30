@@ -68,6 +68,12 @@ bk:     defs    1                       ; its TXF bit's number
 drpos0: defs    1                       ; (decoding) the chunk's start
 msgid:  defs    1
 txoff:  defs    1                       ; the text style's code offset
+fieldon: defs   1                       ; the field screen is up (else a text screen)
+scr:    defs    1                       ; the screen the phase wants (0 a note, S_FIELD, FF none yet)
+gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
+gcols:  defs    1                       ;  place, how many columns, the first column
+gx0:    defs    1
+gbuf:   defs    GBSZ
 indir:  defs    1                       ; input: directions held (D_*)
 prvdir: defs    1                       ;  last frame's
 inbtn:  defs    1                       ;  a fire button held

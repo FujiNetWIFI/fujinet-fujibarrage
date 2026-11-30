@@ -26,7 +26,10 @@ fchl:   defs    2
 fctgt:  defs    2
 nseq:   defs    1                       ; the SEQ the last transaction was posted with
         INCLUDE "netvars.inc"
+fldvars: defs   $D0                     ; the field codec's (vfld.asm: RAMB)
 ramend:
+        defc    RAMB = fldvars
+        defc    VDEF = 1                ; (vd, vlock, vfree are ours)
 
 ; ---- the fixed code -------------------------------------------------------------
         SECTION code_fixed
@@ -227,6 +230,8 @@ fcjmp:  push    hl
         INCLUDE "ui.asm"
         INCLUDE "net.asm"
         INCLUDE "boot.asm"
+        INCLUDE "vfld.asm"
+        INCLUDE "field.asm"
         INCLUDE "main.asm"
 
 ; (pages: C000h-DFFFh, code_p0 the window's own, code_p1.. image pages 1..N, each its own

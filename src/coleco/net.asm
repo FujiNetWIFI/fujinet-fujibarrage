@@ -867,6 +867,10 @@ pterr:  ld      a,c
         jr      nc,pte5
         or      a
         jr      nz,pte1
+        xor     a                       ; a new terrain frame: no columns collected yet
+        ld      (gcols),a
+        ld      hl,gbuf
+        ld      (gbp),hl
         ld      a,e                     ; base: FF the whole field (being built: FE), ours,
         cp      $FF                     ;  or not ours (skipped)
         jr      z,pte0
@@ -914,11 +918,17 @@ pte4:   ld      a,e                     ; x's high byte: past the field if not 0
 pte5:   ld      a,(gskip)               ; a column's entry
         or      a
         ret     nz
+        ld      a,(gpast)               ; (past the field's last column: nothing)
+        or      a
+        ret     nz
         ld      a,(gst)
         or      a
         jr      nz,pte8
+        call    gcheck                  ; a new entry: room in gbuf, the group's first column
         ld      a,e                     ; its first byte: dirt from row E down (or F0:
-        cp      $F0                     ;  no dirt; F0+n: n spans follow)
+        call    gput                    ;  no dirt; F0+n: n spans follow), kept for fld_cols
+        ld      a,e
+        cp      $F0
         jr      nc,pte7
         jr      ptenext
 pte7:   sub     $F0
@@ -930,23 +940,30 @@ pte7:   sub     $F0
 pte8:   cp      1
         jr      nz,pte9
         ld      a,e                     ; a span's top
-        ld      (gtop),a
+        call    gput
         ld      a,2
         ld      (gst),a
         ret
-pte9:   ld      a,1                     ; its end
+pte9:   ld      a,e                     ; its end
+        call    gput
+        ld      a,1
         ld      (gst),a
         ld      hl,gsp
         dec     (hl)
         ret     nz
-ptenext: xor    a                       ; the next column
+ptenext: xor    a                       ; the entry is whole: the next column
         ld      (gst),a
+        ld      hl,gcols
+        inc     (hl)
         ld      hl,gx
         inc     (hl)
-        ret     nz
+        jr      nz,pn1
         ld      a,1                     ; (past the field's last)
         ld      (gpast),a
-        ret
+pn1:    ld      a,(gx)                  ; a group's last column done: draw it (8 columns write
+        and     7                       ;  together)
+        ret     nz
+        jp      gflush
 
 ; S: sid, seg, flags, off16, then its bytes into the script buffer (VRAM) at off (net.c's
 ; CS_SCRIPT): off 0 starts the segment; a frame that isn't the next of ours (a gap) is
@@ -1081,6 +1098,7 @@ feerr:  ld      a,(qoff)
 feterr: ld      a,(gskip)               ; terrain: not ours, asked again (the whole field)
         or      a
         jr      nz,fetbad
+        call    gflush                  ; the last columns of the frame (a part of a group)
         ld      a,(gflg)                ; the last of a version: it's ours
         and     G_LAST
         jr      z,fet1

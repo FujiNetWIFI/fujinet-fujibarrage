@@ -1,0 +1,10 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3600
+snap field1
+wait 600
+snap field2
+peek NBAD
+peek NTV

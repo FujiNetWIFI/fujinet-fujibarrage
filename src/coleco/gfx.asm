@@ -140,6 +140,9 @@ gfx_begin:
 
 ; txt_clear: every cell a space (the VDP locked meanwhile)
 txt_clear:
+        ld      a,(fieldon)             ; from the field: the text screens' glyphs again
+        or      a
+        call    nz,text_mode
         call    vlock
         call    vd
         ld      hl,VR_NAME

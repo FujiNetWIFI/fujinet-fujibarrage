@@ -29,7 +29,9 @@
         PUBLIC  fx, fy, fv, fold, sy_kind, c3_lossy, fx1, ex, ey, erx, ery, emode, fent, fncols
         PUBLIC  fld_ellipse, fld_cols, c3_sweep, fire_rows_clear
 
-        defc    RAMB = $7000
+        IFNDEF  RAMB
+        defc    RAMB = $7000            ; (the client allocates its own: barrage.asm)
+        ENDIF
         defc    fx = RAMB + 0           ; word
         defc    fy = RAMB + 2           ; word
         defc    fv = RAMB + 4
@@ -110,7 +112,7 @@
         defc    fr_rows = RAMB + $80    ; 3 bytes: the cell rows where fire may have been drawn
         defc    cb_buf = RAMB + $90     ; 8 bytes: a cell's pattern bytes
         defc    cb_adr = RAMB + $98     ; word
-        defc    its = RAMB + $100       ; 8 column iterators of I_SIZE
+        defc    its = RAMB + $A0        ; 8 column iterators of I_SIZE (48 bytes)
 
 ; ---- the round's look (as field.asm: skies, dirts) -----------------------------
 skies:  defb    2, 5, 5, 0, 0, 0                ; plain
@@ -127,8 +129,14 @@ fire_b: defb    6, 13, 9, 8, 0
 
         INCLUDE "styles.inc"
 
-; vd: a 27 T pause (the call and return), between two VDP accesses
+; vd: a 27 T pause (the call and return), between two VDP accesses. vlock / vfree: the VDP
+; locked against the frame interrupt around a primitive's address-and-data sequence. The
+; client (VDEF) has the real ones; the spike and the harness have no interrupt.
+        IFNDEF  VDEF
 vd:     ret
+vlock:  ret
+vfree:  ret
+        ENDIF
 
 ; fld_setup: A = sky (0-7), B = dirt palette (0-7)
 fld_setup:
@@ -324,8 +332,44 @@ pk_n:   inc     hl
         jr      pick
 
 ; ---- VRAM runs ---------------------------------------------------------------
+
+; ---- the primitives, locked: each VDP address-and-data sequence is one lock -----------
+run_rd: call    vlock
+        call    run_rd0
+        call    vd
+        jp      vfree
+run_wr: call    vlock
+        call    run_wr0
+        call    vd
+        jp      vfree
+vrd1:   call    vlock
+        call    vrd10
+        call    vd
+        jp      vfree
+vwr1:   call    vlock
+        call    vwr10
+        call    vd
+        jp      vfree
+vrd3:   call    vlock
+        call    vrd30
+        call    vd
+        jp      vfree
+vwr3:   call    vlock
+        call    vwr30
+        call    vd
+        jp      vfree
+cell_blind:
+        call    vlock
+        call    cell_blind0
+        call    vd
+        jp      vfree
+cell_part:
+        call    vlock
+        call    cell_part0
+        call    vd
+        jp      vfree
 ; run_rd: HL = pattern address -> D = pattern, E = colour
-run_rd: push    hl
+run_rd0: push    hl
         call    vd
         ld      a,l
         out     (VDP_CTRL),a
@@ -349,7 +393,7 @@ run_rd: push    hl
         ret
 
 ; run_wr: HL = pattern address, D = pattern, E = colour
-run_wr: call    vd
+run_wr0: call    vd
         ld      a,l
         out     (VDP_CTRL),a
         ld      a,h
@@ -371,7 +415,7 @@ run_wr: call    vd
         ret
 
 ; vrd3: HL = VRAM address -> B, C, A = its three bytes
-vrd3:   call    vd
+vrd30:   call    vd
         ld      a,l
         out     (VDP_CTRL),a
         ld      a,h
@@ -387,7 +431,7 @@ vrd3:   call    vd
         ret
 
 ; vwr1: HL = VRAM address, A = the byte
-vwr1:   ld      c,a
+vwr10:   ld      c,a
         call    vd
         ld      a,l
         out     (VDP_CTRL),a
@@ -399,7 +443,7 @@ vwr1:   ld      c,a
         ret
 
 ; vwr3: HL = VRAM address, B, C, E = the three bytes
-vwr3:   call    vd
+vwr30:   call    vd
         ld      a,l
         out     (VDP_CTRL),a
         ld      a,h
@@ -1902,7 +1946,7 @@ fc_fl:  ld      (fr_rows),a
 
 ; cell_part: A = a cell's first line, its row fire-free (every run plain): the group's
 ; columns of its 8 pattern bytes become sp_d's bits: read in a burst, merged, written back
-cell_part:
+cell_part0:
         ld      (cb_y),a
         rrca
         rrca
@@ -2005,7 +2049,7 @@ cc_ok:  rlca
 
 ; cell_blind: A = a cell's first line (a multiple of 8): its 8 pattern bytes are all
 ; sp_d, its 8 colour bytes the lines' plain colours: two address sets and 16 writes
-cell_blind:
+cell_blind0:
         ld      (cb_y),a
         call    fr_test                 ; fire in this row: the colours are written too
         ld      a,0
@@ -2059,7 +2103,7 @@ cb_c:   push    bc
 
 ; ---- CELL3's sweep ------------------------------------------------------------
 ; vrd1: HL = VRAM address -> A = the byte
-vrd1:   call    vd
+vrd10:   call    vd
         ld      a,l
         out     (VDP_CTRL),a
         ld      a,h

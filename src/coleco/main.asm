@@ -75,10 +75,39 @@ rfgone: push    hl                      ; the room is gone or full: forget it, t
         jr      wmsg
 left:   call    clrroom                 ; the room forgotten: the list next time
         jp      app
-started: ld     hl,s_game               ; 2: a game began (M2's)
+started: ld     a,$FF                   ; 2: a game began: the screen follows the phase
+        ld      (scr),a
+pl1:    call    frame
+        call    nstep
+        ld      a,(nevt)
+        and     EV_LOST|EV_ERROR|EV_NOANS
+        jr      nz,pl9
+        ld      hl,ST_V+OFF_PHASE       ; the phase's screen: the shop (a note: M4's), the field
+        call    vget                    ;  while a round is on (defence, aim, the shot)
+        ld      b,0
+        cp      PH_SHOP
+        jr      z,pl2
+        cp      PH_DEFENSE
+        jr      c,pl2                   ; (the room again, round end, game over: a note)
+        cp      PH_ROUNDEND
+        jr      nc,pl2
+        ld      b,S_FIELD
+pl2:    ld      a,(scr)
+        cp      b
+        jr      z,pl1
+        ld      a,b
+        ld      (scr),a
+        or      a
+        jr      nz,pl3
+        ld      hl,s_wait2              ; not the field: a note
         call    msg0
-mhalt:  halt
-        jr      mhalt
+        jr      pl1
+pl3:    call    field_enter
+        jr      pl1
+pl9:    call    sclose
+        ld      hl,s_lost
+        call    msg
+        jp      app
 
 ; msg0: HL = a string, centred on a cleared screen, no wait
 msg0:   push    hl
@@ -95,6 +124,7 @@ s_nosock: defb  "NO SOCKET", 0
 s_nolist: defb  "NO ROOM LIST", 0
 s_lost: defb    "LINK LOST", 0
 s_noans: defb   "NO ANSWER", 0
+s_wait2: defb   "THE SHOP (M4)...", 0
 s_update: defb  "UPDATE FUJIBARRAGE", 0
 s_notserved: defb "THIS MACHINE ISN'T SERVED", 0
 s_full: defb    "THE ROOM IS FULL", 0

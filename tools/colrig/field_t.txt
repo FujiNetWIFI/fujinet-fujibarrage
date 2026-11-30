@@ -1,0 +1,7 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3600
+snap field1
+vdump 0 3fff vram.bin
