@@ -475,6 +475,9 @@ wroom:  call    txt_clear
         ld      d,12
         ld      hl,s_joining
         call    txt_ctr
+        ld      a,(nlink)               ; (back from the settings: the seats again)
+        and     NL_HEARD
+        call    nz,wseats
 wr1:    call    frame
         call    nstep
         ld      a,(nevt)
@@ -500,7 +503,16 @@ wr2:    ld      a,(nevt)
         ret
 wr2a:   call    wseats
 wr2b:
-        ld      a,(evkey)               ; * leaves
+        ld      a,(evkey)               ; 1: the settings
+        cp      1
+        jr      nz,wr2c
+        call    farcall
+        defb    2
+        defw    wset
+        or      a
+        jp      z,wroom                 ; back: the room again
+        ret                             ; 1 the link lost, 2 a game began
+wr2c:   ld      a,(evkey)               ; * leaves
         cp      K_CLR
         jr      z,wrleave
         ld      a,(evbtn)               ; FIRE: the host starts

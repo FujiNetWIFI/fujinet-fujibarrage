@@ -745,6 +745,400 @@ s_rhead: defb   " NAME          WINS     SCORE", 0
 s_bot3: defb    "BOT", 0
 s_hum:  defb    0
 
+; ---- the settings (the waiting room's '1') -----------------------------------------------------------
+        defc    swpg = fldvars+36
+        defc    swsel = fldvars+37
+        defc    swn = fldvars+38
+        defc    swrow = fldvars+39
+        defc    vbuf = fldvars+40       ; 16 bytes: a value's text
+
+; cs_rec: A = a setting -> HL = its record (page, type, count, decimals, DW label, DW data)
+cs_rec: ld      l,a
+        ld      h,0
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      de,CSETS
+        add     hl,de
+        ret
+
+; ishost2: Z if we are the host (ui.asm's ishost is in page 1)
+ishost2: ld     hl,ST_V+OFF_HOST
+        call    vget
+        ld      hl,myseat
+        cp      (hl)
+        ret
+
+; swcount: swn = how many settings the page has
+swcount: ld     c,0
+        ld      b,0
+scn1:   ld      a,c
+        call    cs_rec
+        ld      a,(swpg)
+        cp      (hl)
+        jr      nz,scn2
+        inc     b
+scn2:   inc     c
+        ld      a,c
+        cp      CNSETS
+        jr      nz,scn1
+        ld      a,b
+        ld      (swn),a
+        ret
+
+; nthset: A = a position on the page -> A = its setting
+nthset: ld      b,a
+        ld      c,$FF
+nst1:    inc     c
+        ld      a,c
+        call    cs_rec
+        ld      a,(swpg)
+        cp      (hl)
+        jr      nz,nst1
+        ld      a,b
+        or      a
+        jr      z,nst2
+        dec     b
+        jr      nst1
+nst2:    ld      a,c
+        ret
+
+; swfmt: sbuf = the setting's record, A = its value: its text in vbuf (NUL-ended)
+swfmt:  ld      (t0),a
+        ld      a,(sbuf+1)
+        or      a
+        jr      nz,sf_num
+        ld      a,(sbuf+2)              ; a choice: its name
+        ld      b,a
+        ld      a,(t0)
+        cp      b
+        jr      c,sf1
+        ld      a,b
+        dec     a
+sf1:    add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,(sbuf+6)
+        add     hl,de
+        ld      a,(hl)
+        inc     hl
+        ld      h,(hl)
+        ld      l,a
+        ld      de,vbuf
+        ld      b,15
+sf2:    ld      a,(hl)
+        ld      (de),a
+        or      a
+        ret     z
+        inc     hl
+        inc     de
+        djnz    sf2
+        xor     a
+        ld      (de),a
+        ret
+sf_num: ld      hl,(sbuf+6)             ; a number: min + value x step
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      (n32),de
+        ld      c,(hl)
+        inc     hl
+        ld      b,(hl)
+        ld      (p32),bc
+        xor     a
+        ld      (n32+2),a
+        ld      (n32+3),a
+        ld      (p32+2),a
+        ld      (p32+3),a
+        ld      a,(t0)
+        or      a
+        jr      z,sf5
+sf4:    push    af
+        ld      hl,p32
+        ld      de,n32
+        ld      b,4
+        or      a
+sf4a:   ld      a,(de)
+        adc     a,(hl)
+        ld      (de),a
+        inc     de
+        inc     hl
+        djnz    sf4a
+        pop     af
+        dec     a
+        jr      nz,sf4
+sf5:    call    dec32                   ; dbuf, B digits
+        ld      a,(sbuf+3)              ; the decimals
+        ld      c,a
+        or      a
+        jr      nz,sf6
+        ld      hl,dbuf
+        ld      de,vbuf
+sf5a:   ld      a,(hl)
+        ld      (de),a
+        or      a
+        ret     z
+        inc     hl
+        inc     de
+        jr      sf5a
+sf6:    ld      a,c                     ; zeros in front: d + 1 - digits
+        inc     a
+        sub     b
+        jr      nc,sf6a
+        xor     a
+sf6a:   ld      (t1),a
+        add     a,b
+        ld      b,a                     ; the characters
+        sub     c
+        ld      (t0),a                  ; the '.' goes before this one
+        ld      hl,dbuf
+        ld      de,vbuf
+        ld      c,0
+sf7:    ld      a,(t0)
+        cp      c
+        jr      nz,sf8
+        ld      a,'.'
+        ld      (de),a
+        inc     de
+sf8:    ld      a,(t1)
+        or      a
+        jr      z,sf9
+        dec     a
+        ld      (t1),a
+        ld      a,'0'
+        jr      sf10
+sf9:    ld      a,(hl)
+        inc     hl
+sf10:   ld      (de),a
+        inc     de
+        inc     c
+        ld      a,c
+        cp      b
+        jr      nz,sf7
+        xor     a
+        ld      (de),a
+        ret
+
+; swline: A = a position on the page: its row (3 + position)
+swline: ld      (swrow),a
+        call    nthset
+        ld      (t3),a                  ; the setting
+        call    cs_rec
+        ld      de,sbuf
+        ld      bc,8
+        ldir
+        ld      a,(t3)
+        ld      e,a
+        ld      d,0
+        ld      hl,ST_V+OFF_SETTINGS
+        add     hl,de
+        call    vget
+        call    swfmt
+        ld      a,(swrow)
+        add     a,3
+        ld      d,a
+        ld      e,0
+        ld      a,ST_NORM
+        call    tx_style
+        ld      a,(swrow)
+        ld      hl,swsel
+        cp      (hl)
+        jr      nz,swl1
+        ld      a,ST_HI
+        call    tx_style
+swl1:   call    txt_begin
+        ld      a,(swrow)
+        ld      hl,swsel
+        cp      (hl)
+        ld      a,' '
+        jr      nz,swl2
+        ld      a,'>'
+swl2:   call    tx_put
+        ld      hl,(sbuf+4)
+        ld      b,18
+        call    tx_n
+        ld      a,' '
+        call    tx_put
+        ld      hl,vbuf
+        ld      b,12
+        call    tx_n
+        jp      txt_end
+
+; swdraw: the page: heading, its settings, the keys
+swdraw: call    txt_clear
+        ld      a,(swpg)
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,CPAGES
+        add     hl,de
+        ld      a,(hl)
+        inc     hl
+        ld      h,(hl)
+        ld      l,a
+        push    hl
+        ld      a,ST_LABEL
+        call    tx_style
+        ld      d,0
+        ld      e,0
+        call    txt_begin
+        push    hl
+        ld      hl,s_sett
+        call    tx_str
+        pop     hl
+        pop     hl
+        call    tx_str
+        call    txt_end
+        ld      d,22
+        ld      e,0
+        ld      hl,s_swkeys
+        call    txt_at
+        call    swcount
+        call    ishost2
+        ld      hl,s_swhost
+        jr      z,sw1
+        ld      hl,s_swview
+sw1:    ld      d,23
+        ld      e,0
+        call    txt_at
+        xor     a
+sw2:    ld      (shrow),a
+        call    swline
+        ld      a,(shrow)
+        inc     a
+        ld      hl,swn
+        cp      (hl)
+        jr      nz,sw2
+        ret
+
+; wset: the settings view: A = 0 back to the room, 1 the link lost, 2 a game began
+wset:   xor     a
+        ld      (swpg),a
+        ld      (swsel),a
+        call    swdraw
+sw_l1:    call    frame
+        call    nstep
+        ld      a,(nevt)
+        and     EV_LOST|EV_ERROR|EV_NOANS
+        jr      z,sw_l2
+        ld      a,1
+        ret
+sw_l2:    ld      hl,ST_V+OFF_PHASE
+        call    vget
+        or      a
+        jr      z,sw_l3
+        ld      a,2
+        ret
+sw_l3:    ld      a,(nevt)                ; a new state: the values again
+        and     EV_STATE
+        jr      z,sw_l4
+        xor     a
+sw_l3a:   ld      (shrow),a
+        call    swline
+        ld      a,(shrow)
+        inc     a
+        ld      hl,swn
+        cp      (hl)
+        jr      nz,sw_l3a
+sw_l4:    ld      a,(evkey)
+        cp      1
+        jr      nz,sw_l5
+        xor     a                       ; 1: back
+        ret
+sw_l5:    cp      2
+        jr      nz,sw_l6
+        ld      a,(swpg)                ; 2: the next page
+        inc     a
+        cp      CNPAGES
+        jr      c,sw_l5a
+        xor     a
+sw_l5a:   ld      (swpg),a
+        xor     a
+        ld      (swsel),a
+        call    swdraw
+        jr      sw_l1
+sw_l6:    ld      a,(prvdir)
+        cpl
+        ld      b,a
+        ld      a,(indir)
+        and     b
+        ld      c,a
+        bit     0,c                     ; up
+        jr      z,sw_l7
+        ld      a,(swsel)
+        or      a
+        jr      z,sw_l7
+        dec     a
+        jr      sw_l8
+sw_l7:    bit     1,c                     ; down
+        jr      z,sw_l9
+        ld      a,(swsel)
+        inc     a
+        ld      hl,swn
+        cp      (hl)
+        jr      z,sw_l1
+sw_l8:  ld      b,a
+        ld      a,(swsel)               ; the old row and the new one again
+        ld      c,a
+        ld      a,b
+        ld      (swsel),a
+        push    bc
+        ld      a,c
+        call    swline
+        pop     bc
+        ld      a,b
+        call    swline
+        jp      sw_l1
+sw_l9:    ld      a,c
+        and     D_LEFT|D_RIGHT
+        jp      z,sw_l1
+        call    ishost2                  ; the host changes them
+        jp      nz,sw_l1
+        ld      a,(swsel)
+        call    nthset
+        ld      (t3),a
+        call    cs_rec
+        ld      de,sbuf
+        ld      bc,8
+        ldir
+        ld      a,(t3)
+        ld      e,a
+        ld      d,0
+        ld      hl,ST_V+OFF_SETTINGS
+        add     hl,de
+        call    vget                    ; the value now
+        ld      b,a
+        ld      a,(sbuf+2)              ; (the count)
+        ld      d,a
+        bit     2,c                     ; left: one less, wrapping
+        jr      z,sw_l10
+        ld      a,b
+        or      a
+        jr      nz,sw_l11
+        ld      a,d
+sw_l11:   dec     a
+        jr      sw_l12
+sw_l10:   ld      a,b                     ; right: one more
+        inc     a
+        cp      d
+        jr      c,sw_l12
+        xor     a
+sw_l12:   ld      (aargs+1),a
+        ld      a,(t3)
+        ld      (aargs),a
+        push    bc
+        ld      b,ACT_SET
+        ld      c,2
+        call    actq
+        pop     bc
+        jp      sw_l1
+
+s_sett: defb    "SETTINGS: ", 0
+s_swkeys: defb  "1 BACK  2 NEXT PAGE  UP/DOWN", 0
+s_swhost: defb  "LEFT/RIGHT CHANGE A SETTING", 0
+s_swview: defb  "ONLY THE HOST CHANGES THEM", 0
+
 ; itname: A = an item, DE = where: its name (12 characters at most), DE past it (no NUL)
 itname: push    de
         call    ci_rec
