@@ -69,6 +69,13 @@ drpos0: defs    1                       ; (decoding) the chunk's start
 msgid:  defs    1
 txoff:  defs    1                       ; the text style's code offset
 fieldon: defs   1                       ; the field screen is up (else a text screen)
+sprbuf: defs    4                       ; a sprite attribute entry
+su_s:   defs    1                       ; the seat being drawn
+hu_c:   defs    1                       ; the HUD cell colour
+hu_code: defs   1                       ; the HUD cell character
+hu_t:   defs    1                       ; the timer
+hu_w:   defs    2                       ; the wind
+hbuf:   defs    34                      ; a HUD row
 scr:    defs    1                       ; the screen the phase wants (0 a note, S_FIELD, FF none yet)
 gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
 gcols:  defs    1                       ;  place, how many columns, the first column

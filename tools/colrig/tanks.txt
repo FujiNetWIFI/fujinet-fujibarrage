@@ -1,0 +1,8 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3700
+snap tanks1
+wait 400
+snap tanks2

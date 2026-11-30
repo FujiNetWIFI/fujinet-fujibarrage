@@ -10,6 +10,7 @@ mkdir -p "$OUT" "$R2R" gen/coleco
 rm -f "$OUT"/barrage_*.bin "$OUT"/barrage.map     # (a section that is gone must not come back from an old build)
 python3 -I tools/mkgfx_tms.py font gen/coleco/font.asm
 python3 -I tools/coleco/mkstyles.py gen/coleco/styles.inc
+python3 -I tools/coleco/mktanks.py gen/coleco/tanks.asm
 SERVER=${SERVER:-fujinet.online:9913}
 mkdir -p "$OUT"
 printf 'defspec: defb   "N:TCP://%s/", 0\ndefurl: defb   "tcp://%s/?table=", 0\n' "$SERVER" "$SERVER" > gen/coleco/server.inc

@@ -242,3 +242,4 @@ fcjmp:  push    hl
         SECTION rodata_user
         org     $E000
         INCLUDE "font.asm"
+        INCLUDE "tanks.asm"
