@@ -1,0 +1,594 @@
+src/z80/trk.asm:
+     1                          ; trk.asm -- the script's tracks (OP_ARC): the CoCo's src/6809/trk.asm in
+     2                          ; Z80. Sixteen slots, each a moving head: position and velocity 12.12
+     3                          ; fixed point (24 bits), acceleration 4.12 (16). Each step
+     4                          ;
+     5                          ;       X += VX;  Y += VY;  VX += AX;  VY += AY
+     6                          ;
+     7                          ; and the head is drawn at (X >> 12, Y >> 12) -- the server's fitter runs
+     8                          ; the very same integers. A head is drawn (fire) only over sky (a smoke
+     9                          ; trail's over fire too), and the pixel under it is put back when it moves;
+    10                          ; a smoke trail's stays. The values are little-endian, as the script's.
+    11                          ;
+    12                          ; trk_load (HL: an OP_ARC's arguments), trk_step, trk_stop (A: the slot),
+    13                          ; trk_reset: the player's. C: trk_stop(slot), trk_fall().
+    14                          
+    15                                  SECTION code_user
+    16                          
+    17                                  INCLUDE "proto.inc"
+src/z80/proto.inc:
+     1                          	defc PROTO_VERSION = 1
+     2                          	defc MAX_FRAME = 128
+     3                          	defc STREAM_PORT = 9913
+     4                          	defc NAME_LEN = 8
+     5                          	defc ROOM_LEN = 8
+     6                          	defc SEATS = 10
+     7                          	defc NO_SEAT = 255
+     8                          	defc WORLD_W = 640
+     9                          	defc WORLD_H = 400
+    10                          	defc ROOM_REC = 24
+    11                          	defc HELLO_LEN = 30
+    12                          	defc MAX_TALK = 40
+    13                          	defc HELLO_WATCH = 1
+    14                          	defc CAP_HOLD = 1
+    15                          	defc PLAT_ATARI = 1
+    16                          	defc PLAT_INTV = 2
+    17                          	defc PLAT_ASTROCADE = 3
+    18                          	defc PLAT_APPLE2 = 4
+    19                          	defc PLAT_COCO = 5
+    20                          	defc PLAT_COCO3 = 6
+    21                          	defc PLAT_ADAM = 7
+    22                          	defc PLAT_ATARI5200 = 8
+    23                          	defc PLAT_MSDOS = 9
+    24                          	defc PLAT_MSDOS_VGA = 10
+    25                          	defc PLAT_ARCADIA = 11
+    26                          	defc PLAT_H89 = 12
+    27                          	defc PLAT_SMS = 13
+    28                          	defc PLAT_NES = 14
+    29                          	defc PLAT_CHANNELF = 15
+    30                          	defc PLAT_ATARI7800 = 16
+    31                          	defc PLAT_STUDIO2 = 17
+    32                          	defc PLAT_COLECO = 18
+    33                          	defc SC_HELLO = 72
+    34                          	defc SC_ROOMS = 84
+    35                          	defc SC_ACT = 65
+    36                          	defc SC_DONE = 68
+    37                          	defc SC_WANT = 87
+    38                          	defc SC_RESYNC = 82
+    39                          	defc SC_CREDIT = 67
+    40                          	defc SC_PING = 80
+    41                          	defc SC_BYE = 66
+    42                          	defc CS_PATCH = 81
+    43                          	defc CS_COMMIT = 67
+    44                          	defc CS_ROOM = 84
+    45                          	defc CS_ERROR = 69
+    46                          	defc CS_CATALOG = 75
+    47                          	defc CS_TERRAIN = 71
+    48                          	defc CS_SCRIPT = 83
+    49                          	defc CS_HOLD = 90
+    50                          	defc G_LAST = 1
+    51                          	defc S_LAST_FRAME = 1
+    52                          	defc S_LAST_SEG = 2
+    53                          	defc S_HOLD = 4
+    54                          	defc HOLD_SHOP = 1
+    55                          	defc HOLD_MENU = 2
+    56                          	defc ERR_NO_ROOM = 1
+    57                          	defc ERR_VERSION = 2
+    58                          	defc ERR_FULL = 3
+    59                          	defc ERR_CAPS = 4
+    60                          	defc ACT_AIM = 1
+    61                          	defc ACT_WEAPON = 2
+    62                          	defc ACT_FIRE = 3
+    63                          	defc ACT_USE = 4
+    64                          	defc ACT_DRIVE = 5
+    65                          	defc ACT_BUY = 6
+    66                          	defc ACT_SELL = 7
+    67                          	defc ACT_DONE = 8
+    68                          	defc ACT_SET = 9
+    69                          	defc ACT_START = 10
+    70                          	defc ACT_LEAVE = 11
+    71                          	defc PH_WAIT = 0
+    72                          	defc PH_SHOP = 1
+    73                          	defc PH_DEFENSE = 2
+    74                          	defc PH_AIM = 3
+    75                          	defc PH_SHOT = 4
+    76                          	defc PH_ROUNDEND = 5
+    77                          	defc PH_GAMEOVER = 6
+    78                          	defc MODE_SEQUENTIAL = 0
+    79                          	defc MODE_SIMULTANEOUS = 1
+    80                          	defc MODE_SYNCHRONOUS = 2
+    81                          	defc WALL_NONE = 0
+    82                          	defc WALL_WRAP = 1
+    83                          	defc WALL_PADDED = 2
+    84                          	defc WALL_RUBBER = 3
+    85                          	defc WALL_SPRING = 4
+    86                          	defc WALL_CONCRETE = 5
+    87                          	defc WALL_RANDOM = 6
+    88                          	defc WALL_ERRATIC = 7
+    89                          	defc SKY_PLAIN = 0
+    90                          	defc SKY_GRADIENT = 1
+    91                          	defc SKY_STARS = 2
+    92                          	defc SKY_STORM = 3
+    93                          	defc SKY_SUNSET = 4
+    94                          	defc SKY_CAVERN = 5
+    95                          	defc SKY_BLACK = 6
+    96                          	defc SKY_RANDOM = 7
+    97                          	defc KIND_EMPTY = 0
+    98                          	defc KIND_HUMAN = 1
+    99                          	defc KIND_BOT = 2
+   100                          	defc N_TIERS = 8
+   101                          	defc N_ITEMS = 48
+   102                          	defc N_WEAPONS = 33
+   103                          	defc I_NONE = 255
+   104                          	defc I_MINI_MISSILE = 0
+   105                          	defc I_HEAT_SEEKER = 33
+   106                          	defc I_AUTOPILOT = 37
+   107                          	defc I_FUEL = 38
+   108                          	defc I_PARACHUTE = 39
+   109                          	defc I_BATTERY = 40
+   110                          	defc I_DEFLECTOR = 41
+   111                          	defc I_SHIELD = 42
+   112                          	defc I_BOUNCE_SHIELD = 43
+   113                          	defc I_HEAVY_SHIELD = 44
+   114                          	defc I_SUPER_DEFLECTOR = 45
+   115                          	defc I_DEFENSE_COMPUTER = 46
+   116                          	defc I_IMPACT_FUSE = 47
+   117                          	defc N_SETTINGS = 27
+   118                          	defc SET_SKY = 0
+   119                          	defc SET_BUMPINESS = 1
+   120                          	defc SET_SLOPE = 2
+   121                          	defc SET_FLATTEN = 3
+   122                          	defc SET_RANDOM_LAND = 4
+   123                          	defc SET_MAX_WIND = 5
+   124                          	defc SET_CHANGE_WIND = 6
+   125                          	defc SET_GRAVITY = 7
+   126                          	defc SET_VISCOSITY = 8
+   127                          	defc SET_SUSPEND = 9
+   128                          	defc SET_TANKS_FALL = 10
+   129                          	defc SET_IMPACT_DAMAGE = 11
+   130                          	defc SET_TUNNEL = 12
+   131                          	defc SET_SCALE = 13
+   132                          	defc SET_BORDERS = 14
+   133                          	defc SET_WALLS = 15
+   134                          	defc SET_TANKS = 16
+   135                          	defc SET_ROUNDS = 17
+   136                          	defc SET_MODE = 18
+   137                          	defc SET_ORDER = 19
+   138                          	defc SET_TIMER = 20
+   139                          	defc SET_TALK = 21
+   140                          	defc SET_TALK_PCT = 22
+   141                          	defc SET_ARMS = 23
+   142                          	defc SET_CASH = 24
+   143                          	defc SET_INTEREST = 25
+   144                          	defc SET_BOTS_BUY = 26
+   145                          	defc OFF_PHASE = 0
+   146                          	defc OFF_ROUND = 1
+   147                          	defc OFF_ROUNDS = 2
+   148                          	defc OFF_HOST = 3
+   149                          	defc OFF_TURN = 4
+   150                          	defc OFF_TIMER = 5
+   151                          	defc OFF_MODE = 6
+   152                          	defc OFF_TANKS = 7
+   153                          	defc OFF_WIND = 8
+   154                          	defc OFF_WALL = 10
+   155                          	defc OFF_SKY = 11
+   156                          	defc OFF_TV = 12
+   157                          	defc OFF_SID = 13
+   158                          	defc OFF_EPOCH = 14
+   159                          	defc OFF_SEQ = 15
+   160                          	defc OFF_SPECT = 16
+   161                          	defc OFF_RESULT = 17
+   162                          	defc OFF_MY_SEAT = 18
+   163                          	defc OFF_PALETTE = 19
+   164                          	defc OFF_CAT_LEN = 20
+   165                          	defc OFF_CAT_SUM = 22
+   166                          	defc OFF_ROOM_FLAGS = 24
+   167                          	defc ROOM_PEOPLE = 1
+   168                          	defc OFF_SETTINGS = 32
+   169                          	defc OFF_SEATS = 72
+   170                          	defc SEAT_SIZE = 25
+   171                          	defc OFF_CASH = 322
+   172                          	defc OFF_FUEL = 326
+   173                          	defc OFF_GUIDE = 328
+   174                          	defc OFF_TARGET = 329
+   175                          	defc OFF_INV = 330
+   176                          	defc STATE_SIZE = 378
+   177                          	defc P_NAME = 0
+   178                          	defc P_COLOUR = 8
+   179                          	defc P_KIND = 9
+   180                          	defc P_TIER = 10
+   181                          	defc P_ENERGY = 11
+   182                          	defc P_SHIELD = 12
+   183                          	defc P_SHIELD_HP = 13
+   184                          	defc P_ANGLE = 14
+   185                          	defc P_POWER = 15
+   186                          	defc P_X = 17
+   187                          	defc P_Y = 19
+   188                          	defc P_WEAPON = 20
+   189                          	defc P_FLAGS = 21
+   190                          	defc P_WINS = 22
+   191                          	defc P_SCORE = 23
+   192                          	defc PF_ALIVE = 1
+   193                          	defc PF_CONN = 2
+   194                          	defc PF_CHUTE = 4
+   195                          	defc PF_FUSE = 8
+   196                          	defc PF_DONE = 16
+   197                          	defc PF_FIRING = 32
+   198                          	defc PF_DEFENSE = 64
+   199                          	defc T_EMPTY = 240
+   200                          	defc T_SPANS = 240
+   201                          	defc OP_END = 0
+   202                          	defc OP_WAIT = 1
+   203                          	defc OP_ARC = 16
+   204                          	defc OP_PATH = 17
+   205                          	defc OP_STOP = 18
+   206                          	defc OP_EXPLODE = 32
+   207                          	defc OP_DIRT = 33
+   208                          	defc OP_TUNNEL = 34
+   209                          	defc OP_BEAM = 35
+   210                          	defc OP_FLOW = 36
+   211                          	defc OP_SETTLE = 37
+   212                          	defc OP_TALK = 48
+   213                          	defc OP_SOUND = 49
+   214                          	defc OP_SHIELD = 50
+   215                          	defc OP_DAMAGE = 51
+   216                          	defc OP_FALL = 52
+   217                          	defc OP_DEATH = 53
+   218                          	defc OP_TANK = 54
+   219                          	defc OP_WIND = 55
+   220                          	defc OP_SHAKE = 56
+   221                          	defc OP_FLASH = 57
+   222                          	defc OP_FIRE = 58
+   223                          	defc ST_SHELL = 0
+   224                          	defc ST_TRACER = 1
+   225                          	defc ST_SMOKE = 2
+   226                          	defc ST_ROLLER = 3
+   227                          	defc ST_DIGGER = 4
+   228                          	defc ST_BOMBLET = 5
+   229                          	defc EX_FIRE = 0
+   230                          	defc EX_NUKE = 1
+   231                          	defc EX_CLEAR = 2
+   232                          	defc EX_PLASMA = 3
+   233                          	defc EX_PUFF = 4
+   234                          	defc EX_DEATH = 5
+   235                          	defc FLOW_FIRE = 0
+   236                          	defc FLOW_MUD = 1
+   237                          	defc DEATH_FADE = 0
+   238                          	defc DEATH_BLAST = 1
+   239                          	defc DEATH_DOUBLE = 2
+   240                          	defc DEATH_TRIPLE = 3
+   241                          	defc DEATH_RAYS = 4
+   242                          	defc DEATH_SPRAY = 5
+   243                          	defc DEATH_PLUME = 6
+   244                          	defc DEATH_SCATTER = 7
+   245                          	defc SH_HIT = 0
+   246                          	defc SH_BREAK = 1
+   247                          	defc SH_DEFLECT = 2
+   248                          	defc SH_UP = 3
+   249                          	defc SH_LIFT = 4
+   250                          	defc SND_FIRE = 0
+   251                          	defc SND_BOOM = 1
+   252                          	defc SND_NUKE = 2
+   253                          	defc SND_NAPALM = 3
+   254                          	defc SND_LASER = 4
+   255                          	defc SND_PLASMA = 5
+   256                          	defc SND_DIG = 6
+   257                          	defc SND_ROLL = 7
+   258                          	defc SND_DIRT = 8
+   259                          	defc SND_SHIELD = 9
+   260                          	defc SND_DEFLECT = 10
+   261                          	defc SND_CHUTE = 11
+   262                          	defc SND_DEATH = 12
+   263                          	defc SND_BOUNCE = 13
+   264                          	defc SND_THUNDER = 14
+   265                          	defc SND_TICK = 15
+   266                          
+src/z80/trk.asm:
+    18                          
+    19                                  PUBLIC  trk_load, trk_step, trk_stop, trk_reset
+    20                                  PUBLIC  _trk_stop, _trk_fall
+    21                                  EXTERN  _fld_plot, _fld_get, _fx, _fy, _fv
+    22                          
+    23                                  IFNDEF  N
+    24                                  defc    N = 16
+    25                                  ENDIF
+    26                                  defc    PX_SKY = 1
+    27                                  defc    PX_FX = 3
+    28                          
+    29                          ; a track
+    30                                  defc    T_ON = 0
+    31                                  defc    T_STY = 1
+    32                                  defc    T_X = 2                 ; 3
+    33                                  defc    T_Y = 5                 ; 3
+    34                                  defc    T_VX = 8                ; 3
+    35                                  defc    T_VY = 11               ; 3
+    36                                  defc    T_AX = 14               ; 2
+    37                                  defc    T_AY = 16               ; 2
+    38                                  defc    T_N = 18                ; 2: steps left
+    39                                  defc    T_PX = 20               ; 2: where its head is
+    40                                  defc    T_PY = 22               ; 2
+    41                                  defc    T_UND = 24              ; what was under it
+    42                                  defc    T_DRAWN = 25
+    43                                  defc    T_SIZE = 26
+    44                          
+    45                          ; void trk_stop(uint8_t s)
+    46                          _trk_stop:
+    47  0000  210200                    ld      hl,2
+    48  0003  39                        add     hl,sp
+    49  0004  7e                        ld      a,(hl)
+    50  0005  dde5                      push    ix
+    51  0007  fde5                      push    iy
+    52  0009  cd4300                    call    trk_stop
+    53  000c  fde1                      pop     iy
+    54  000e  dde1                      pop     ix
+    55  0010  c9                        ret
+    56                          
+    57                          ; uint8_t trk_fall(void): the lowest falling shell's line | 1, or 0
+    58                          _trk_fall:
+    59  0011  3a0000                    ld      a,(tfall)
+    60  0014  6f                        ld      l,a
+    61  0015  c9                        ret
+    62                          
+    63                          ; slot: IX = the track in slot A (& 15): tracks + 26 A
+    64                          slot:
+    65                                  IFDEF   SLOTCLAMP               ; (a table that isn't a power of two: the server's slots stay below N)
+    66  0016  fe06                      cp      N
+    67  0018  3802                      jr      c,sl_ok
+    68  001a  3e05                      ld      a,N-1
+    69                          sl_ok:
+    70                                  ELSE
+    71                                  and     N-1
+    72                                  ENDIF
+    73  001c  6f                        ld      l,a
+    74  001d  2600                      ld      h,0
+    75  001f  29                        add     hl,hl           ; 2a
+    76  0020  5d                        ld      e,l
+    77  0021  54                        ld      d,h
+    78  0022  29                        add     hl,hl
+    79  0023  29                        add     hl,hl           ; 8a
+    80  0024  e5                        push    hl
+    81  0025  29                        add     hl,hl           ; 16a
+    82  0026  19                        add     hl,de           ; 18a
+    83  0027  d1                        pop     de
+    84  0028  19                        add     hl,de           ; 26a
+    85  0029  110200                    ld      de,tracks
+    86  002c  19                        add     hl,de
+    87  002d  e5                        push    hl
+    88  002e  dde1                      pop     ix
+    89  0030  c9                        ret
+    90                          
+    91                          trk_reset:
+    92  0031  210200                    ld      hl,tracks
+    93  0034  110300                    ld      de,tracks+1
+    94  0037  019b00                    ld      bc,N * T_SIZE - 1
+    95  003a  3600                      ld      (hl),0
+    96  003c  edb0                      ldir
+    97  003e  af                        xor     a
+    98  003f  320000                    ld      (tfall),a
+    99  0042  c9                        ret
+   100                          
+   101                          ; trk_stop: the track in slot A ends now
+   102                          trk_stop:
+   103  0043  cd1600                    call    slot
+   104  0046  cd6601                    call    off
+   105  0049  dd360000                  ld      (ix+T_ON),0
+   106  004d  c9                        ret
+   107                          
+   108                          ; trk_load: an OP_ARC's arguments at HL (slot, style, x16, y16, vx24, vy24,
+   109                          ; ax16, ay16, n16: little-endian) start a track
+   110                          trk_load:
+   111  004e  7e                        ld      a,(hl)
+   112  004f  e5                        push    hl
+   113  0050  cd1600                    call    slot
+   114  0053  cd6601                    call    off             ; its old head away
+   115  0056  e1                        pop     hl
+   116  0057  23                        inc     hl
+   117  0058  7e                        ld      a,(hl)
+   118  0059  dd7701                    ld      (ix+T_STY),a
+   119  005c  23                        inc     hl
+   120  005d  dd360200                  ld      (ix+T_X),0      ; X = x16 << 8
+   121  0061  7e                        ld      a,(hl)
+   122  0062  dd7703                    ld      (ix+T_X+1),a
+   123  0065  23                        inc     hl
+   124  0066  7e                        ld      a,(hl)
+   125  0067  dd7704                    ld      (ix+T_X+2),a
+   126  006a  23                        inc     hl
+   127  006b  dd360500                  ld      (ix+T_Y),0
+   128  006f  7e                        ld      a,(hl)
+   129  0070  dd7706                    ld      (ix+T_Y+1),a
+   130  0073  23                        inc     hl
+   131  0074  7e                        ld      a,(hl)
+   132  0075  dd7707                    ld      (ix+T_Y+2),a
+   133  0078  23                        inc     hl
+   134  0079  dde5                      push    ix              ; vx, vy, ax, ay, n: as they come
+   135  007b  d1                        pop     de
+   136  007c  7b                        ld      a,e
+   137  007d  c608                      add     a,T_VX
+   138  007f  5f                        ld      e,a
+   139  0080  3001                      jr      nc,tl_1
+   140  0082  14                        inc     d
+   141  0083  010c00            tl_1:   ld      bc,12
+   142  0086  edb0                      ldir
+   143  0088  dd360001                  ld      (ix+T_ON),1
+   144  008c  c39801                    jp      on
+   145                          
+   146                          ; trk_step: every live track one step
+   147                          trk_step:
+   148  008f  af                        xor     a
+   149  0090  320000                    ld      (tfall),a
+   150  0093  dd218400                  ld      ix,tracks+(N-1)*T_SIZE
+   151  0097  3e06                      ld      a,N
+   152  0099  320100                    ld      (tslot),a
+   153  009c  dd7e00            ts_t:   ld      a,(ix+T_ON)
+   154  009f  b7                        or      a
+   155  00a0  ca5901                    jp      z,ts_n
+   156  00a3  cd6601                    call    off
+   157  00a6  dd6e12                    ld      l,(ix+T_N)      ; no steps left: it ends
+   158  00a9  dd6613                    ld      h,(ix+T_N+1)
+   159  00ac  7c                        ld      a,h
+   160  00ad  b5                        or      l
+   161  00ae  2007                      jr      nz,ts_go
+   162  00b0  dd360000                  ld      (ix+T_ON),0
+   163  00b4  c35901                    jp      ts_n
+   164  00b7  2b                ts_go:  dec     hl
+   165  00b8  dd7512                    ld      (ix+T_N),l
+   166  00bb  dd7413                    ld      (ix+T_N+1),h
+   167  00be  dd7e02                    ld      a,(ix+T_X)      ; X += VX
+   168  00c1  dd8608                    add     a,(ix+T_VX)
+   169  00c4  dd7702                    ld      (ix+T_X),a
+   170  00c7  dd7e03                    ld      a,(ix+T_X+1)
+   171  00ca  dd8e09                    adc     a,(ix+T_VX+1)
+   172  00cd  dd7703                    ld      (ix+T_X+1),a
+   173  00d0  dd7e04                    ld      a,(ix+T_X+2)
+   174  00d3  dd8e0a                    adc     a,(ix+T_VX+2)
+   175  00d6  dd7704                    ld      (ix+T_X+2),a
+   176  00d9  dd7e05                    ld      a,(ix+T_Y)      ; Y += VY
+   177  00dc  dd860b                    add     a,(ix+T_VY)
+   178  00df  dd7705                    ld      (ix+T_Y),a
+   179  00e2  dd7e06                    ld      a,(ix+T_Y+1)
+   180  00e5  dd8e0c                    adc     a,(ix+T_VY+1)
+   181  00e8  dd7706                    ld      (ix+T_Y+1),a
+   182  00eb  dd7e07                    ld      a,(ix+T_Y+2)
+   183  00ee  dd8e0d                    adc     a,(ix+T_VY+2)
+   184  00f1  dd7707                    ld      (ix+T_Y+2),a
+   185  00f4  dd7e0f                    ld      a,(ix+T_AX+1)   ; VX += AX, sign-extended
+   186  00f7  17                        rla
+   187  00f8  9f                        sbc     a,a
+   188  00f9  4f                        ld      c,a
+   189  00fa  dd7e08                    ld      a,(ix+T_VX)
+   190  00fd  dd860e                    add     a,(ix+T_AX)
+   191  0100  dd7708                    ld      (ix+T_VX),a
+   192  0103  dd7e09                    ld      a,(ix+T_VX+1)
+   193  0106  dd8e0f                    adc     a,(ix+T_AX+1)
+   194  0109  dd7709                    ld      (ix+T_VX+1),a
+   195  010c  dd7e0a                    ld      a,(ix+T_VX+2)
+   196  010f  89                        adc     a,c
+   197  0110  dd770a                    ld      (ix+T_VX+2),a
+   198  0113  dd7e11                    ld      a,(ix+T_AY+1)   ; VY += AY
+   199  0116  17                        rla
+   200  0117  9f                        sbc     a,a
+   201  0118  4f                        ld      c,a
+   202  0119  dd7e0b                    ld      a,(ix+T_VY)
+   203  011c  dd8610                    add     a,(ix+T_AY)
+   204  011f  dd770b                    ld      (ix+T_VY),a
+   205  0122  dd7e0c                    ld      a,(ix+T_VY+1)
+   206  0125  dd8e11                    adc     a,(ix+T_AY+1)
+   207  0128  dd770c                    ld      (ix+T_VY+1),a
+   208  012b  dd7e0d                    ld      a,(ix+T_VY+2)
+   209  012e  89                        adc     a,c
+   210  012f  dd770d                    ld      (ix+T_VY+2),a
+   211  0132  cd9801                    call    on
+   212  0135  ddcb0d7e                  bit     7,(ix+T_VY+2)   ; falling (VY >= 0), on the field, not a digger:
+   213  0139  201e                      jr      nz,ts_n         ; the lowest is the whistle's
+   214  013b  dd7e17                    ld      a,(ix+T_PY+1)
+   215  013e  b7                        or      a
+   216  013f  2018                      jr      nz,ts_n
+   217  0141  dd7e01                    ld      a,(ix+T_STY)
+   218  0144  e60f                      and     15
+   219  0146  fe04                      cp      ST_DIGGER
+   220  0148  280f                      jr      z,ts_n
+   221  014a  3a0000                    ld      a,(tfall)
+   222  014d  47                        ld      b,a
+   223  014e  dd7e16                    ld      a,(ix+T_PY)
+   224  0151  b8                        cp      b
+   225  0152  3805                      jr      c,ts_n
+   226  0154  f601                      or      1
+   227  0156  320000                    ld      (tfall),a
+   228  0159  11e6ff            ts_n:   ld      de,-T_SIZE
+   229  015c  dd19                      add     ix,de
+   230  015e  210100                    ld      hl,tslot
+   231  0161  35                        dec     (hl)
+   232  0162  c29c00                    jp      nz,ts_t
+   233  0165  c9                        ret
+   234                          
+   235                          ; off: the head of track IX off (its pixel back, unless a trail or overdrawn)
+   236  0166  dd7e19            off:    ld      a,(ix+T_DRAWN)
+   237  0169  b7                        or      a
+   238  016a  c8                        ret     z
+   239  016b  dd361900                  ld      (ix+T_DRAWN),0
+   240  016f  dd7e01                    ld      a,(ix+T_STY)
+   241  0172  e60f                      and     15
+   242  0174  fe02                      cp      ST_SMOKE
+   243  0176  c8                        ret     z
+   244  0177  dd6e14                    ld      l,(ix+T_PX)
+   245  017a  dd6615                    ld      h,(ix+T_PX+1)
+   246  017d  220000                    ld      (_fx),hl
+   247  0180  dd6e16                    ld      l,(ix+T_PY)
+   248  0183  dd6617                    ld      h,(ix+T_PY+1)
+   249  0186  220000                    ld      (_fy),hl
+   250  0189  cd0000                    call    _fld_get
+   251  018c  fe03                      cp      PX_FX
+   252  018e  c0                        ret     nz
+   253  018f  dd7e18                    ld      a,(ix+T_UND)
+   254  0192  320000                    ld      (_fv),a
+   255  0195  c30000                    jp      _fld_plot
+   256                          
+   257                          ; on: the head of track IX on, at (X >> 12, Y >> 12)
+   258  0198  dd6e03            on:     ld      l,(ix+T_X+1)    ; (the top 16 bits) >> 4, arithmetic
+   259  019b  dd6604                    ld      h,(ix+T_X+2)
+   260  019e  cb2c                      sra     h
+   261  01a0  cb1d                      rr      l
+   262  01a2  cb2c                      sra     h
+   263  01a4  cb1d                      rr      l
+   264  01a6  cb2c                      sra     h
+   265  01a8  cb1d                      rr      l
+   266  01aa  cb2c                      sra     h
+   267  01ac  cb1d                      rr      l
+   268  01ae  dd7514                    ld      (ix+T_PX),l
+   269  01b1  dd7415                    ld      (ix+T_PX+1),h
+   270  01b4  220000                    ld      (_fx),hl
+   271  01b7  dd6e06                    ld      l,(ix+T_Y+1)
+   272  01ba  dd6607                    ld      h,(ix+T_Y+2)
+   273  01bd  cb2c                      sra     h
+   274  01bf  cb1d                      rr      l
+   275  01c1  cb2c                      sra     h
+   276  01c3  cb1d                      rr      l
+   277  01c5  cb2c                      sra     h
+   278  01c7  cb1d                      rr      l
+   279  01c9  cb2c                      sra     h
+   280  01cb  cb1d                      rr      l
+   281  01cd  dd7516                    ld      (ix+T_PY),l
+   282  01d0  dd7417                    ld      (ix+T_PY+1),h
+   283  01d3  220000                    ld      (_fy),hl
+   284  01d6  cd0000                    call    _fld_get
+   285  01d9  fe01                      cp      PX_SKY
+   286  01db  280d                      jr      z,on_draw
+   287  01dd  fe03                      cp      PX_FX           ; a trail's over fire too (refview's drawHead:
+   288  01df  c0                        ret     nz              ;  never over dirt or a tank)
+   289  01e0  47                        ld      b,a
+   290  01e1  dd7e01                    ld      a,(ix+T_STY)
+   291  01e4  e60f                      and     15
+   292  01e6  fe02                      cp      ST_SMOKE
+   293  01e8  c0                        ret     nz
+   294  01e9  78                        ld      a,b
+   295                          on_draw:
+   296  01ea  dd7718                    ld      (ix+T_UND),a
+   297  01ed  dd361901                  ld      (ix+T_DRAWN),1
+   298  01f1  3e03                      ld      a,PX_FX
+   299  01f3  320000                    ld      (_fv),a
+   300  01f6  c30000                    jp      _fld_plot
+   301                          
+   302                                  SECTION bss_user
+   303  0000  00                tfall:  defs    1
+   304  0001  00                tslot:  defs    1
+   305  0002  0000000000000000  tracks: defs    N * T_SIZE
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              0000000000000000  
+              00000000          
+   306                          

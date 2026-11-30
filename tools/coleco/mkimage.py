@@ -16,7 +16,7 @@ import sys
 PAGE = 0x2000
 CLAIM_OFF = 0x7CFC
 CLAIM = b"FUJI"
-SECT = [("code_fixed", 0x0000, 0x4000), ("code_p0", 0x4000, 0x2000), ("rodata_user", 0x6000, 0x1800)]
+SECT = [("code_user", 0x0000, 0x4000), ("code_p0", 0x4000, 0x2000), ("rodata_user", 0x6000, 0x1800)]
 
 
 def main():
@@ -55,7 +55,7 @@ def main():
     used = {name: (os.path.getsize("%s_%s.bin" % (prefix, name)) if os.path.exists("%s_%s.bin" % (prefix, name)) else 0)
             for name, _, _ in SECT}
     print("mkimage: %s, %d bytes (%d pages); fixed %d/16384, p0 %d/8192, rodata %d/6144" %
-          (out, len(image), (len(image) - 0x8000) // PAGE + 1, used["code_fixed"], used["code_p0"], used["rodata_user"]))
+          (out, len(image), (len(image) - 0x8000) // PAGE + 1, used["code_user"], used["code_p0"], used["rodata_user"]))
 
 
 if __name__ == "__main__":

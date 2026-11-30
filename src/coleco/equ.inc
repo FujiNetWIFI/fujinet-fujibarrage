@@ -57,12 +57,17 @@
         defc    TANK_H = 5
         defc    SCRIPT_BUF = 576        ; the script buffer, in VRAM
         defc    MAX_ROOMS = 8           ; the room list's records (src/game.h)
-        defc    GBSZ = 64               ; the terrain entries collected for one fld_cols call
+        defc    GBSZ = 48               ; the terrain entries collected for one fld_cols call
+        IFNDEF  SCRIPT_VRAM             ; the script is in VRAM (the shared player and vfld read it there)
+        defc    SCRIPT_VRAM = 1
+        ENDIF
 
 ; ---- VRAM scratch: the state and the script live in the VDP's spare RAM ---------
         defc    ST_V = $1CB0            ; the state, STATE_SIZE (378) bytes; before it is live,
                                         ;  the room list (MAX_ROOMS records of ROOM_REC)
+        IFNDEF  SCRIPT_V                ; (build.sh also passes it to the player modules with -D)
         defc    SCRIPT_V = $3B00        ; the segment's bytes, SCRIPT_BUF
+        ENDIF
 
 ; ---- the link's flags and kinds (the Astrocade client's) ------------------------
         defc    FL_ROOM = $01           ; key 0x13 holds our server and table

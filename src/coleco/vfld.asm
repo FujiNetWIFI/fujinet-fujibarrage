@@ -1582,6 +1582,26 @@ m8_n:   djnz    m8_l
         defc    I_SIZE = 6
         defc    FLINES = 168
 
+; rde: A = the byte at DE: a column entry (a settle's: in the script, which is in VRAM; the terrain
+; frames': in RAM). Keeps BC, DE, HL.
+        IFDEF   SCRIPT_VRAM
+rde:    ld      a,d
+        sub     SCRIPT_V / 256          ; the script's pages in VRAM (3Bh-3Dh): VRAM; else RAM
+        cp      3
+        jr      c,rde_v
+        ld      a,(de)
+        ret
+rde_v:  push    hl
+        ex      de,hl
+        call    vget
+        ex      de,hl
+        pop     hl
+        ret
+        ELSE
+rde:    ld      a,(de)
+        ret
+        ENDIF
+
 ; fld_cols: fncols columns from fx on become the entries at fent (fx, fent
 ; past them after); the columns that share a run are written together
 fld_cols:
@@ -1723,7 +1743,7 @@ iinit:  push    hl
         dec     hl
         dec     hl
         dec     hl
-        ld      a,(de)
+        call    rde
         cp      $F0
         jr      z,ii_e
         jr      c,ii_p
@@ -1774,7 +1794,7 @@ iload:  push    hl
         or      a
         jr      z,il_s
         dec     (hl)
-        ld      a,(de)
+        call    rde
         inc     de
         dec     hl
         ld      (hl),d

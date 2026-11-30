@@ -14,7 +14,7 @@
         INCLUDE "equ.inc"
 
 ; ---- RAM ----------------------------------------------------------------------
-        SECTION bss_ram
+        SECTION bss_user
         org     RAMBASE
 frames: defs    2                       ; the frame count (the NMI's)
 lastf:  defs    2
@@ -27,12 +27,11 @@ fctgt:  defs    2
 nseq:   defs    1                       ; the SEQ the last transaction was posted with
         INCLUDE "netvars.inc"
 fldvars: defs   $D0                     ; the field codec's (vfld.asm: RAMB)
-ramend:
         defc    RAMB = fldvars
         defc    VDEF = 1                ; (vd, vlock, vfree are ours)
 
 ; ---- the fixed code -------------------------------------------------------------
-        SECTION code_fixed
+        SECTION code_user
         org     $8000
         defb    $55, $AA                ; (no title screen)
         defw    0, 0, 0, 0              ; sprite names, order, the WP buffer, the controllers
@@ -233,6 +232,7 @@ fcjmp:  push    hl
         INCLUDE "vfld.asm"
         INCLUDE "field.asm"
         INCLUDE "aim.asm"
+        INCLUDE "player.asm"
         INCLUDE "main.asm"
 
 ; (pages: C000h-DFFFh, code_p0 the window's own, code_p1.. image pages 1..N, each its own
@@ -244,3 +244,4 @@ fcjmp:  push    hl
         org     $E000
         INCLUDE "font.asm"
         INCLUDE "tanks.asm"
+

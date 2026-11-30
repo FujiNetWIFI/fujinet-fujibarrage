@@ -75,7 +75,7 @@ hu_c:   defs    1                       ; the HUD cell colour
 hu_code: defs   1                       ; the HUD cell character
 hu_t:   defs    1                       ; the timer
 hu_w:   defs    2                       ; the wind
-hbuf:   defs    34                      ; a HUD row
+        defc    hbuf = rawbuf           ; (a HUD row, built where no frame is: the same bytes)
 aima:   defs    1                       ; our aim: angle, power, weapon; held frames, frames since sent,
 aimp:   defs    2                       ;  changed since sent, and whether the turn is ours
 aimw:   defs    1
@@ -99,5 +99,9 @@ t1:     defs    1
 t3:     defs    1
 sel:    defs    1                       ; a menu's choice, and of how many (nsel)
 nsel:   defs    1
+opbuf:                                  ; (the player's op copy: never with the room list)
 rbuf:   defs    24                      ; a room record, copied out of VRAM
+opbase: defs    2                       ; the script offset opbuf[0] came from
+wind_ram: defs  2                       ; the player's wind (o_wind)
+_shake_n: defs  1                       ; a shake to show (frames)
 sbuf:   defs    25                      ; a seat record

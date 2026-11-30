@@ -1,0 +1,14 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3700
+pad STD_JOY1 0x40
+wait 90
+snap shot1
+wait 60
+snap shot2
+wait 300
+snap shot3
+peek NBAD
+peek SEGRDY

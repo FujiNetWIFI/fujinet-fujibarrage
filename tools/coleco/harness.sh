@@ -11,10 +11,11 @@ while [ "${1#-}" != "$1" ]; do
   case $1 in -flat) extra+=(-flat); shift;; -shield) extra+=(-shield "$2"); shift 2;; -seed) seed=$2; shift 2;; *) extra+=("$1"); shift;; esac
 done
 w=$1; out=$2
+[ -n "$HBUF" ] && extra+=(-buf "$HBUF")        # the script buffer: 576 in the VRAM-script mode (the client)
 mkdir -p "$out" gen/coleco
 python3 -I tools/coleco/mkstyles.py gen/coleco/styles.inc
 if [ ! -f "$out/../harness.rom" ] || [ -n "$REBUILD" ]; then
-  tools/z80/z88dk z80asm -b -m -split-bin -Isrc/coleco -Isrc/z80 -Igen/coleco -o"$out/../h.bin" \
+  tools/z80/z88dk z80asm -b -m -split-bin -Isrc/coleco -Isrc/z80 -Igen/coleco $HFLAGS -o"$out/../h.bin" \
      src/coleco/harness.asm src/z80/ply.asm src/z80/trk.asm src/z80/ops.asm </dev/null
   ls "$out/.." | grep -q "h_code_user.bin" || ls "$out/.."
   head -c 32768 /dev/zero > "$out/../harness.rom"

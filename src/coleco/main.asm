@@ -86,6 +86,9 @@ pl1:    call    frame
         and     EV_STATE
         call    nz,field_update
         call    aim_tick                ; our turn: the disc aims, FIRE shoots
+        ld      a,(segrdy)              ; a segment whole: play it (the server holds for our D)
+        or      a
+        call    nz,play_seg
         ld      hl,ST_V+OFF_PHASE       ; the phase's screen: the shop (a note: M4's), the field
         call    vget                    ;  while a round is on (defence, aim, the shot)
         ld      b,0

@@ -16,10 +16,19 @@
         PUBLIC  ops_path, ops_flow, ops_beam, ops_step, ops_seg_end, ops_reset
         PUBLIC  _ops_beams_off
         EXTERN  _fld_swap, _fld_get, _fld_plot, _fx, _fy, _fv, _fold
+        IFDEF   SCRIPT_VRAM
+        EXTERN  op2v, vget
+        ENDIF
 
+        IFNDEF  NPATH
         defc    NPATH = 4
+        ENDIF
+        IFNDEF  NFLOW
         defc    NFLOW = 4
+        ENDIF
+        IFNDEF  NBEAM
         defc    NBEAM = 2
+        ENDIF
         defc    PX_SKY = 1
         defc    PX_DIRT = 2
         defc    PX_FX = 3
@@ -159,6 +168,9 @@ ops_path:
         ld      a,(hl)
         ld      (ix+PA_N),a
         inc     hl
+        IFDEF   SCRIPT_VRAM
+        call    op2v                    ; (the steps stay in the script: their VRAM address)
+        ENDIF
         ld      (ix+PA_P),l
         ld      (ix+PA_P+1),h
         ld      (ix+PA_ON),1
@@ -184,7 +196,12 @@ pt_mv:  call    pleave
         dec     (ix+PA_N)
         ld      l,(ix+PA_P)
         ld      h,(ix+PA_P+1)
+        IFDEF   SCRIPT_VRAM
+        call    vget                    ; (VRAM)
+        ld      b,a
+        ELSE
         ld      b,(hl)
+        ENDIF
         inc     hl
         ld      (ix+PA_P),l
         ld      (ix+PA_P+1),h
@@ -247,12 +264,24 @@ fcells: ld      a,(ocnt)
         ld      e,(ix+F_P)
         ld      d,(ix+F_P+1)
         add     hl,de
+        IFDEF   SCRIPT_VRAM
+        call    vget                    ; (the cell: x16, y, in VRAM)
+        ld      e,a
+        inc     hl
+        call    vget
+        ld      d,a
+        inc     hl
+        ld      (_fx),de
+        call    vget
+        ld      e,a
+        ELSE
         ld      e,(hl)
         inc     hl
         ld      d,(hl)
         inc     hl
         ld      (_fx),de
         ld      e,(hl)
+        ENDIF
         ld      d,0
         ld      (_fy),de
         call    _fld_swap
@@ -347,6 +376,9 @@ of_fr:  ld      (ix+F_FRM),a
         ld      (ix+F_SH),0
         ld      (ix+F_ACC),0
         ld      (ix+F_ACC+1),0
+        IFDEF   SCRIPT_VRAM
+        call    op2v                    ; (the cells stay in the script: their VRAM address)
+        ENDIF
         ld      (ix+F_P),l
         ld      (ix+F_P+1),h
         ld      (ix+F_ON),1

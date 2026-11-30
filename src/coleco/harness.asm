@@ -59,6 +59,9 @@ sg_w:   ld      a,(hook)
         jr      nz,sg_w                 ; served
         ld      hl,(vbi)
         push    hl
+        IFDEF   SCRIPT_VRAM
+        call    seg_to_vram
+        ENDIF
         call    play_segment
         ld      de,(vbi)
         pop     hl
@@ -87,6 +90,57 @@ se_l:   push    bc
         ld      a,$DD
         ld      (hook),a
         halt
+
+        IFDEF   SCRIPT_VRAM
+; the script in VRAM (as the client): the served segment (in _script, RAM) is copied to SCRIPT_V
+; before it plays, and the player reads it there
+seg_to_vram:
+        ld      hl,SCRIPT_V
+        ld      a,l
+        out     ($BF),a
+        ld      a,h
+        or      $40
+        out     ($BF),a
+        ld      hl,_script
+        ld      bc,(_seg_len)
+stv1:   ld      a,b
+        or      c
+        ret     z
+        ld      a,(hl)
+        out     ($BE),a
+        inc     hl
+        dec     bc
+        call    vd
+        jr      stv1
+vget:   ld      a,l
+        out     ($BF),a
+        ld      a,h
+        out     ($BF),a
+        call    vd
+        in      a,($BE)
+        jp      vd
+opcopy: ld      a,l
+        out     ($BF),a
+        ld      a,h
+        out     ($BF),a
+        call    vd
+op1:    in      a,($BE)
+        ld      (de),a
+        inc     de
+        call    vd
+        djnz    op1
+        ret
+op2v:   ld      de,opbuf
+        or      a
+        sbc     hl,de
+        ld      de,(opbase)
+        add     hl,de
+        ld      de,SCRIPT_V
+        add     hl,de
+        ret
+        defc    opbuf = $7F40           ; 24 bytes
+        defc    opbase = $7F60
+        ENDIF
 
 ; play_segment: play.c's loop: step as many frames as went by (8 at most), draw, until done
 play_segment:
@@ -182,6 +236,9 @@ _fld_cols:
         jp      fld_cols
 
         PUBLIC  _fld_plot, _fld_swap, _fld_get, _fld_ellipse, _fld_cols
+        IFDEF   SCRIPT_VRAM
+        PUBLIC  opbuf, opbase, opcopy, op2v, vget
+        ENDIF
         PUBLIC  _script, _seg_len, _st, _shake_n, _c_op, _c_anim, _field_fire, pt_step, pt_clear
         PUBLIC  _fx, _fy, _fx1, _fv, _fold, _fent, _ex, _ey, _erx, _ery, _emode, _fld_ncols
         defc    _fx = fx

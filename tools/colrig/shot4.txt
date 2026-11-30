@@ -1,0 +1,10 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+wait 30
+fill 7378 73ef 0xaa
+pad STD_JOY1 0x40
+wait 3670
+pad STD_JOY1 0x40
+wait 420
+dump 7378 7400 stk.bin

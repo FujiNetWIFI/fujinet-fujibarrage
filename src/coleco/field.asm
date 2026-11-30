@@ -46,6 +46,8 @@ fe_n:   ld      a,c
         ld      (gbp),hl
         ld      a,1
         ld      (fieldon),a
+        ld      a,S_FIELD               ; (the link: a script waiting runs it flat out)
+        ld      (shown),a
         ld      a,$FF                   ; the whole field: R with tv FF, after the gap
         ld      (ntv),a
         ld      hl,rhold

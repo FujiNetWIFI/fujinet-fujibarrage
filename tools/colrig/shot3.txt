@@ -1,0 +1,10 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3700
+pad STD_JOY1 0x40
+wait 420
+vdump 0 3fff vram.bin
+snap after
+peek NBAD

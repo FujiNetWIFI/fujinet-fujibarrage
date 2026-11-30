@@ -1,0 +1,9 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3650
+pad STD_JOY1 0x40
+wait 300
+vdump 3b00 3cff script.bin
+vdump 0 3fff post.bin

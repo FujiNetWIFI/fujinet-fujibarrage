@@ -1,0 +1,9 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 3650
+pad STD_JOY1 0x40
+waitfor INSCR 1 1200
+waitfor INSCR 0 1200
+vdump 0 3fff post.bin
