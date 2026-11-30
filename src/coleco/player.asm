@@ -113,16 +113,85 @@ co_fire:                                ; FIRE: seat, angle, (three more)
         call    co_put
 co_len: ld      a,c
         cp      $30
-        jr      z,co_talk
+        jp      z,co_talk
         sub     $31
         ld      e,a
         ld      d,0
         ld      hl,co_len_t
         add     hl,de
         ld      e,(hl)
-        jr      co_adv
+        jp      co_adv
 co_talk:
-        ld      hl,(_ply_pc)            ; seat, n, n text bytes: n is at script[pc + 1]
+        ld      a,b                     ; the balloon: the seat's name and its words on the HUD's top row
+        cp      SEATS
+        jr      nc,co_tk9
+        ld      (t0),a
+        call    seat_v
+        ld      de,hbuf
+        ld      b,8
+co_tn:  call    vget
+        or      a
+        jr      nz,co_tn2
+        ld      a,' '
+co_tn2: ld      (de),a
+        inc     de
+        inc     hl
+        djnz    co_tn
+        ld      a,':'
+        ld      (de),a
+        inc     de
+        ld      a,' '
+        ld      (de),a
+        inc     de
+        ld      hl,(_ply_pc)
+        ld      bc,SCRIPT_V+1
+        add     hl,bc
+        call    vget                    ; n
+        ld      b,a
+        cp      23
+        jr      c,co_tn3
+        ld      b,22
+co_tn3: inc     hl
+        ld      a,b
+        or      a
+        jr      z,co_tn5
+co_tn4: call    vget
+        ld      (de),a
+        inc     de
+        inc     hl
+        djnz    co_tn4
+co_tn5: ld      h,d                     ; spaces to 31 cells, a NUL
+        ld      l,e
+        ld      a,e
+        sub     hbuf & $FF
+        ld      b,a
+        ld      a,31
+        sub     b
+        jr      c,co_tn7
+        jr      z,co_tn7
+        ld      b,a
+co_tn6: ld      (hl),' '
+        inc     hl
+        djnz    co_tn6
+co_tn7: ld      (hl),0
+        ld      a,(t0)                  ; the seat's colour on black
+        ld      e,a
+        ld      d,0
+        ld      hl,seat_col
+        add     hl,de
+        ld      a,(hl)
+        rlca
+        rlca
+        rlca
+        rlca
+        or      1
+        ld      c,a
+        ld      hl,hbuf
+        ld      de,0
+        call    hud_at
+        ld      a,120                   ; for two seconds
+        ld      (talk_left),a
+co_tk9: ld      hl,(_ply_pc)            ; (the length: seat, n, n text bytes: n is at script[pc + 1])
         inc     hl
         ld      de,SCRIPT_V
         add     hl,de
@@ -130,7 +199,7 @@ co_talk:
         add     a,2
         ld      e,a
         ld      d,0
-        jr      co_ad2
+        jp      co_ad2
 co_adv: ld      d,0
 co_ad2: ld      hl,(_ply_pc)
         add     hl,de

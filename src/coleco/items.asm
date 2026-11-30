@@ -18,6 +18,13 @@ items_tick:
         ld      a,(fieldon)
         or      a
         ret     z
+        ld      a,(talk_left)           ; a balloon's time: the HUD's top row again when it is up
+        or      a
+        jr      z,it_nt
+        dec     a
+        ld      (talk_left),a
+        call    z,hud_update
+it_nt:
         ld      hl,ST_V+OFF_PHASE
         call    vget
         ld      b,0

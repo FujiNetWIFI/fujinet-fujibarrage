@@ -1,0 +1,12 @@
+wait 240
+pad STD_JOY1 0x40
+wait 400
+pad STD_JOY1 0x40
+wait 600
+pad STD_KEYPAD1 0x0400
+waitfor talk_left >100 9000
+wait 5
+snap talk
+wait 150
+snap talk_gone
+peek NBAD

@@ -93,6 +93,7 @@ itid:   defs    1                       ;  the item shown
 itdrv:  defs    1                       ;  frames driven
 guide:  defs    1                       ; guidance chosen (I_NONE) and its target seat (NO_SEAT), for our shot
 target: defs    1
+talk_left: defs 1                       ; a balloon on the HUD's top row: frames left
 scr:    defs    1                       ; the screen the phase wants (0 a note, S_FIELD, FF none yet)
 gbp:    defs    2                       ; the terrain entries collected for fld_cols: the next
 gcols:  defs    1                       ;  place, how many columns, the first column

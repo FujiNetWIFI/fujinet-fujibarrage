@@ -418,7 +418,10 @@ hud_update:
         ld      (sbuf+P_POWER),hl
         ld      a,(aimw)
         ld      (sbuf+P_WEAPON),a
-hu_na:  ld      de,hbuf                 ; row 0: NAME  A nnn  P nnn  (in the seat's colour)
+hu_na:  ld      a,(talk_left)           ; a balloon has row 0
+        or      a
+        jr      nz,hu_r1
+        ld      de,hbuf                 ; row 0: NAME  A nnn  P nnn  (in the seat's colour)
         ld      hl,sbuf
         ld      b,8
 hu1:    ld      a,(hl)
@@ -469,7 +472,7 @@ hu5:    ld      a,c
         ld      hl,hbuf
         ld      de,0
         call    hud_at
-        ld      de,hbuf                 ; row 1: ENERGY nnn  WEAPON nn
+hu_r1:  ld      de,hbuf                 ; row 1: ENERGY nnn  WEAPON nn
         ld      hl,s_eng
         call    hb_str
         ld      a,(sbuf+P_ENERGY)
