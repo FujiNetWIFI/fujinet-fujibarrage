@@ -24,6 +24,7 @@ fca:    defs    1
 fchl:   defs    2
 fctgt:  defs    2
 nseq:   defs    1                       ; the SEQ the last transaction was posted with
+        INCLUDE "netvars.inc"
 ramend:
 
 ; ---- the fixed code -------------------------------------------------------------
@@ -219,6 +220,8 @@ fcjmp:  push    hl
 
         INCLUDE "fujilib.inc"
         INCLUDE "gfx.asm"
+        INCLUDE "net.asm"
+        INCLUDE "boot.asm"
         INCLUDE "main.asm"
 
 ; ---- page 0 (the window's own: image 4000h) ---------------------------------------

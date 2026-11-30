@@ -46,5 +46,64 @@
         defc    AKNAME = 0              ; the name's key
         defc    AKROOM = $13            ; FujiBarrage's server key (0x12 is Folo's)
 
-        defc    NAME_LEN = 8
-        defc    TABLE_LEN = 8
+        INCLUDE "proto.inc"             ; (src/z80: PROTO_VERSION, NAME_LEN, ROOM_LEN, CS_*, SC_*, OFF_*, ...)
+        defc    TABLE_LEN = ROOM_LEN
+
+; ---- the Coleco's shape (client.Coleco in the server) ---------------------------
+        defc    FIELD_W = 256
+        defc    FIELD_H = 168
+        defc    PAR = 73
+        defc    TANK_W = 7
+        defc    TANK_H = 5
+        defc    SCRIPT_BUF = 576        ; the script buffer, in VRAM
+        defc    MAX_ROOMS = 8           ; the room list's records (src/game.h)
+
+; ---- VRAM scratch: the state and the script live in the VDP's spare RAM ---------
+        defc    ST_V = $1CB0            ; the state, STATE_SIZE (378) bytes; before it is live,
+                                        ;  the room list (MAX_ROOMS records of ROOM_REC)
+        defc    SCRIPT_V = $3B00        ; the segment's bytes, SCRIPT_BUF
+
+; ---- the link's flags and kinds (the Astrocade client's) ------------------------
+        defc    FL_ROOM = $01           ; key 0x13 holds our server and table
+        defc    FL_TEST = $02           ; an offline test scene: the link is quiet
+        defc    NONE = $FF
+        defc    NCOPEN = $4F            ; 'O'
+        defc    NCCLOSE = $43           ; 'C'
+        defc    NCREAD = $52            ; 'R'
+        defc    NCWRITE = $57           ; 'W'
+        defc    NCSTAT = $53            ; 'S'
+        defc    NMRDWR = $0C            ; OPEN's mode: read and write
+        defc    NK_READ = 1             ; NKIND: the transaction out
+        defc    NK_STATUS = 2
+        defc    NK_WRITE = 3
+        defc    NK_OTHER = 4
+        defc    NL_LINK = 1             ; NLINK: the socket is open
+        defc    NL_JOINED = 2           ;   HELLO sent: in a room
+        defc    NL_HEARD = 4            ;   a commit came since
+        defc    EV_STATE = $01          ; NEVT: what this frame's step brought
+        defc    EV_ERROR = $02
+        defc    EV_LOST = $04
+        defc    EV_NOANS = $08          ;   no state in JOIN_WAIT frames
+        defc    EV_SCRIPT = $10         ;   a segment is whole (SEGRDY)
+        defc    EV_TERR = $20           ;   terrain came
+        defc    TX_HELLO = $01          ; TXF: what the next WRITE carries
+        defc    TX_ACT = $02
+        defc    TX_DONE = $04
+        defc    TX_CREDIT = $08
+        defc    TX_PING = $10
+        defc    TX_RESYNC = $20
+        defc    TX_ROOMS = $40
+        defc    TX_BYE = $80
+        defc    S_FIELD = 3             ; SHOWN: the field screen
+        defc    JOIN_WAIT = 900         ; frames for the first state before giving up
+        defc    PING_EVERY = 300        ; frames between keepalives (each is answered)
+        defc    DEAD_AFTER = 900        ; frames without a frame: the link is gone
+        defc    ASK_AGAIN = 60          ; HELLO, or our D, unanswered: again
+        defc    RESYNC_GAP = 30         ; frames between RESYNCs
+        defc    NTIMEOUT = 240          ; frames a transaction may be out
+        defc    RD_MAX = 192            ; the most a READ asks for
+        defc    DCHUNK = 24             ; encoded bytes decoded a step
+        defc    DF_BLK = 1              ; DFLAG: a COBS block began (a zero before the next)
+        defc    DF_255 = 2              ;  a 254-byte one (no zero after it)
+        defc    FNRPAGE = $F8           ; the reply window's page
+        defc    CATLEN = 1612           ; the CATALOG's bytes (ours is in ROM, later)
