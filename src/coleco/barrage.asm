@@ -134,6 +134,8 @@ start:  di
         ld      bc,STKLOW-RAMBASE-1
         ld      (hl),0
         ldir
+        ld      a,K_NONE
+        ld      (kraw),a
         ld      a,1
         ld      (vdpbusy),a
         call    gfx_init                ; the screen, blank
@@ -220,6 +222,8 @@ fcjmp:  push    hl
 
         INCLUDE "fujilib.inc"
         INCLUDE "gfx.asm"
+        INCLUDE "input.asm"
+        INCLUDE "ui.asm"
         INCLUDE "net.asm"
         INCLUDE "boot.asm"
         INCLUDE "main.asm"

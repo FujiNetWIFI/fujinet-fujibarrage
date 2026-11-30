@@ -67,3 +67,17 @@ rawn:   defs    1                       ; its length
 bk:     defs    1                       ; its TXF bit's number
 drpos0: defs    1                       ; (decoding) the chunk's start
 msgid:  defs    1
+txoff:  defs    1                       ; the text style's code offset
+indir:  defs    1                       ; input: directions held (D_*)
+prvdir: defs    1                       ;  last frame's
+inbtn:  defs    1                       ;  a fire button held
+evbtn:  defs    1                       ;  it went down this frame
+evkey:  defs    1                       ;  a key went down (K_*)
+kraw:   defs    1                       ;  last frame's key (edges)
+t0:     defs    1                       ; scratch for a screen
+t1:     defs    1
+t3:     defs    1
+sel:    defs    1                       ; a menu's choice, and of how many (nsel)
+nsel:   defs    1
+rbuf:   defs    24                      ; a room record, copied out of VRAM
+sbuf:   defs    25                      ; a seat record

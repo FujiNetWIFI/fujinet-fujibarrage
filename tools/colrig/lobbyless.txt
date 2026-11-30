@@ -1,0 +1,15 @@
+wait 200
+pad STD_JOY1 0x40
+wait 60
+snap namewheel
+pad STD_JOY1 0x40
+wait 40
+pad STD_JOY1 0x40
+wait 40
+snap named
+pad STD_KEYPAD1 0x0400
+wait 500
+snap rooms
+pad STD_JOY1 0x40
+wait 400
+snap room2

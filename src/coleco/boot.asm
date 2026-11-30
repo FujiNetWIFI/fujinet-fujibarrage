@@ -210,4 +210,68 @@ sk6:    ld      a,b                     ; "tcp://host": one colon, no port
 sk8:    ld      a,'/'
         jp      fntxbyt
 sport:  defb    ":9913", 0
-defspec: defb   "N:TCP://FUJINET.ONLINE:9913/", 0
+
+; ---- writing keys ---------------------------------------------------------------------
+; akwrite: open key B to write, the WRITE begun (the caller streams the data into the TX,
+; then akgo). Z when it opened.
+akwrite: ld     c,1
+        call    akopen
+        ret     nz
+        ld      e,FCWKEY
+        ld      l,0
+        call    mstartf
+        xor     a
+        ret
+; akgo: the WRITE sent, the key closed.
+akgo:   call    mgo
+        jp      akclose
+
+; savenm: key 0 = myname.
+savenm: ld      b,AKNAME
+        call    akwrite
+        ret     nz
+        ld      hl,myname
+        ld      b,NAME_LEN
+svn1:   ld      a,(hl)
+        or      a
+        jr      z,svn2
+        call    fntxbyt
+        inc     hl
+        djnz    svn1
+svn2:   jp      akgo
+
+; saveroom: key 0x13 = the build's server + srvtbl, if the key isn't ours already.
+saveroom: ld    a,(flags)
+        and     FL_ROOM
+        ret     nz
+        ld      b,AKROOM
+        call    akwrite
+        ret     nz
+        ld      hl,defurl               ; "tcp://host:port/?table="
+        call    fntxstr
+        ld      hl,srvtbl               ; the table
+        ld      b,ROOM_LEN
+svr3:   ld      a,(hl)
+        or      a
+        jr      z,svr4
+        call    fntxbyt
+        inc     hl
+        djnz    svr3
+svr4:   call    akgo
+        ld      a,(flags)
+        or      FL_ROOM
+        ld      (flags),a
+        ret
+
+; clrroom: key 0x13 emptied; no table.
+clrroom: ld     b,AKROOM
+        call    akwrite
+        call    z,akgo
+        xor     a
+        ld      (srvtbl),a
+        ld      a,(flags)
+        and     $FF-FL_ROOM
+        ld      (flags),a
+        ret
+
+        INCLUDE "server.inc"            ; defspec, defurl: the build's server (tools/coleco/build.sh)

@@ -1,0 +1,5 @@
+wait 240
+snap title
+pad STD_JOY1 0x40
+wait 400
+snap room
