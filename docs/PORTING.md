@@ -451,6 +451,43 @@ took:
 - **No PAL:** the European clones have the CDP1864, which the cartridge doesn't serve; HELLO says 60.
 - **Tests:** `tools/s2sim/` (MAME headless: `short` for DMA cut short, CLEAR, test scenes, the cartridge's CONFIG), `refcheck.py` (the 99 shots at 0 pixels), `fieldcheck.py`, `tools/s2/sndwav_s2.py`, `tools/s2rig/rig.sh` live with fujinet-pc over BoIP, the proxies and CONFIG=1; the FujiNet Go Studio II desktop's core (`studio2_drive`) plays it too.
 
+## The ColecoVision
+
+`src/coleco/` is Z80 assembly (z88dk's z80asm) for the stock console: 1K of
+RAM, a TMS9918 (16K of VRAM), an SN76489, and the FujiNet cartridge's APPBANK
+(8K pages at $C000, a mailbox at $F800 read only). It reuses the Adam's
+player, sound and codec ideas, and the Astrocade's link. What it took:
+- **The VRAM picture is the field's model.** There is no RAM for a column
+  per pixel, so each run (8 pixels of one cell line) is written in a form that
+  says what it holds: dirt bits in the dirt colour on the sky's, star bits,
+  fire bits in a set of colours that says what is under it, and for a run of
+  sky, dirt and fire at once a 128-slot hash in VRAM that keeps its dirt byte
+  (`vfld.asm`, checked against `tools/coleco/vcodec.py`: 99 shots at 0 pixels
+  in the harness, `gate.sh`). The VDP needs 8 us between accesses in the
+  active display and the frame NMI cannot be masked, so every VDP sequence
+  holds `vdpbusy`.
+- **State and script in VRAM.** The 378-byte STATE and the shot's script
+  (576 bytes) are decoded straight into VRAM. The Adam's player is built with
+  `SCRIPT_VRAM`: the op it runs is copied into a 20-byte RAM buffer, and a
+  path's steps, a flow's cells and a settle's entries are read from VRAM.
+  Tables are sized for 1K: 6 blasts, 4 settles, 6 tracks.
+- **The link** is the Astrocade's frames in z80asm (COBS and Fletcher-16),
+  with transactions on the mailbox. The NMI never reads $F800 up.
+- **Screens** are text in a 32x24 name table; the field is Graphics II with
+  the HUD's three rows drawn as glyph cells. The shop, results, settings and
+  the catalog (the server's, in ROM, checked against STATE's length and sum)
+  are page 2; the title, name wheel, room list and waiting room are page 1.
+- **Sound:** the Adam's engine, effects and tunes. The tunes' state and the
+  terrain's group buffer sit on the shot player's tracks (never in use at the
+  same time: the tune is stopped before the field comes up).
+- **Memory:** 936 bytes of variables and an 88-byte stack (peak 46 with the
+  shot, the NMI and the sound). `tools/coleco/checkram.py` fails a build that
+  runs into the stack.
+- **Tests:** `tools/colsim/colrun` (adamcore's ColecoVision with a VDP timing
+  guard), `tools/coleco/harness.sh` and `gate.sh` (the 99-run gate, also with
+  the script in VRAM), `tools/colrig/rig.sh` (MAME with the cart against a
+  private server: the soak, shop, items, settings, faults).
+
 ## Testing a port
 
 - **Exact pictures:** `refview -fixture FILE` writes a field and one shot as a C header (`src/test/fixture.h`). A test build plays it offline: the `src/test.c` scenes are the field, a shot, the rooms, the results and the tunes. Compare your field after the shot with refview's `shot1.px`, pixel for pixel, for every weapon. `tools/atarisim/refcheck.py` does this for the Atari: 0 pixels must differ. `tools/a2sim/refcheck.py` does it for the Apple II (`src/apple2/test/fixture.h`, `make fixture-apple2`), with each shot's lag, `tools/cocosim/refcheck.py` for both Color Computers (`-fixture-all`: every segment, 16-bit x), `tools/adamsim/refcheck.py` for the Adam (the fixture loaded at run time, so one test build serves every weapon), `tools/a52sim/refcheck.py` for the 5200 (`-fixture-all`: a 1024-byte buffer splits the biggest shots), and `tools/dossim/refcheck.py` for both PC builds (the fixture read from the test build's disk).
