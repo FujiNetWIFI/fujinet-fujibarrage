@@ -12,8 +12,11 @@
 ;   uint8_t xload(void)       the game: no name or room, so the menu
 ;   void plat_reboot(void)    either: the game (it reads the appkeys)
 ;
-; This file and the crt0 are the only code that reads the bank switch
-; (tools/atari5200/mkrom.py checks it).
+; Every read of the bank switch runs in RAM, here: the real cart takes
+; about a microsecond to switch (core1 redoes its page table) and serves
+; nothing meanwhile, so a cart read in the next cycle or two gets a stale
+; byte (an opcode fetched from ROM right after the switch read ran $FF).
+; No code in ROM reads $BFC0-$BFFF (tools/atari5200/mkrom.py checks it).
 ;
         .export _xload, _plat_reboot
 
@@ -46,10 +49,14 @@ go:     sei
 stubs:
 to_menu:
         lda     $BFD0           ; bank 0: the menu
+        nop                     ; (the cart switching: RAM's cycles)
+        nop
         jmp     $4000
 STUB_LEN = * - to_menu
 to_game:
         lda     $BFE0           ; bank 3 (the claim's first byte)
+        nop
+        nop
         jmp     ($BFFE)         ; the game's entry, from bank 3's header
         .assert * - to_game = STUB_LEN, error, "the stubs differ in length"
 
@@ -64,11 +71,12 @@ far_a:  .res 1          ; a far call's fastcall argument, then its result
 
         .data
 far_bank: .byte 3       ; the bank that's in (the console starts in 3)
+far_sw: lda     $BFD0,y         ; in RAM: its RTS's reads are RAM's, and
+        rts                     ; the first cart read is 6 cycles on
 
         .code
 far_go: sta     far_bank
         asl
         asl
         tay
-        lda     $BFD0,y
-        rts
+        jmp     far_sw

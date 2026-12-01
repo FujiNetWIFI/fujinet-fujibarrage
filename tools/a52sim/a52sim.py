@@ -43,6 +43,14 @@ has its own). A52WAV=out.wav records the sound. The cartridge is pointed at
 a port nothing listens on (FUJINET_TCP), so no fujinet-pc is needed or
 disturbed; FUJINET_TCP=host:port names a private fujinet-pc's BoIP and
 A52SIM_THROTTLE=1 runs MAME in real time (a live server's clock).
+
+The real cart (fujinet-firmware before the O(1) switch) is slow to switch
+a Super Cart's bank: core1 rebuilds its page table (about a microsecond)
+and serves nothing meanwhile, so a cart read in the next cycle or two gets
+the byte it drove last. MAME switches at once; here taps do what the cart
+does: after a read (or write) of $BFC0-$BFFF changes the bank, cart reads
+in the next A52SIM_CARTLAG bus cycles (default 2; 0 = MAME's own) return
+that byte. CARTLAG prints how many did. (M.U.L.E.'s a52sim.py.)
 """
 import os
 import re
@@ -172,6 +180,7 @@ def main():
         elif s[0] == "until":
             lua.append('{"until", %d, %d, %d},' % s[1:])
     lua.append("}")
+    lua.append("local cartlag = %d" % int(os.environ.get("A52SIM_CARTLAG", "2")))
     lua.append("""
 local out = "%s"
 local mem = manager.machine.devices[":maincpu"].spaces["program"]
@@ -217,6 +226,43 @@ local function pad(spec)
     if f ~= nil then f:set_value(n[3]); padheld[#padheld + 1] = f
     else print("PAD no field " .. k) end
   end
+end
+-- the real cart's slow bank switch (see the top of a52sim.py): it tracks
+-- the bank as a52map_sc_bank() does, four banks, bank 3 at power-on. The
+-- 6502 is on the bus every cycle, so the taps count cycles; ANTIC's DMA
+-- reads count too (the time passes all the same).
+if cartlag > 0 and _G.__lagtaps == nil then
+  local bank, owed, held = 3, 0, 0xFF
+  _G.__lagged = 0
+  local function switch(off)
+    local o, nb = off - 0x4000, 3
+    if (o & 0x20) == 0 then
+      if (o & 0x10) ~= 0 then nb = (bank & 0x0C) | ((o & 0x0C) >> 2)
+      else nb = (bank & 0x03) | (o & 0x0C) end
+      nb = nb & 3
+    end
+    if nb ~= bank then bank = nb; owed = cartlag end
+  end
+  _G.__lagtaps = {
+    mem:install_read_tap(0x0000, 0xFFFF, "cartlag", function(off, data)
+      if owed > 0 then
+        owed = owed - 1
+        if off >= 0x4000 and off < 0xC000 then
+          _G.__lagged = _G.__lagged + 1
+          return held                       -- what the cart still drives
+        end
+        return
+      end
+      if off >= 0x4000 and off < 0xC000 then
+        held = data
+        if off >= 0xBFC0 then switch(off) end
+      end
+    end),
+    -- (no R/W on the edge: a store there is a read to the cart)
+    mem:install_write_tap(0x0000, 0xFFFF, "cartlagw", function(off, data)
+      if owed > 0 then owed = owed - 1
+      elseif off >= 0xBFC0 and off < 0xC000 then switch(off) end
+    end) }
 end
 if _G.__a52sim then return end
 _G.__a52sim = emu.add_machine_frame_notifier(function()
@@ -334,6 +380,7 @@ _G.__a52sim = emu.add_machine_frame_notifier(function()
       i = i + 1
     end
   end
+  if _G.__lagged ~= nil then print("CARTLAG " .. _G.__lagged .. " stale reads") end
   manager.machine:exit()
 end)
 """ % (out, SECS))
@@ -360,7 +407,7 @@ end)
     env.setdefault("SDL_VIDEODRIVER", "dummy")
     r = subprocess.run(cmd, cwd=MAME, capture_output=True, text=True, timeout=SECS + 300, env=env)
     for line in r.stdout.splitlines():
-        if line.startswith(("PEEK", "SNAP", "PC ", "PAD", "WATCH", "WCOUNT", "SWAPS", "UNTIL", "WPC", "[LUA")):
+        if line.startswith(("PEEK", "SNAP", "PC ", "PAD", "WATCH", "WCOUNT", "SWAPS", "UNTIL", "WPC", "CARTLAG", "[LUA")):
             print(line)
     if r.returncode:
         print(r.stdout[-2000:], r.stderr[-2000:])

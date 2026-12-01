@@ -15,7 +15,10 @@ Over every code segment, in its own bank:
   - no read of the mailbox's hotspots ($B500-$B7FF) but the lib's
     (fuji_atari5200_go.o), and none indexed from a base that isn't
     page-aligned;
-  - no read of the bank switch ($BFC0-$BFFF) but bank.o's and the crt0's;
+  - no read of the bank switch ($BFC0-$BFFF) at all: the real cart takes
+    about a microsecond to switch and serves nothing meanwhile, so an
+    opcode fetched from ROM right after the read is a stale byte. bank.s
+    switches from RAM (DATA's far_sw, the chain's stubs: not checked);
   - no JMP ($xxFF);
 and in every bank the mailbox and the switch's reads $FF, nothing in the 4
 bytes below $BFC0 (an RTS's dummy read), "FUJI" version 1 kind 4 at $BFE0,
@@ -52,7 +55,7 @@ IDX_READS = {0x7D, 0x3D, 0xDD, 0x5D, 0xFD, 0xBD, 0xBC, 0x1D,
 JMPS = {0x4C, 0x20, 0x6C}
 CORE_SEGS = ("STARTUP", "LOWCODE", "ONCE", "CODE", "CASCODE", "HICODE")
 HOT_MODS = ("fuji_atari5200_go.o",)
-SW_MODS = ("bank.s.o", "crt0.s.o")
+SW_MODS = ()                    # (bank.s switches from RAM)
 
 
 def section(text, title):
