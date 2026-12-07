@@ -398,6 +398,56 @@ func TestSlowClientSkipped(t *testing.T) {
 	}
 }
 
+// An exact client (CAP_EXACT: the 2600) asks for the whole state (R) while a
+// window of bytes is still on its way: those stay in flight, so its credits
+// never run ahead of what was sent. (A re-based count did: on the internet a
+// 2600's credit claimed 80 bytes more than were sent, the server took that
+// for 176 in flight and stopped sending.)
+func TestResyncWithBytesInFlight(t *testing.T) {
+	{
+		s, ck, addr := serve(t)
+		r := s.Room("dev1")
+		c, err := client.Dial(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Hello("dev1", "ANN", client.Atari2600, 0); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond) // the catalog fills the window, unread
+		if err := c.Resync(); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, c, "a seat", func() bool { return c.Commits > 0 && c.Seat() == 0 })
+		c.Act(proto.ActStart)
+		waitFor(t, c, "the shop", func() bool { return c.State[proto.OffPhase] == proto.PhShop })
+		for i := 0; i < 120; i++ {
+			ck.add(time.Second / 60)
+			s.Update()
+			if _, err := c.Poll(2 * time.Millisecond); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i := 0; i < 20; i++ {
+			if _, err := c.Poll(5 * time.Millisecond); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var sent uint8
+		r.mu.Lock()
+		for k := range r.conns {
+			k.mu.Lock()
+			sent = k.sent
+			k.mu.Unlock()
+		}
+		r.mu.Unlock()
+		if sent != c.Taken {
+			t.Fatalf("the server counts %d bytes sent, the client took %d", sent, c.Taken)
+		}
+		c.Close()
+	}
+}
+
 // An Atari and an Intellivision in one room: each gets its own shape (one
 // held, one not), and both fields match after the game.
 func TestMixedRoom(t *testing.T) {

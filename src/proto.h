@@ -15,6 +15,7 @@
 #define MAX_TALK           40
 #define HELLO_WATCH        1
 #define CAP_HOLD           1
+#define CAP_EXACT          2
 #define PLAT_ATARI         1
 #define PLAT_INTV          2
 #define PLAT_ASTROCADE     3

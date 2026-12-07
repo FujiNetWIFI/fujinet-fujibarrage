@@ -12,6 +12,7 @@
 	defc MAX_TALK = 40
 	defc HELLO_WATCH = 1
 	defc CAP_HOLD = 1
+	defc CAP_EXACT = 2
 	defc PLAT_ATARI = 1
 	defc PLAT_INTV = 2
 	defc PLAT_ASTROCADE = 3

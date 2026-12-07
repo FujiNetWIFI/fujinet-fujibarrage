@@ -53,6 +53,9 @@ func (c Caps) Key() string {
 // Hold says whether the client pauses its link while a segment plays.
 func (c Caps) Hold() bool { return c.Flags&proto.CapHold != 0 }
 
+// Exact: the client's credit counts every byte sent (CAP_EXACT).
+func (c Caps) Exact() bool { return c.Flags&proto.CapExact != 0 }
+
 // ParseHello reads the capability bytes of a HELLO payload.
 func ParseHello(p []byte) (Caps, error) {
 	if len(p) < proto.HelloLen {

@@ -57,7 +57,9 @@ const HelloWatch = 1 // watch, never take a seat
 
 // Capability flags (HELLO byte 28).
 const (
-	CapHold = 1 // pause the link while a segment plays: send it whole, then hold
+	CapHold  = 1 // pause the link while a segment plays: send it whole, then hold
+	CapExact = 2 // counts every byte the stream delivers, so an R or a D moves
+	//              no count: what is still on its way stays in flight
 )
 
 // Platform ids (HELLO byte 29): for the logs and the lobby only.
@@ -489,7 +491,7 @@ var cdefs = []struct {
 	{"NAME_LEN", NameLen}, {"ROOM_LEN", RoomLen}, {"SEATS", Seats}, {"NO_SEAT", NoSeat},
 	{"WORLD_W", WorldW}, {"WORLD_H", WorldH}, {"ROOM_REC", RoomRec}, {"HELLO_LEN", HelloLen},
 	{"MAX_TALK", MaxTalk},
-	{"HELLO_WATCH", HelloWatch}, {"CAP_HOLD", CapHold}, {"PLAT_ATARI", PlatAtari}, {"PLAT_INTV", PlatIntv}, {"PLAT_ASTROCADE", PlatAstrocade},
+	{"HELLO_WATCH", HelloWatch}, {"CAP_HOLD", CapHold}, {"CAP_EXACT", CapExact}, {"PLAT_ATARI", PlatAtari}, {"PLAT_INTV", PlatIntv}, {"PLAT_ASTROCADE", PlatAstrocade},
 	{"PLAT_APPLE2", PlatApple2}, {"PLAT_COCO", PlatCoco}, {"PLAT_COCO3", PlatCoco3}, {"PLAT_ADAM", PlatAdam}, {"PLAT_ATARI5200", PlatAtari5200},
 	{"PLAT_MSDOS", PlatMsdos}, {"PLAT_MSDOS_VGA", PlatMsdosVga}, {"PLAT_ARCADIA", PlatArcadia}, {"PLAT_H89", PlatH89}, {"PLAT_SMS", PlatSms}, {"PLAT_NES", PlatNes}, {"PLAT_CHANNELF", PlatChannelF}, {"PLAT_ATARI7800", PlatAtari7800}, {"PLAT_STUDIO2", PlatStudio2}, {"PLAT_COLECO", PlatColeco}, {"PLAT_ATARI2600", PlatAtari2600},
 	{"SC_HELLO", SCHello}, {"SC_ROOMS", SCRooms}, {"SC_ACT", SCAct}, {"SC_DONE", SCDone},

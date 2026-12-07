@@ -191,11 +191,11 @@ var Coleco = project.Caps{FieldW: 256, FieldH: 168, Par: 73, Hz: 60, TankW: 7, T
 // from the FujiNet cart's planes; the tanks are the two players, the shells
 // the two missiles. A path buffer of the cart (256 bytes) holds a segment.
 var Atari2600 = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 60, TankW: 2, TankH: 3, Buf: 256,
-	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold, Plat: proto.PlatAtari2600}
+	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold | proto.CapExact, Plat: proto.PlatAtari2600}
 
 // Atari2600Pal is the same on a 50 Hz console.
 var Atari2600Pal = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 50, TankW: 2, TankH: 3, Buf: 256,
-	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold, Plat: proto.PlatAtari2600}
+	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold | proto.CapExact, Plat: proto.PlatAtari2600}
 
 // Hello sits down in room as name, with these capabilities.
 func (c *Client) Hello(room, name string, caps project.Caps, flags byte) error {

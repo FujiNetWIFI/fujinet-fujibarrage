@@ -257,7 +257,11 @@ func (c *conn) frame(typ byte, p []byte) bool {
 		}
 		c.mu.Lock()
 		c.last, c.q = nil, nil
-		c.sent, c.taken = p[0], p[0]
+		if c.caps.Exact() {
+			c.taken = p[0] // (what is still on its way stays in flight)
+		} else {
+			c.sent, c.taken = p[0], p[0]
+		}
 		if p[1] == 0xFF || int(p[1]) != c.tv {
 			c.tv, c.have = -1, nil
 		}
@@ -310,10 +314,14 @@ func (c *conn) done3(sid byte, seg int, taken byte) {
 	defer r.mu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.sent != taken && debug {
-		log.Printf("stream %s: %d bytes lost over the hold", c.nc.RemoteAddr(), c.sent-taken)
+	if c.caps.Exact() {
+		c.taken = taken
+	} else {
+		if c.sent != taken && debug {
+			log.Printf("stream %s: %d bytes lost over the hold", c.nc.RemoteAddr(), c.sent-taken)
+		}
+		c.sent, c.taken = taken, taken
 	}
-	c.sent, c.taken = taken, taken
 	c.hold = false
 	g := r.g
 	if sid == 0 || g.Shot == nil || sid != g.Shot.SID || seg != c.seg || c.played == sid {

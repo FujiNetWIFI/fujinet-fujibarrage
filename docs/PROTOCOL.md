@@ -55,7 +55,7 @@ client reports how many bytes it has taken from its receive ring, mod 256
 | 23-24 | its tank sprite, width and height in pixels |
 | 25-26 | script buffer, bytes (128 or more) |
 | 27 | colour objects it shows in a band (0: any) |
-| 28 | capabilities: 1 `CAP_HOLD` (pause the link while a segment plays) |
+| 28 | capabilities: 1 `CAP_HOLD` (pause the link while a segment plays), 2 `CAP_EXACT` (the client's credit counts every byte the stream delivers) |
 | 29 | platform id |
 
 ### Actions
@@ -164,6 +164,14 @@ The client then:
 `D` re-baselines the credit count, so bytes lost across the pause do not
 shrink the window. A client without `CAP_HOLD` keeps its link up while it
 plays; it too gets the next segment only after its `D`.
+
+`R` re-baselines it too, to the client's `taken`, and that is wrong when
+bytes are still on their way: they arrive after the `R`, the client counts
+them, and its credit claims more than the server sent (a 2600 on the
+internet, which sends `R` on every screen change, claimed 80 bytes more; the
+server took that for 176 in flight and sent nothing again). A `CAP_EXACT`
+client counts every byte the stream delivers, those it drops too, so for it
+`R` and `D` only set `taken`: the server's count of what it sent stands.
 
 #### Playing a segment
 
