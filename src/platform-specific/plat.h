@@ -7,6 +7,7 @@
 void plat_init(void);
 void plat_quit(void);
 void plat_reboot(void);         /* boot the disk again */
+uint8_t plat_back(void);        /* (BACK_ROOMS) the menu: 1 if a room was just left */
 
 /* Jiffies since boot (60 a second; a 50 Hz machine counts every fifth twice). */
 extern uint16_t frame_count;

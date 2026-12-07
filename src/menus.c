@@ -179,7 +179,12 @@ uint8_t room_list(void)
             scr_text(5 + i * 2, 30, b);
         }
     }
+#ifdef QUIT_ROOMS
+    centre(21, TXT_JOIN_HINT);
+    centre(23, QUIT_HINT);
+#else
     centre(22, TXT_JOIN_HINT);
+#endif
     scr_show();
     for (;;) {
         for (i = 0; i < n; ++i)
@@ -197,6 +202,12 @@ uint8_t room_list(void)
 #ifdef ONE_PROGRAM
         if (ev_key == KEY_ESC)
             return 0;                   /* back to the title, where ESC quits */
+#endif
+#ifdef QUIT_ROOMS
+        if (ev_key == KEY_ESC) {
+            net_close();
+            plat_quit();
+        }
 #endif
         if (ev_btn) {
             memset(srv_table, 0, sizeof(srv_table));

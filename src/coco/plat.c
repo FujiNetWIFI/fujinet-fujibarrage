@@ -23,6 +23,7 @@
 #include "game.h"
 #include "input.h"
 #include "plat.h"
+#include "fujinet-fuji.h"
 #include "sound.h"
 #include "scr.h"
 #include "nstrans.h"
@@ -220,7 +221,7 @@ void plat_init(void)
     video_init();
     snd_init();
     input_init();
-    if (coco_asked != COCO_ASKED) {     /* power-on: the colours not known yet */
+    if (!COCO_WARM()) {                 /* power-on: the colors not known yet */
         coco_swap = 0;
 #ifndef TEST_SCENES                     /* (the rigs set the colours themselves) */
         video_question();
@@ -233,14 +234,18 @@ void plat_init(void)
 #endif
 }
 
+/* the lobby, by a cold start */
 void plat_quit(void)
 {
+    fuji_set_boot_mode(FUJI_BOOT_MODE_LOBBY);
     asm {
         orcc    #$50
         clr     $0071           ; cold start
-#ifndef COCO3
-        sta     $FFDE           ; ROM back in
+#ifdef COCO3
+        lda     #$3F            ; slot 7: the block BASIC has there
+        sta     $FFA7
 #endif
+        sta     $FFDE           ; ROM back in: the reset code is in it
         jmp     [$FFFE]
     }
 }
@@ -337,10 +342,28 @@ uint8_t xload(void)
     return chain(MENU_FILE);
 }
 
-/* "boot the disk again": the game, which goes to the menu if no room is set */
+#ifdef MENU
+/* the game, with the room set */
 void plat_reboot(void)
 {
     nst_close();
     chain(GAME_FILE);
     plat_quit();                /* (not on this disk) */
 }
+
+uint8_t plat_back(void)
+{
+    if (coco_asked != COCO_BACK)
+        return 0;
+    coco_asked = COCO_ASKED;
+    return 1;
+}
+#else
+/* a room left: the menu, at its rooms */
+void plat_reboot(void)
+{
+    coco_asked = COCO_BACK;
+    xload();
+    plat_quit();                /* (not on this disk) */
+}
+#endif

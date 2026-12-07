@@ -40,7 +40,8 @@ static void sam_set(void)
 
 void video_init(void)
 {
-    memset(SCREEN, 0, 6144);
+    if (!COCO_WARM())                   /* (the other program's message stays up) */
+        memset(SCREEN, 0, 6144);
     sam_set();
     PIA1B = (PIA1B & 0x07) | 0xF8;      /* graphics, RG6, CSS 1 (black and buff) */
 #ifdef VIDEO_CARD

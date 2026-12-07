@@ -6,9 +6,9 @@
 #include <stdint.h>
 
 /* the direct page the player and the field engines keep their variables
- * in ($0E00-$0EFF: src/6809/dp.inc); the link's ring is the page after */
+ * in ($0E00-$0EFF: src/6809/dp.inc); the link's ring is the page after
+ * (src/coco/fixed.asm) */
 #define DP_PAGE   0x0E
-#define NST_RING  ((uint8_t *)0x0F00)
 
 /* bank.c */
 const char *bank_init(void);        /* all RAM, the high core (and art) loaded; 0 or a message */
@@ -22,6 +22,8 @@ extern uint8_t kb_q[8], kb_head, kb_tail;
 extern uint8_t coco_swap;           /* CoCo 1/2: the artifact phase swapped; CoCo 3: composite */
 extern uint16_t coco_asked;         /* COCO_ASKED: the question was answered (src/coco/fixed.asm) */
 #define COCO_ASKED 0xC33C
+#define COCO_BACK  0xC33D           /* answered, and the game just left a room (plat_back) */
+#define COCO_WARM() ((coco_asked | 1) == COCO_BACK)     /* the other program loaded this one */
 
 /* the machine's display (src/coco2/video.c, src/coco3/video.c) */
 void video_init(void);
@@ -46,6 +48,10 @@ void snd_mute_toggle(void);
 #define MMU7 (*(volatile uint8_t *)0xFFA7)
 #define ROM_BLOCK 0x3E              /* slot 6's own block: the Disk ROM's copy (DriveWire) */
 #define ART_BLOCK 0x37              /* slot 7: the art, palettes, patterns, sound tables */
+/* after a bus call: the bit-banger FujiDOS leaves slot 7 at $3F (512K) */
+#define ART_BACK() (MMU7 = ART_BLOCK)
+#else
+#define ART_BACK()
 #endif
 
 #endif

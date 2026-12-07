@@ -79,6 +79,12 @@ static void start(uint8_t k, const uint8_t *p)
     if (!p)
         return;
     fx_vo[k] = k ? 2 : mu_on ? 2 : 0;
+#ifdef COCO3
+    if (mu_on) {                        /* three tones are more edges than the timer's IRQ can make */
+        quiet(0);
+        quiet(1);
+    }
+#endif
     fx_p[k] = p;
     fx_next(k);
 }
@@ -197,6 +203,10 @@ static void mu_step(uint8_t ch)
     ++mu_p[ch];
     code = (uint8_t)w & 0x7F;
     v = (uint8_t)(w >> 7) & 15;
+#ifdef COCO3
+    if (fx_p[0])                        /* (a cue: the tune quiet under it) */
+        code = 0;
+#endif
     if (code >= NOISE0)
         eng_voice(ch, mus_nz[code - NOISE0], vol_lin[v], 1);
     else if (code)

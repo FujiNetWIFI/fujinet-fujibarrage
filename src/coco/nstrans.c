@@ -11,8 +11,10 @@
  * commands in order and keeps a reply until it is asked for, so a command
  * and the fetch of its reply go out together (dw_call). The status (bytes
  * waiting) is asked at most every POLL_EVERY jiffies, at once again while a
- * read left bytes behind. If an answer doesn't come, the FujiNet is asked
- * "ready?" (bus_ready) and the call is tried again next time.
+ * read left bytes behind. Where the FujiNet has a proceed line it is asked
+ * only when the line says so, or after POLL_QUIET jiffies without. If an
+ * answer doesn't come, the FujiNet is asked "ready?" (bus_ready) and the
+ * call is tried again next time.
  *
  * The bytes go into a ring; nst_frame takes them up to a frame's end, then
  * undoes the COBS and checks the Fletcher sum (as src/atari/nstream.s
@@ -23,7 +25,9 @@
 #include "cocoplat.h"
 #include "nstrans.h"
 #include "plat.h"
+#include "sound.h"
 #include "fujinet-network.h"
+#include "fujinet-commands.h"
 
 /* fujinet-lib's DriveWire (through the Disk ROM's vectors) */
 unsigned char dwread(unsigned char *s, int l);
@@ -37,6 +41,9 @@ void bus_ready(void);
 #ifndef POLL_EVERY
 #define POLL_EVERY 3
 #endif
+#define POLL_QUIET 30           /* with proceed: ask anyway after this long */
+#define PROCEED_MISSES 3        /* unannounced bytes in a row: proceed is given up */
+#define PROCEED_RATE 8          /* the line toggles every 2 * this ms while bytes wait */
 #define FMAX 136                /* an encoded frame, at most */
 #define OMAX 64                 /* a frame we send, at most */
 #define RMAX 128                /* bytes read at a time, at most */
@@ -47,10 +54,12 @@ uint8_t nst_taken;
 static char dev[72];
 static uint8_t unit;                    /* the N: unit */
 static uint8_t dwq[10];
-uint8_t nst_ring[256], nst_rhead, nst_rtail;
+extern uint8_t nst_ring[];              /* a page: fixed.asm */
+uint8_t nst_rhead, nst_rtail;
 uint8_t nst_dlen, nst_drem, nst_dzero, nst_dbad;  /* the frame being decoded (nsta.asm) */
 static uint8_t obuf[OMAX], olen, oover; /* the frame being sent */
 static uint8_t is_open, lost, garbled, more, held;
+static uint8_t proceed, misses;
 static uint16_t polled;
 
 /* An N: command (its aux, big-endian as the CoCo is; a write's data after
@@ -71,10 +80,12 @@ static uint8_t dw_call(uint8_t cmd, uint16_t aux, uint8_t *data, uint8_t fetch, 
     if (data)
         dwwrite(data, (int)aux);
     dwwrite(dwq + 5, 5);
-    if (dwread(reply, (int)len))
-        return 1;
-    bus_ready();
-    return 0;
+    cmd = dwread(reply, (int)len);
+    if (!cmd)
+        bus_ready();
+    ART_BACK();
+    snd_gate(1);                /* the bit-banger's DWWrite turns the sound off */
+    return cmd;
 }
 
 /* bytes waiting, or 0; sets lost when the socket is closed */
@@ -92,6 +103,13 @@ static uint16_t waiting(void)
     return bw;
 }
 
+/* a cue plays out first: a bit-banger can't sound through a long bus call */
+static void cue_out(void)
+{
+    while (snd_busy())
+        frame_wait();
+}
+
 uint8_t nst_open(const char *host, uint16_t port)
 {
     char *p = dev;
@@ -99,6 +117,7 @@ uint8_t nst_open(const char *host, uint16_t port)
     uint8_t n;
     char num[6];
     uint8_t sr[4];
+    cue_out();
     nst_close();
     while (*s)
         *p++ = *s++;
@@ -116,17 +135,27 @@ uint8_t nst_open(const char *host, uint16_t port)
     nst_rhead = nst_rtail = nst_dlen = nst_drem = nst_dzero = nst_dbad = 0;
     olen = oover = lost = garbled = more = held = 0;
     nst_taken = 0;
-    if (network_init() != FN_ERR_OK)
-        return 0;
-    unit = network_unit(dev);
-    if (network_open(dev, OPEN_MODE_RW, OPEN_TRANS_NONE) != FN_ERR_OK)
+    snd_gate(0);                /* quiet while the socket opens */
+    n = network_init();
+    if (n == FN_ERR_OK) {
+        unit = network_unit(dev);
+        n = network_open(dev, OPEN_MODE_RW, OPEN_TRANS_NONE);
+    }
+    ART_BACK();
+    snd_gate(1);
+    if (n != FN_ERR_OK)
         return 0;
     /* a failed open answers fine here: the status tells */
     if (!dw_call('S', 0, 0, DW_GET_RESPONSE, sr, 4) || !sr[2]) {
         network_close(dev);
+        ART_BACK();
         return 0;
     }
     is_open = 1;
+    misses = 0;
+    proceed = network_has_proceed();
+    if (proceed)
+        dw_call(NETCMD_SET_INT_RATE, PROCEED_RATE << 8 | PROCEED_RATE, 0, DW_SEND_ERROR, sr, 1);
     polled = frame_count;
     nst_put(0);                 /* ends whatever came before: our first frame is clean */
     return 1;
@@ -136,7 +165,9 @@ void nst_close(void)
 {
     if (is_open) {
         is_open = 0;
+        cue_out();
         network_close(dev);
+        ART_BACK();
     }
 }
 
@@ -163,16 +194,31 @@ void nst_put(uint8_t c)
 /* Fill the ring from the socket (a status, then a read if bytes wait). */
 static void poll(void)
 {
-    static uint8_t tmp[RMAX];
+    uint8_t *tmp = (uint8_t *)0x0600;  /* DECB's disk buffer (bank.c is done with it) */
     uint16_t bw;
-    uint8_t room, n, i;
-    if (!is_open || held || (!more && (uint16_t)(frame_count - polled) < POLL_EVERY))
+    uint8_t room, n, i, told = more;
+    uint16_t since = frame_count - polled;
+    if (!is_open || held)
         return;
+    if (!more) {
+        if (proceed) {
+            if (network_proceed())
+                told = 1;
+            else if (since < POLL_QUIET)
+                return;
+        } else if (since < POLL_EVERY) {
+            return;
+        }
+    }
     polled = frame_count;
     more = 0;
     bw = waiting();
     if (!bw)
         return;
+    if (told)
+        misses = 0;
+    else if (proceed && ++misses >= PROCEED_MISSES)
+        proceed = 0;
     room = 255 - (uint8_t)(nst_rhead - nst_rtail);
     if (room > RMAX)
         room = RMAX;
@@ -219,6 +265,8 @@ void nst_pause(void)
 
 void nst_resume(void)
 {
+    ART_BACK();
+    snd_gate(1);
 }
 
 /* a script plays: no status asked till it is over */

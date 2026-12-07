@@ -13,6 +13,7 @@
  */
 #include <string.h>
 #include "game.h"
+#include "layout.h"
 #include "scr.h"
 #include "input.h"
 #include "plat.h"
@@ -210,7 +211,10 @@ int main(void)
 {
     plat_init();
     appkey_load();
-    title();
+#ifdef BACK_ROOMS
+    if (!plat_back())
+#endif
+        title();
     if (!my_name[0]) {
         name_entry();
         appkey_save_name();
