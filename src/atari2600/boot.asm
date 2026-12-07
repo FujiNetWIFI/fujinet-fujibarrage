@@ -47,6 +47,12 @@ BW0:    bit     TIMINT
 NOCART: lda     #$44            ; no cartridge answering: a red screen
         sta     COLUBK
         jmp     NOCART
+        IF      TEST
+COLD0:  lda     #ENCOLD         ; (TEST: the offline scene, no server)
+        sta     MENT
+        lda     #BKTEST
+        jmp     MGOTO
+        ELSE
 ; the socket survives a console RESET too: close it (none open is fine)
 COLD0:  lda     #NETDEV
         sta     FNDEV
@@ -56,6 +62,7 @@ COLD0:  lda     #NETDEV
         sta     FNNPR
         jsr     FNBEG
         jsr     BGO
+        ENDIF
 ; the path buffers survive a console RESET: empty all four
         ldx     #FP_SEL0
 COLD2:  txa

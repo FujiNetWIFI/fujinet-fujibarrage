@@ -35,7 +35,7 @@ sed -n 's/^#define \([A-Z_0-9]*\) *\([0-9][0-9]*\)$/\1 EQU \2/p' src/proto.h > "
 # or a sibling with a link
 assemble() {   # NAME
     ( cd "$SRC" && "$AS" -q -L -i . -i "$ROOT/$OUT" ${PAL:+-D PAL=1} ${SHELLX:+-D SHELLX=$SHELLX} \
-        ${DEVROOMS:+-D DEVROOMS=$DEVROOMS} "$1.asm" )
+        ${DEVROOMS:+-D DEVROOMS=$DEVROOMS} ${TEST:+-D TEST=$TEST} "$1.asm" )
     mv "$SRC/$1.p" "$OUT/$1.p"
     mv -f "$SRC/$1.lst" "$OUT/$1.lst"
 }
@@ -48,7 +48,7 @@ tail -1 "$OUT/tail.inc" | sed 's/^; */  tail: /'
 # the field bank first: the jobs (and the spike's scene) need its seam
 # variants' addresses
 assemble field
-python3 tools/a26/mktail.py "$OUT/field.lst" "$(cat "$OUT/varnames.txt"),P0SHP,P0S0,P0S1,P0S2" | grep -v '^;' > "$OUT/fieldsyms.inc"
+python3 tools/a26/mktail.py "$OUT/field.lst" "$(cat "$OUT/varnames.txt"),P0SHP,P0S0,P0S1,P0S2,P0S3" | grep -v '^;' > "$OUT/fieldsyms.inc"
 if false; then        # (the M0 spike's canned scene: src/atari2600/spike.asm, gone after M1)
     SCENE=${SCENE:-$OUT/rv}
     if [ ! -f "$SCENE/shot1.px" ]; then
@@ -61,7 +61,20 @@ else
     BOOT=boot
 fi
 
-BANKS="$BOOT field terrain net netdec screens play jobs - - - - - - -"
+# TEST=1: bank 14 plays a refview fixture offline ($OUT/fixture.inc: weapon 0
+# at seed 5 unless FIXTURE names another; tools/a26sim/refcheck.py swaps it)
+TESTBANK=-
+if [ -n "${TEST:-}" ]; then
+    TESTBANK=test
+    if [ -n "${FIXTURE:-}" ]; then
+        python3 tools/a26/mkfix.py "$FIXTURE" "$OUT/fixture.inc"
+    elif [ ! -f "$OUT/fixture.inc" ]; then
+        ( cd server && go run ./cmd/refview -w 40 -h 80 -par 218 -buf 256 -tankw 2 -tankh 3 \
+            -plat 19 -shots 1 -seed 5 -weapon 0 -fixture-asm "$ROOT/$OUT/fixture.raw" -out "$ROOT/$OUT/rv" >/dev/null )
+        python3 tools/a26/mkfix.py "$OUT/fixture.raw" "$OUT/fixture.inc"
+    fi
+fi
+BANKS="$BOOT field terrain net netdec screens play jobs player - - - - - $TESTBANK"
 parts=(); lsts=()
 for b in $BANKS; do
     [ "$b" = "-" ] && b=stub

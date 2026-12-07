@@ -23,9 +23,18 @@ PE_A:   jsr     DIRECT
         jsr     FIELDUI
         lda     INCUR
         sta     INPREV
-        lda     #ENWORK         ; on to the link
+        lda     #ENWORK         ; on to the player (a segment), or the link
         sta     MENT
-        lda     #BKNET
+        IF      TEST
+        lda     #BKTEST         ; (TEST: the offline scene's step first)
+        jmp     MGOTO
+        ENDIF
+        lda     LF2
+        and     #LF_PLAY|LF_PNEW
+        beq     PE_N
+        lda     #BKPLYR
+        jmp     MGOTO
+PE_N:   lda     #BKNET
         jmp     MGOTO
 RESTART: lda    #ENCOLD
         sta     MENT
@@ -343,10 +352,16 @@ RO9:    rts
 FIELDUI: lda    MSCR
         cmp     #SN_FIELD
         bne     FU9
-        lda     RFLAGS
-        and     #RF_LOAD|RF_JOBS
+        lda     RFLAGS          ; (blank pictures coming: nothing to show on)
+        and     #RF_LOAD
         bne     FU9
-        jsr     AIM
+        lda     RFLAGS
+        and     #RF_JOBS
+        beq     FU0
+        lda     PHASE           ; (a shot leaves the jobs for after it)
+        cmp     #PH_SHOT
+        bne     FU9
+FU0:    jsr     AIM
         lda     RFLAGS
         and     #RF_HUD
         beq     FU9

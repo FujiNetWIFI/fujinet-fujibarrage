@@ -300,6 +300,8 @@ P0SHAPES = [
     [0b00000111, 0b00111110, 0b01111110],   # 0: barrel right, low
     [0b00000110, 0b00111100, 0b01111110],   # 1: barrel up-right
     [0b00011000, 0b00111100, 0b01111110],   # 2: barrel up
+    # 3: a fireball (FSETUP's SHOTS: double or quad width, 12 rows)
+    [0x18, 0x3C, 0x7E, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x7E, 0x3C, 0x18],
 ]
 P0H = len(P0SHAPES[0])
 PAD = FROWS + 2

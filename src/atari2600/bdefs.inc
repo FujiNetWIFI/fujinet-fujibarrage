@@ -19,6 +19,8 @@ BKDEC   EQU     4               ; frames in: the decoder and the state
 BKSCR   EQU     5               ; the text screens
 BKPLAY  EQU     6               ; input, sound, the screens' logic
 BKJOBS  EQU     7               ; player 1's jobs and the tanks' marks
+BKPLYR  EQU     8               ; the shot player
+BKTEST  EQU     14              ; (TEST builds) the offline scenes
 NBANKS  EQU     15
 
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
@@ -34,7 +36,7 @@ ENTALL  EQU     6               ; the terrain bank: every unit of a request, now
 ENBLANK EQU     7               ; a display bank: the blank first frame's set-up is done
 ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (units, FSETUP)
 ENLOAD  EQU     9               ; the terrain bank: a blank picture's work (jobs, units)
-ENUNIT  EQU     10              ; the terrain bank: the overscan's units
+ENUNIT  EQU     10              ; the terrain bank: the overscan's units (a shot)
 ; MRET = (bank << 4) | entry code: where a work bank hands back to
 
 ; ---------------- persistent zero page ----------------
@@ -93,11 +95,38 @@ ZPC     SET     ZPC+size
         VAR     ZTERR,8         ; the terrain unit's request
 ; the decoder between frames, overlaid by the shot player while a segment
 ; plays (the link is held then: nothing arrives)
-        VAR     ZPLAY,36
+        VAR     ZPLAY,39
 PERSIST EQU     ZPC
-; the shot player's cells (M3) that the link reads: the segment to ack
-DSID    EQU     ZPLAY+34
-DSEG    EQU     ZPLAY+35
+; the segment to ack (the decoder's, kept by the player)
+DSID    EQU     ZPLAY+37
+DSEG    EQU     ZPLAY+38
+; the shot player's cells (player.asm), valid while LF_PLAY: two tracks
+; (X, Y 12.12, VX, VY: 24-bit, little-endian; N = steps left + 1, 0 off;
+; their AX/AY in the planes), the script's cursor and clock, a fireball, a
+; flash, the talk's time. Saved to PB_SAVE between a shot's segments.
+TRKSZ   EQU     13
+T0X     EQU     ZPLAY+0
+T0Y     EQU     ZPLAY+3
+T0VX    EQU     ZPLAY+6
+T0VY    EQU     ZPLAY+9
+T0N     EQU     ZPLAY+12
+T1X     EQU     ZPLAY+13
+T1Y     EQU     ZPLAY+16
+T1N     EQU     ZPLAY+25
+PPC     EQU     ZPLAY+26        ; the next script byte (PB_SCRIPT)
+PWAIT   EQU     ZPLAY+27        ; frames until the ops run (0: 256)
+PBEH    EQU     ZPLAY+28        ; frames the script is behind the clock
+PFL     EQU     ZPLAY+29        ; PL_*
+FBX     EQU     ZPLAY+30        ; the fireball: its colour clock (player 0),
+FBY     EQU     ZPLAY+31        ;   its top row,
+FBS     EQU     ZPLAY+32        ;   NUSIZ0,
+FBN     EQU     ZPLAY+33        ;   frames left (0: none)
+FLC     EQU     ZPLAY+34        ; a flash: its colour,
+FLN     EQU     ZPLAY+35        ;   frames left
+TKN     EQU     ZPLAY+36        ; the talk's frames left (then the HUD again)
+PSAVEN  EQU     37              ; saved: ZPLAY+0..36
+PL_MID  EQU     $01             ; a frame's ops are under way
+PL_SET  EQU     $02             ; a SETTLE's columns are being written
 ; the decoder's cells
 RPOS    EQU     ZPLAY+0         ; the next reply byte
 RLEFT   EQU     ZPLAY+1         ; reply bytes still to decode
@@ -160,16 +189,21 @@ CBC     EQU     POOL+29
         ERROR   "the zero page overruns the stack"
         ENDIF
 POOLFREE EQU    POOLEND-POOL-31 ; (bytes the pool has beyond its users: the ledger)
+        IF      ZPLAY+39 <> POOL
+        ERROR   "the player's cells and the pool disagree"
+        ENDIF
 
 ; the terrain unit (terrain.asm): the request, persistent (ZTERR) ...
 TBUF    EQU     ZTERR+0         ; FP_SELn: the path buffer holding the entries
 TCUR    EQU     ZTERR+1         ; its offset of the next entry byte
-TWIN    EQU     ZTERR+2         ; the offset the plane window holds ($FF: none)
+TWIN    EQU     ZTERR+2         ; the offset the plane window holds (> WINMAX:
+                                ;   none; the player reads PB_SCRIPT through it)
 TCOL    EQU     ZTERR+3         ; the next column
 TEND    EQU     ZTERR+4         ; one past the last
-TPN     EQU     ZTERR+5         ; a long entry: its pairs left,
-TPC     EQU     ZTERR+6         ;   this chunk's,
-TLAST   EQU     ZTERR+7         ;   and the end row of its last pair
+TROW    EQU     ZTERR+5         ; a column written in slices (SPASS): $80 |
+                                ;   the next row (0: its first slice)
+TBEND   EQU     ZTERR+6         ;   and the end of the rows it changes
+TRES    EQU     ZTERR+7         ; ticks SPASS's caller keeps for after it
 ; ... and a unit's scratch (the pool: a unit never overlaps the kernel)
 PP      EQU     POOL+0          ; 2: the plane being rewritten
 TPL     EQU     POOL+2          ; its number 0-5 (= the PF register)
@@ -181,9 +215,13 @@ NEXTR   EQU     POOL+7          ; the next event's row
 EVN     EQU     POOL+8          ; events (row-sorted toggles) in the pass
 YST     EQU     POOL+9          ; the rows the pass writes: YST..YSTOP-1
 YSTOP   EQU     POOL+10
-NEV     EQU     8
+NEV     EQU     6
 EVR     EQU     POOL+11         ; NEV: the rows
-EVM     EQU     POOL+19         ; NEV: the masks toggled there
+EVM     EQU     POOL+17         ; NEV: the masks toggled there
+TPN     EQU     POOL+23         ; a long entry: its pairs left,
+TPC     EQU     POOL+24         ;   this chunk's,
+TLAST   EQU     POOL+25         ;   and the end row of its last pair
+SMSK    EQU     POOL+26         ; a pass's columns that are simple (SIMPLE)
 ; the decoder's fast path (sdec.inc): hop scratch
 DPTR    EQU     POOL+0          ; 2: the encoded frame
 DLEN    EQU     POOL+2          ; decoded bytes left before its sums
@@ -196,6 +234,7 @@ DRUN    EQU     POOL+8
 DBAD    EQU     POOL+21         ; (the spike) frames whose sums failed
 WINB    EQU     102             ; the plane window: plane 0, bytes 102-117
 WINLEN  EQU     16
+WINMAX  EQU     256-WINLEN      ; a window starts at most here (TWIN above: none)
 WIN     EQU     FNTEXT+WINB
 
 ; the link scratch (net.asm): a frame is built in RAW over FNDEV.. (FNBEG
@@ -222,6 +261,15 @@ LF_LIST EQU     $40             ; a T (list rooms) must go out
 LF_BYE  EQU     $80             ; a B must go out
 LF_DONE EQU     $01             ; (in LF2) a D must go out
 LF_AIM  EQU     $02             ; (in LF2) the aim changed: an AIM must go out
+LF_PLAY EQU     $04             ; (in LF2) a segment plays (the player owns ZPLAY)
+LF_PNEW EQU     $08             ; (in LF2) a segment is whole: play it
+LF_LSEG EQU     $10             ; (in LF2) it is the shot's last
+LF_SAVED EQU    $20             ; (in LF2) PB_SAVE holds the player's cells
+LF_SBAD EQU     $40             ; (in LF2) the segment lost a frame: not played
+LF_JOBS2 EQU    $80             ; (in LF2) the jobs' second blank picture is due
+        IFNDEF  TEST
+TEST    EQU     0               ; (1: bank 14 plays a refview fixture offline)
+        ENDIF
         IFNDEF  DEVROOMS
 DEVROOMS EQU    0
         ENDIF
@@ -316,6 +364,17 @@ SWPNB   EQU     1*$80+116       ; the shooter's weapon (plane 1, 116)
 SWPN    EQU     FNTEXT+SWPNB
 OWNEDB  EQU     2*$80+114       ; what I own: a bit an item, 48 (plane 2, 114-119)
 OWNED   EQU     FNTEXT+OWNEDB
+; SIMPLE: byte 81 of each field plane, a bit per column (COLMSK): the column
+; is dirt from some row to the bottom, or none -- a settle then rewrites only
+; the rows between its old and new tops (SPASS). (Bytes 80-83 are no field
+; row, and the HUD's text rows start at 84.)
+SIMB    EQU     81
+; the tracks' AX, AY (the ARC's, as sent: 16-bit, little-endian): planes 4
+; and 5, bytes 124-127
+T0AB    EQU     4*$80+124
+T1AB    EQU     5*$80+124
+T0AX    EQU     FNTEXT+T0AB
+T1AX    EQU     FNTEXT+T1AB
 
 ; ---------------- colours ----------------
 C_TEXT  EQU     $0E
@@ -329,3 +388,4 @@ PB_TERR EQU     FP_SEL3         ; TERRAIN entries (G frames)
 PB_HOST EQU     FP_SEL3         ; (the server's host, until the socket opens)
 PB_NAMES EQU    FP_SEL0         ; the seats' names
 PB_SCRIPT EQU   FP_SEL1         ; the segment being played
+PB_SAVE EQU     FP_SEL3         ; (the player's cells between segments)

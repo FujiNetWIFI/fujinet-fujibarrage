@@ -36,10 +36,11 @@ DENTRY: jsr     DECODE
 
 ; ---------------------------------------------------------------------------
 ; DECODE -- steps while the reply has bytes and the frame has time.
-DECODE: lda     LFLAGS
-        and     #LF_HOLD        ; a segment plays: its frames are done with
-        bne     DC9
-DC1:    lda     RLEFT
+DECODE:
+DC1:    lda     LFLAGS
+        and     #LF_HOLD        ; a segment is whole or plays: nothing comes
+        bne     DC9             ;   now (and the player owns the cells)
+        lda     RLEFT
         beq     DC9
         bit     TIMINT          ; (the latch first: INTIM past zero clears it)
         bmi     DC9
@@ -163,7 +164,13 @@ FE1:    cmp     DH1
 FE2:    cmp     DH2
         bne     FE8
         jmp     FGOOD
-FE8:    lda     LFLAGS          ; a bad frame: the whole state again
+FE8:    lda     DTYP            ; a bad frame: the whole state again (a
+        cmp     #CS_SCRIPT      ;   segment's: all of it, from its start)
+        bne     FE8A
+        lda     LF2
+        ora     #LF_SBAD
+        sta     LF2
+FE8A:   lda     LFLAGS
         ora     #LF_RESYNC
         sta     LFLAGS
         lda     #$FF
@@ -615,12 +622,16 @@ GB4:    cpy     #6
         lda     TCOL            ; the first column: a request waiting?
         cmp     TEND
         bcc     GB5
-        lda     #PB_TERR        ; none: a new one
-        sta     FNRSEL+FH_PATHO
+        lda     #PB_TERR        ; none: a new one (PB_SAVE's buffer: what a
+        sta     FNRSEL+FH_PATHO ;   segment left there goes)
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
+        lda     LF2
+        and     #(~LF_SAVED)&$FF
+        sta     LF2
         lda     #0
         sta     TCUR
+        sta     TROW
         sta     GENT
         lda     #$FF
         sta     TWIN
@@ -658,27 +669,104 @@ GNEW    EQU     DHDR0+5
 GX      EQU     DHDR0+6
 GENT    EQU     DHDR0+7
 
-; S -- a segment's frame: sid, seg, flags, off16, data. M1 does not play
-; scripts: a segment's last frame is acked at once (D).
-SBYTE:  cpy     #1
+; S -- a segment's frame: sid, seg, flags, off16, data. Its data goes into
+; PB_SCRIPT as it comes (off16 0: a new segment; else it must follow what
+; the buffer holds, or the segment is bad until the server sends it again
+; from its start: R). A whole segment (S_LAST_FRAME, sums good, nothing
+; lost) goes to the player (LF_PNEW) and the link holds until its D.
+SBYTE:  cpy     #6
+        bcs     SB6
+        cpy     #1
         bne     SB1
-        sta     DSID
+        sta     SSID
         rts
 SB1:    cpy     #2
         bne     SB2
-        sta     DSEG
+        sta     SSEG
         rts
 SB2:    cpy     #3
-        bne     SB9
+        bne     SB3
         sta     SFLAGS
+        rts
+SB3:    cpy     #4
+        bne     SB4
+        sta     SOFFL
+        rts
+SB4:    sta     SOFFH           ; off16 complete
+        ldx     #PB_SCRIPT
+        stx     FNRSEL+FH_PATHO
+        ldx     #0
+        stx     SOK
+        ora     SOFFL
+        bne     SB5
+        lda     #FP_RST         ; 0: a new segment
+        sta     FNRSEL+FH_PATHO
+        lda     SSID
+        sta     DSID
+        lda     SSEG
+        sta     DSEG
+        lda     LF2
+        and     #(~LF_SBAD)&$FF
+        sta     LF2
+        inc     SOK
+        rts
+SB5:    lda     LF2             ; it must follow
+        and     #LF_SBAD
+        bne     SB9
+        lda     SSID
+        cmp     DSID
+        bne     SBBAD
+        lda     SSEG
+        cmp     DSEG
+        bne     SBBAD
+        lda     SOFFL
+        cmp     FNPLNL
+        bne     SBBAD
+        lda     FNPLNH
+        cmp     SOFFH
+        bne     SBBAD
+        inc     SOK
+        rts
+SBBAD:  lda     LF2             ; a frame of it lost: all of it again
+        ora     #LF_SBAD
+        sta     LF2
+        lda     LFLAGS
+        ora     #LF_RESYNC
+        sta     LFLAGS
 SB9:    rts
+SB6:    ldx     SOK             ; data
+        beq     SB9
+        ldx     #PB_SCRIPT
+        stx     FNRSEL+FH_PATHO
+        sta     FNRSEL+FH_PATHC
+        rts
+SSID    EQU     DHDR0+1
+SSEG    EQU     DHDR0+2
 SFLAGS  EQU     DHDR0+4
+SOFFL   EQU     DHDR0+5
+SOFFH   EQU     DHDR0+6
+SOK     EQU     DHDR0+7
 SDONE:  lda     SFLAGS
         and     #S_LAST_FRAME
         beq     SDN9
-        lda     LF2             ; (M3: the player plays it first)
-        ora     #LF_DONE
+        lda     SOK
+        beq     SDN9
+        lda     LF2
+        and     #LF_SBAD
+        bne     SDN9
+        lda     LF2             ; whole: play it (the link holds till its D)
+        and     #(~LF_LSEG)&$FF
+        ora     #LF_PNEW
         sta     LF2
+        lda     SFLAGS
+        and     #S_LAST_SEG
+        beq     SDN1
+        lda     LF2
+        ora     #LF_LSEG
+        sta     LF2
+SDN1:   lda     LFLAGS
+        ora     #LF_HOLD
+        sta     LFLAGS
 SDN9:   rts
 
         INCLUDE "blit.inc"

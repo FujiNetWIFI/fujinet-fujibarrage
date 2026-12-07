@@ -13,13 +13,27 @@
 P1H     EQU     3               ; a tank's rows
 
         ORG     $1000
-JENTRY: lda     RFLAGS
+JENTRY: lda     LF2             ; the jobs' second half (the tables)?
+        and     #LF_JOBS2
+        beq     JE0
+        jsr     BJSORT
+        jsr     BJTABS
+        lda     LF2
+        and     #(~LF_JOBS2)&$FF
+        sta     LF2
+        jmp     JE1
+JE0:    lda     RFLAGS          ; the first (the marks, the sprite planes)
         and     #RF_JOBS
         beq     JE1
-        jsr     BUILDJOBS
+        jsr     BJSORT
+        jsr     BJMARKS
+        jsr     BJSPR
         lda     RFLAGS
         and     #(~RF_JOBS)&$FF
         sta     RFLAGS
+        lda     LF2
+        ora     #LF_JOBS2
+        sta     LF2
 JE1:    lda     #ENLOAD         ; on to the terrain bank's passes
         sta     MENT
         lda     #BKTERR
@@ -30,40 +44,47 @@ JE1:    lda     #ENLOAD         ; on to the terrain bank's passes
 ; by their top row; each into list A (even frames) if no tank of A is within
 ; 6 rows (3 of tank, 3 of seam), else B; then into the other list too where
 ; it fits (so only tanks that share rows take turns). Then each list's job
-; tables and its sprite plane. A blank picture's work (RF_JOBS).
+; tables and its sprite plane. Blank pictures' work: too much for one
+; (~14K cycles), so two in a row (no kernel between them reads half of it):
+; RF_JOBS sorts, marks and writes the sprite planes, then LF_JOBS2 sorts
+; again and writes the job tables.
 JN      EQU     POOL+0
-JS      EQU     POOL+1          ; 9: the seats, by top
-JL      EQU     POOL+10         ; 9: their lists (1 A, 2 B, 3 both)
+JS      EQU     POOL+1          ; 9: the seats, by top: seat | lists << 4
+JT      EQU     POOL+10         ; 9: their tops
+JLA     EQU     $10             ; (list A's bit in JS, B's is $20)
 BJT     EQU     POOL+19         ; scratch
 BJK     EQU     POOL+20
 BJN     EQU     POOL+21
 BJY     EQU     POOL+22
 BJL     EQU     POOL+23         ; 2: the last top in A, in B (pass 1)
-BUILDJOBS:
-        lda     #0
+BJP     EQU     MKP             ; (the sprite plane's rows: after the marks)
+BJSORT: lda     #0
         sta     JN
         ldx     #9
 BJ1:    cpx     TURN            ; the others: alive, not the shooter
         beq     BJ5
         lda     TX,x
         bpl     BJ5
-        jsr     TOPX
-        sta     BJT
-        ldy     JN              ; insert, sorted by top
+        lda     TY,x            ; its top: y - 3, not under 0
+        sec
+        sbc     #P1H
+        bcs     BJ2
+        lda     #0
+BJ2:    sta     BJT
+        ldy     JN              ; insert, sorted by top (after equal ones)
 BJ3:    dey
         bmi     BJ4
-        lda     JS,y
-        stx     MTMP2
-        tax
-        jsr     TOPX
-        ldx     MTMP2
+        lda     JT,y
         cmp     BJT
         bcc     BJ4
         beq     BJ4
+        sta     JT+1,y
         lda     JS,y
         sta     JS+1,y
         jmp     BJ3
 BJ4:    iny
+        lda     BJT
+        sta     JT,y
         txa
         sta     JS,y
         inc     JN
@@ -79,10 +100,7 @@ BJ5:    dex
         ldy     #0
 BJ6:    cpy     JN
         bcs     BJ8
-        lda     #0
-        sta     JL,y
-        jsr     TOPY
-        sta     BJT
+        lda     JT,y
         sec
         sbc     BJL
         cmp     #P1H+SEAMH
@@ -91,12 +109,13 @@ BJ6:    cpy     JN
         cmp     #JLIST-1
         bcs     BJ7
         inc     BJK
-        lda     BJT
+        lda     JT,y
         sta     BJL
-        lda     #1
-        sta     JL,y
+        lda     JS,y
+        ora     #JLA
+        sta     JS,y
         bne     BJ7Z
-BJ7:    lda     BJT
+BJ7:    lda     JT,y
         sec
         sbc     BJL+1
         cmp     #P1H+SEAMH
@@ -105,31 +124,41 @@ BJ7:    lda     BJT
         cmp     #JLIST-1
         bcs     BJ7Z
         inc     BJN
-        lda     BJT
+        lda     JT,y
         sta     BJL+1
-        lda     #2
-        sta     JL,y
+        lda     JS,y
+        ora     #JLA*2
+        sta     JS,y
 BJ7Z:   iny
         bne     BJ6
 ; pass 2: a tank in one list goes in the other too if it fits there
 BJ8:    ldy     #0
 BJ9:    cpy     JN
         bcs     BJ11
-        lda     JL,y
+        lda     JS,y
+        and     #JLA*3
         beq     BJ10            ; dropped (three share its rows)
-        cmp     #3
+        cmp     #JLA*3
         beq     BJ10
-        eor     #3              ; the other list
+        eor     #JLA*3          ; the other list
         sta     BJT
         jsr     FITS
         bcs     BJ10
-        lda     JL,y
+        lda     JS,y
         ora     BJT
-        sta     JL,y
+        sta     JS,y
 BJ10:   iny
         bne     BJ9
-; the marks: on for a tank in no list, off for the others and the shooter
-BJ11:   ldx     TURN
+BJ11:   rts
+; the marks: off for the dead and the shooter, on for a tank in no list,
+; off for the others
+BJMARKS: ldx    #9
+BJ11Q:  lda     TX,x
+        bmi     BJ11R
+        jsr     MKOFF
+BJ11R:  dex
+        bpl     BJ11Q
+        ldx     TURN
         cpx     #10
         bcs     BJ11A
         jsr     MKOFF
@@ -137,8 +166,11 @@ BJ11A:  ldy     #0
 BJ11B:  cpy     JN
         bcs     BJ11E
         sty     BJN
-        ldx     JS,y
-        lda     JL,y
+        lda     JS,y
+        and     #$0F
+        tax
+        lda     JS,y
+        and     #JLA*3
         bne     BJ11C
         jsr     MKON
         jmp     BJ11D
@@ -146,21 +178,22 @@ BJ11C:  jsr     MKOFF
 BJ11D:  ldy     BJN
         iny
         bne     BJ11B
+BJ11E:  rts
 ; the job tables: five, a plane each, 12 bytes (A's six, B's six)
-BJ11E:  lda     #0
+BJTABS: lda     #0
         sta     BJT             ; the table
 BJ12:   lda     #PB_STAGE
         sta     FNRSEL+FH_PATHO
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
-        lda     #1
-        sta     BJK             ; the list (1 A, 2 B)
+        lda     #JLA
+        sta     BJK             ; the list
 BJ13:   lda     #0
         sta     BJN             ; jobs written
         ldy     #0
 BJ14:   cpy     JN
         bcs     BJ16
-        lda     JL,y
+        lda     JS,y
         and     BJK
         beq     BJ15
         lda     BJN
@@ -183,9 +216,9 @@ BJ16B:  sta     FNRSEL+FH_PATHC
         inc     BJN
         bne     BJ16
 BJ17:   lda     BJK
-        cmp     #2
+        cmp     #JLA*2
         beq     BJ18
-        lda     #2
+        lda     #JLA*2
         sta     BJK
         bne     BJ13
 BJ18:   ldx     BJT             ; the table's plane, bytes 102-113
@@ -208,24 +241,30 @@ BJ18:   ldx     BJT             ; the table's plane, bytes 102-113
         cmp     #5
         bne     BJ12
 ; JX0: each list's first job's clock
-        lda     #1
+        lda     #JLA
         sta     BJK
 BJ19:   ldy     #0
 BJ20:   cpy     JN
         bcs     BJ21
-        lda     JL,y
+        lda     JS,y
         and     BJK
         bne     BJ22
         iny
         bne     BJ20
 BJ21:   lda     #0
         beq     BJ23
-BJ22:   ldx     JS,y
+BJ22:   lda     JS,y
+        and     #$0F
+        tax
         lda     TX,x
         and     #$3F
         jsr     CLOCK
 BJ23:   pha
-        lda     BJK
+        lda     BJK             ; (A $10 -> 0, B $20 -> 1)
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
         lsr     a
         clc
         adc     #(1*$80+114)&$FF
@@ -237,75 +276,93 @@ BJ23:   pha
         ldy     #FB_POKE
         jsr     FBLIT
         lda     BJK
-        cmp     #2
-        beq     BJ24
-        lda     #2
+        cmp     #JLA*2
+        beq     BJ33
+        lda     #JLA*2
         sta     BJK
         bne     BJ19
-; the sprite planes: plane 0 (A) and plane 3 (B), rows 0-79's low nibble:
-; the members in top order, each its three rows of shape
-BJ24:   lda     #1
+BJ33:   rts
+
+; BJSPR -- the sprite planes: plane 0 (A) and plane 3 (B), rows 0-79's low
+; nibble (the high is PF0's, kept): the members in top order, each its three
+; rows of shape
+BJSPR:  lda     #JLA
         sta     BJK
 BJ25:   lda     #PB_STAGE
         sta     FNRSEL+FH_PATHO
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
+        lda     #MT0&$FF
+        ldx     #MT0>>8
+        ldy     BJK
+        cpy     #JLA
+        beq     BJ25A
+        lda     #MT3&$FF
+        ldx     #MT3>>8
+BJ25A:  sta     BJP
+        stx     BJP+1
         lda     #0
         sta     BJY             ; the row
         sta     BJN             ; the sorted index
-BJ26:   ldy     BJN
-        cpy     JN
+BJ26:   ldx     BJN
+        cpx     JN
         bcs     BJ29            ; no more: blank to the end
         inc     BJN
-        lda     JL,y
+        lda     JS,x
         and     BJK
         beq     BJ26
-        jsr     TOPY            ; its top, its shape
+        lda     JT,x            ; its top
         sta     BJT
-        ldx     JS,y
-        lda     TA,x
-        ldx     #0
+        lda     JS,x            ; its shape, by angle
+        and     #$0F
+        tay
+        lda     TA,y
+        ldy     #0
         cmp     #60
         bcc     BJ27
-        ldx     #P1H
+        ldy     #P1H
         cmp     #121
         bcc     BJ27
-        ldx     #P1H*2
-BJ27:   stx     BJL+1
-BJ28:   lda     BJY             ; blank rows to its top
-        cmp     BJT
-        bcs     BJ28A
-        lda     #0
-        jsr     NIBOUT
-        jmp     BJ28
-BJ28A:  ldx     BJL+1           ; its three rows (a top above the row: the
-        lda     P1SHP,x         ;   list's tanks are 6 apart, never)
-        jsr     NIBOUT
-        inc     BJL+1
+        ldy     #P1H*2
+BJ27:   sty     BJL+1
+        ldy     BJY
+BJ28:   cpy     BJT             ; blank rows to its top (the list's tanks
+        bcs     BJ28A           ;   are 6 apart: never past it)
+        lda     (BJP),y
+        and     #$F0
+        sta     FNRSEL+FH_PATHC
+        iny
+        bne     BJ28
+BJ28A:  lda     #P1H            ; its three rows (none past the field)
+        sta     BJL
+BJ28B:  cpy     #FROWS
+        bcs     BJ28C
+        lda     (BJP),y
+        and     #$F0
         ldx     BJL+1
-        lda     P1SHP,x
-        jsr     NIBOUT
+        ora     P1SHP,x
+        sta     FNRSEL+FH_PATHC
+        iny
         inc     BJL+1
-        ldx     BJL+1
-        lda     P1SHP,x
-        jsr     NIBOUT
+        dec     BJL
+        bne     BJ28B
+BJ28C:  sty     BJY
         jmp     BJ26
-BJ29:   lda     BJY
-        cmp     #FROWS
+BJ29:   ldy     BJY
+BJ29A:  cpy     #FROWS
         bcs     BJ30
-        lda     #0
-        jsr     NIBOUT
-        jmp     BJ29
-BJ30:   lda     BJK             ; PATHPOKE: plane 0 or 3, rows 0-79
-        cmp     #2
-        beq     BJ31
-        lda     #0
-        ldx     #0
-        beq     BJ32
-BJ31:   lda     #(3*$80)&$FF
-        ldx     #(3*$80)>>8
-BJ32:   sta     CBD
-        stx     CBD+1
+        lda     (BJP),y
+        and     #$F0
+        sta     FNRSEL+FH_PATHC
+        iny
+        bne     BJ29A
+BJ30:   lda     BJP             ; PATHPOKE: plane 0 or 3, rows 0-79
+        sec
+        sbc     #FNTEXT&$FF
+        sta     CBD
+        lda     BJP+1
+        sbc     #FNTEXT>>8
+        sta     CBD+1
         lda     #FROWS
         sta     CBC
         lda     #0
@@ -313,59 +370,29 @@ BJ32:   sta     CBD
         ldy     #FB_PPOKE
         jsr     FBLIT
         lda     BJK
-        cmp     #2
-        beq     BJ33
-        lda     #2
+        cmp     #JLA*2
+        beq     BJ33A
+        lda     #JLA*2
         sta     BJK
         jmp     BJ25
-BJ33:   rts
-; NIBOUT -- row BJY's byte: its plane's PF0 bits and nibble A (rows past
-; the field are dropped); the row moves on
-NIBOUT: ldy     BJY
-        cpy     #FROWS
-        bcs     NO9
-        sta     MTMP
-        lda     BJK
-        cmp     #2
-        beq     NO1
-        lda     MT0,y
-        jmp     NO2
-NO1:    lda     MT3,y
-NO2:    and     #$F0
-        ora     MTMP
-        sta     FNRSEL+FH_PATHC
-NO9:    inc     BJY
-        rts
+BJ33A:  rts
 
-; TOPX / TOPY -- seat X's (sorted Y's) top row: y - 3, not under 0. X, Y kept.
-TOPY:   stx     MTMP
-        ldx     JS,y
-        jsr     TOPX
-        ldx     MTMP
-        rts
-TOPX:   lda     TY,x
-        sec
-        sbc     #P1H
-        bcs     TP1
-        lda     #0
-TP1:    rts
-
-; FITS -- carry clear if sorted Y fits list BJT (1 A, 2 B): fewer than
+; FITS -- carry clear if sorted Y fits list BJT (its JS bit): fewer than
 ; JLIST-1 members and none within 6 rows. Y kept.
-FITS:   jsr     TOPY
+FITS:   sty     BJN
+        lda     JT,y
         sta     BJY
-        sty     BJN
         ldx     #0              ; members counted
         ldy     #0
 FT1:    cpy     JN
         bcs     FT3
         cpy     BJN
         beq     FT2
-        lda     JL,y
+        lda     JS,y
         and     BJT
         beq     FT2
         inx
-        jsr     TOPY
+        lda     JT,y
         sec
         sbc     BJY
         bcs     FT1A
@@ -383,10 +410,12 @@ FT9:    ldy     BJN
         rts
 
 ; TVAL -- table BJT's byte for sorted Y as job BJN of its list. Y kept.
-TVAL:   ldx     JS,y
+TVAL:   lda     JS,y
+        and     #$0F
+        tax
         lda     BJT
         bne     TV1
-        jsr     TOPY            ; SROW: its seam's row (job 0: its top)
+        lda     JT,y            ; SROW: its seam's row (job 0: its top)
         ldx     BJN
         beq     TV0
         sec

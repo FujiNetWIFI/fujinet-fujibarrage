@@ -18,6 +18,7 @@
         INCLUDE "fujinet.inc"
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
+        INCLUDE "proto.inc"
 
         ORG     $1000
 FENTRY: lda     MENT
@@ -40,9 +41,9 @@ FEN1:
 FE1:    bit     TIMINT          ; (a blank picture, then the overscan's hops)
         bpl     FE1
         sta     WSYNC
-        lda     #VITIM
+        lda     #VITIM          ; (the picture's time, blank)
         sta     TIM64T
-        jmp     FBLK2
+        jmp     FBLK1
 
 ; ---------------------------------------------------------------- a frame
 FFRAME: jsr     FSTART
@@ -52,10 +53,18 @@ FFRAME: jsr     FSTART
         sta     MENT
         lda     #BKTERR
         jmp     MGOTO
-FVB:    lda     RFLAGS
-        and     #RF_LOAD|RF_JOBS
+FVB:    lda     RFLAGS          ; loading, or the jobs again: a blank picture
+        and     #RF_LOAD        ;   (a shot leaves the jobs for after it: the
+        bne     FVBB            ;   tanks that die or fall wait for the state;
+        lda     LF2             ;   but their second half follows the first
+        bmi     FVBB            ;   at once: LF_JOBS2, bit 7)
+        lda     RFLAGS
+        and     #RF_JOBS
         beq     FVB1
-        jmp     FBLK
+        lda     PHASE
+        cmp     #PH_SHOT
+        beq     FVB1
+FVBB:   jmp     FBLK
 FVB1:   bit     TIMINT
         bpl     FVB1
         sta     WSYNC

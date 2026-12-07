@@ -1,26 +1,28 @@
 ; mark.inc -- a tank's MARK: a dirt-coloured bump (its column, the two rows
 ; over the surface it stands on) for a tank that gets no sprite this layout
 ; (3+ share its rows: Checkpoint 1). TX bit 6 says it is drawn. A mark is
-; drawn only on air, so taking it off sets the same two bits to air again:
-; it is taken off before the tank's x or y changes (the decoder), when the
-; tank gets a sprite (BUILDJOBS), and forgotten (not taken off) when a
-; terrain pass rewrites its column (TPASS: the column's new entry already
-; replaced it). Both the decoder's bank and the terrain bank include this.
+; drawn only on air, so taking it off sets the same two bits to air again.
+; BUILDJOBS (the jobs bank, the only one that includes this) takes it off
+; when the tank gets a sprite, is the shooter or is dead; a terrain pass that
+; rewrites its column forgets it (the column's new entry replaced it), and so
+; does the decoder when a STATE moves the tank (a fall: its column was just
+; settled). (M4: a tank driven on fuel must take its mark off first.)
 TX_MARK EQU     $40
 
-; MKOFF / MKON -- seat X's mark off / on. X kept; A, Y, MTMP, MTMP2, CBD
-; clobbered. (The stack: a caller's JSR, these, MKPOKE, FBLIT: 8 bytes.)
+; MKOFF / MKON -- seat X's mark off / on. X kept; A, Y, MTMP, MTMP2, MKM,
+; CBD clobbered. (The mask is MKM's, not MTMP's: FBLIT spends MTMP.)
+; (The stack: a caller's JSR, these, MKPOKE, FBLIT: 8 bytes.)
 MKOFF:  lda     TX,x
         and     #TX_MARK
         beq     MK9
-        jsr     MKAT            ; Y = the first row, MTMP = the mask
+        jsr     MKAT            ; Y = the first row, MKM = the mask
         bcs     MK8
-        lda     MTMP
+        lda     MKM
         eor     #$FF
         and     (MKP),y
         jsr     MKPOKE
         jsr     MKROW2
-        lda     MTMP
+        lda     MKM
         eor     #$FF
         and     (MKP),y
         jsr     MKPOKE
@@ -34,19 +36,24 @@ MKON:   lda     TX,x
         jsr     MKAT
         bcs     MK9
         lda     (MKP),y         ; both rows air, or no mark
-        and     MTMP
+        and     MKM
         bne     MK9
         iny
         lda     (MKP),y
-        and     MTMP
+        and     MKM
         bne     MK9
         dey
         lda     (MKP),y
-        ora     MTMP
+        ora     MKM
         jsr     MKPOKE
         jsr     MKROW2
         lda     (MKP),y
-        ora     MTMP
+        ora     MKM
+        jsr     MKPOKE
+        ldy     #SIMB           ; (a mark may float: the column is not simple)
+        lda     MKM
+        eor     #$FF
+        and     (MKP),y
         jsr     MKPOKE
         lda     TX,x
         ora     #TX_MARK
@@ -71,7 +78,7 @@ MKROW2: lda     TY,x
         tay
         rts
 ; MKAT -- seat X's mark: MKP = its column's plane, Y = its first row (the
-; surface - 2), MTMP = its bit. Carry set: no room (the surface under 2).
+; surface - 2), MKM = its bit. Carry set: no room (the surface under 2).
 MKAT:   lda     TY,x
         sec
         sbc     #2
@@ -89,7 +96,7 @@ MKAT:   lda     TY,x
         ror     a
         sta     MKP
         lda     MKMSK,x
-        sta     MTMP
+        sta     MKM
         ldx     MTMP2
         clc
 MKA9:   rts
@@ -109,4 +116,5 @@ MKPOKE: pha
         jsr     FBLIT
         ldx     MTMP2
         rts
-MKP     EQU     POOL+25         ; 2 (free in the decoder's hops and BUILDJOBS')
+MKP     EQU     POOL+25         ; 2 (BUILDJOBS' pool: past its tables)
+MKM     EQU     POOL+30

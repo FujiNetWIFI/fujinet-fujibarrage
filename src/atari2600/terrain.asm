@@ -34,7 +34,10 @@ TENTRY: lda     MENT
 TE1:    cmp     #ENLOAD
         bne     TE2
         jmp     LDHOP
-TE2:    cmp     #ENTALL
+TE2:    cmp     #ENUNIT
+        bne     TE2A
+        jmp     UNHOP
+TE2A:   cmp     #ENTALL
         bne     TBACK
         sta     MARKT           ; (the harness's start mark)
 TE3:    jsr     TPASS           ; every pass of the request, now
@@ -55,9 +58,42 @@ TBACK:  lda     MRET            ; hand back: MRET = bank << 4 | entry
 MARKT   EQU     $2D             ; unused TIA addresses: stores the harness taps
 PASSCOST EQU    48              ; ticks a pass may take (and the trip home)
 
-; VBHOP -- the vblank's hop: the objects and the kernel's cells, then back.
-VBHOP:  jsr     FSETUP
+; VBHOP -- the vblank's hop: the request's columns while the time lasts
+; (SPASS: a load's are the blank pictures'), keeping FSETUP's; then the
+; objects and the kernel's cells (FSETUP last: its cells are the pool's,
+; which SPASS spends), then back.
+FSCOST  EQU     21              ; ticks FSETUP and the trip home take
+VBHOP:  lda     RFLAGS
+        and     #RF_LOAD
+        bne     VB9
+        lda     #FSCOST
+        sta     TRES
+VB1:    lda     TCOL
+        cmp     TEND
+        bcs     VB9
+        bit     TIMINT
+        bmi     VB9
+        jsr     SPASS
+        bcc     VB1
+VB9:    jsr     FSETUP
         jmp     TBACK
+
+; UNHOP -- the overscan's hop while a shot plays (after the player's): the
+; settle's columns while the time lasts, then on to the link. (No JSR depth
+; to spare: SPASS -> GETB -> PEEKB -> FBLIT is the stack's 8 bytes.)
+UNHOP:  lda     #0
+        sta     TRES
+UN1:    lda     TCOL
+        cmp     TEND
+        bcs     UN9
+        bit     TIMINT
+        bmi     UN9
+        jsr     SPASS
+        bcc     UN1
+UN9:    lda     #ENWORK
+        sta     MENT
+        lda     #BKNET
+        jmp     MGOTO
 
 ; LDHOP -- a blank picture's work, after the jobs bank's (player 1's jobs if
 ; the tanks changed): the terrain request's passes while the picture lasts;
@@ -95,7 +131,9 @@ TPASS:  ldx     TCOL
         lda     #0
         sta     EVN
         sta     TMSK
+        sta     SMSK
         sta     YST
+        sta     TROW            ; (a column SPASS began: written whole now)
         lda     #FROWS
         sta     YSTOP
 ; the pass's next column: same register, not past the end
@@ -126,21 +164,32 @@ TRS:    lda     EVN
         bcs     TREMIT
         jsr     GETB
         cmp     #FROWS
-        bcs     TRN
+        bcs     TRSS
         jsr     ADDEV
+TRSS:   lda     SMSK            ; simple (dirt from a row down, or none)
+        ora     TM
+        sta     SMSK
         jmp     TRN
 TRE:    jsr     GETB
-        jmp     TRN
+        jmp     TRSS
 TRP:    jsr     GETB
         and     #$0F
         sta     TPN
+        sta     TLAST           ; (one pair to the bottom is simple)
 TRP1:   jsr     GETB
         jsr     ADDEV           ; (a top is always < FROWS)
         jsr     GETB
         cmp     #FROWS
         bcs     TRP2
         jsr     ADDEV
-TRP2:   dec     TPN
+        jmp     TRP3
+TRP2:   lda     TLAST
+        cmp     #1
+        bne     TRP3
+        lda     SMSK
+        ora     TM
+        sta     SMSK
+TRP3:   dec     TPN
         bne     TRP1
 TRN:    lda     TMSK
         ora     TM
@@ -151,6 +200,7 @@ TREMIT: lda     TMSK
         eor     #$FF
         sta     KEEP
         jsr     EMIT
+        jsr     SIMPUT
 ; MKFORGET -- the marks in columns TPC0..TCOL-1 are gone (the columns'
 ; new entries replaced them): forget them, and draw them again
 MKFORGET:
@@ -210,12 +260,19 @@ TRB4:   lda     #FROWS
         sta     YSTOP
         inc     TCOL
         jsr     EMIT
+        lda     #0              ; (not simple)
+        sta     SMSK
+        jsr     SIMPUT
         jmp     MKFORGET
 
 ; ---------------------------------------------------------------- EMIT
 ; Rows YST..YSTOP-1 of plane TPL: (old & KEEP) | RUN, RUN toggled at each
 ; event, streamed into PB_STAGE; then one PATHPOKE. X = the event index.
-EMIT:   lda     #PB_STAGE
+; EMIT starts with RUN 0; EMITR with the RUN the caller set (every event is
+; then past YST).
+EMIT:   lda     #0              ; (RUN: the pass's columns are air at YST)
+        sta     RUN
+EMITR:  lda     #PB_STAGE
         sta     FNRSEL+FH_PATHO
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
@@ -227,9 +284,7 @@ EMIT:   lda     #PB_STAGE
         ror     a
         sta     PP
         sta     CBD             ; (the blit's destination, low: plane * 128)
-        lda     #0
-        sta     RUN
-        tax
+        ldx     #0
         ldy     YST
 EM1:    cpx     EVN
         bcc     EM2
@@ -309,13 +364,303 @@ AE6:    lda     NEXTR
         inc     EVN
         rts
 
+; ---------------------------------------------------------------- SPASS
+; One slice of the request's next column (TCOL < TEND), the column alone: a
+; settle's during a shot, or a G frame's on a showing field. Its entry is
+; read again for every slice; TCUR moves past it when the column is done.
+; A column that is dirt from a row down (or none), written over one that was
+; too (SIMPLE), changes only between the two tops: those rows alone are
+; written. A slice is as many rows as the time left allows.
+; Out: carry set = no time (TROW keeps what is known), clear = progress.
+SPFIX   EQU     18              ; ticks the entry, the scan and the rest need
+SPEND   EQU     17              ; ticks after the scan besides the rows
+SCANMAX EQU     40              ; rows a scan for the old top may take (more:
+                                ;   every row is written, in slices)
+FW      EQU     40              ; the field's columns
+SE      EQU     SMSK            ; (the entry's first byte)
+ST      EQU     TMSK            ; (its first top, FROWS: none; bit 7: simple)
+SCUR0   EQU     TPC             ; (TCUR at the entry)
+SPASS:  lda     INTIM
+        sec
+        sbc     TRES
+        bcc     SPNT0
+        cmp     #SPFIX
+        bcs     SP00
+SPNT0:  sec
+        sec                     ; no time
+        rts
+SP00:   lda     TCUR
+        sta     SCUR0
+        ldx     TCOL
+        cpx     #FW
+        bcc     SP1
+        jsr     ENTSKIP         ; a column past the field: its entry skipped
+        inc     TCOL
+        clc
+        rts
+SP1:    lda     COLREG,x
+        sta     TPL
+        lda     COLMSK,x
+        sta     TM
+        eor     #$FF
+        sta     KEEP
+        lda     TPL             ; PP = the plane
+        lsr     a
+        ora     #FNTEXT>>8
+        sta     PP+1
+        lda     #0
+        ror     a
+        sta     PP
+; the entry: dirt from a row down, none, or spans (simple: one, to the end)
+        jsr     PEEKB
+        sta     SE
+        cmp     #$F0
+        bcc     SP2
+        bne     SP3
+        lda     #FROWS          ; none
+SP2:    cmp     #FROWS
+        bcc     SP2A
+        lda     #FROWS
+SP2A:   ora     #$80
+        sta     ST
+        bne     SP4
+SP3:    inc     TCUR
+        jsr     PEEKB           ; the first top
+        sta     ST
+        lda     SE
+        cmp     #$F1
+        bne     SP3A
+        inc     TCUR
+        jsr     PEEKB           ; one pair: to the bottom?
+        cmp     #FROWS
+        bcc     SP3A
+        lda     ST
+        ora     #$80
+        sta     ST
+SP3A:   lda     SCUR0
+        sta     TCUR
+; the rows it changes: known (a later slice), or found now
+SP4:    lda     TROW
+        bpl     SP5
+        and     #$7F
+        sta     YST
+        jmp     SP8
+SP5:    lda     #0
+        sta     YST
+        lda     #FROWS
+        sta     TBEND
+        lda     ST
+        bpl     SP8             ; spans: every row
+        ldy     #SIMB           ; the old column simple too?
+        lda     (PP),y
+        and     TM
+        beq     SP8
+        lda     ST              ; both: the old top, from the new
+        and     #$7F
+        tay
+        ldx     #SCANMAX
+        cpy     #FROWS
+        beq     SPU
+        lda     (PP),y
+        and     TM
+        bne     SPU
+SPD:    iny                     ; air at the new top: the old is lower
+        cpy     #FROWS
+        beq     SPD1
+        dex
+        beq     SP8             ; (too far: every row)
+        lda     (PP),y
+        and     TM
+        beq     SPD
+SPD1:   sty     TBEND           ; [new, old)
+        lda     ST
+        and     #$7F
+        sta     YST
+        jmp     SP6
+SPU:    tya                     ; dirt at the new top, or none: the old is
+        beq     SPU2            ;   the same or higher
+SPU1:   dex
+        beq     SP8             ; (too far: every row)
+        dey
+        lda     (PP),y
+        and     TM
+        beq     SPU1A
+        tya
+        bne     SPU1
+        beq     SPU2
+SPU1A:  iny
+SPU2:   sty     YST             ; [old, new)
+        lda     ST
+        and     #$7F
+        sta     TBEND
+SP6:    lda     YST
+        cmp     TBEND
+        bcc     SP8
+        jmp     SPDONE          ; nothing changes
+; this slice: as many rows as the time allows (2 a tick)
+SP8:    lda     SE              ; spans: a tick a pair to parse them
+        cmp     #$F1
+        lda     #0
+        bcc     SP8P
+        lda     SE
+        and     #$0F
+SP8P:   clc
+        adc     TRES
+        sta     NEXTR           ; (scratch: the ticks kept)
+        lda     INTIM
+        sec
+        sbc     NEXTR
+        bcc     SP8N
+        sbc     #SPEND
+        bcc     SP8N
+        bne     SP8A
+SP8N:   jmp     SPNO
+SP8A:   cmp     #FROWS/2
+        bcc     SP8C
+        lda     #FROWS/2
+SP8C:   asl     a
+        clc
+        adc     YST
+        cmp     TBEND
+        bcc     SP8B
+        lda     TBEND
+SP8B:   sta     YSTOP
+; RUN at YST, and the events in (YST, YSTOP)
+        lda     #0
+        sta     RUN
+        sta     EVN
+        lda     SE
+        cmp     #$F1
+        bcs     SPE2
+        lda     ST              ; one top (FROWS: none)
+        and     #$7F
+        cmp     YST
+        beq     SPE1
+        bcs     SPE1A
+SPE1:   lda     TM              ; dirt at YST
+        sta     RUN
+        bne     SPEM
+SPE1A:  cmp     YSTOP
+        bcs     SPEM
+        jsr     SPEV
+        jmp     SPEM
+SPE2:   inc     TCUR            ; spans: the pairs in order
+        and     #$0F
+        sta     TPN
+SPE3:   lda     TPN
+        beq     SPEM
+        dec     TPN
+        jsr     GETB
+        sta     NEXTR           ; its top
+        jsr     GETB
+        sta     TLAST           ; its end
+        cmp     YST
+        bcc     SPE3            ; above the slice
+        beq     SPE3
+        lda     NEXTR
+        cmp     YST
+        beq     SPE4
+        bcs     SPE5
+SPE4:   lda     TM              ; YST is inside it
+        sta     RUN
+        bne     SPE6
+SPE5:   cmp     YSTOP
+        bcs     SPEM            ; below the slice: so are the rest
+        jsr     SPEV
+        bcs     SPEM
+SPE6:   lda     TLAST
+        cmp     YSTOP
+        bcs     SPEM
+        jsr     SPEV
+        bcc     SPE3
+SPEM:   lda     SCUR0
+        sta     TCUR
+        jsr     EMITR
+        lda     YSTOP
+        cmp     TBEND
+        bcs     SPDONE
+        ora     #$80            ; more of it next time
+        sta     TROW
+        clc
+        rts
+SPNO:   lda     YST             ; no time for a row: what is known stays
+        ora     #$80
+        sta     TROW
+SPNT:   sec
+        rts
+; the column is written: its entry passed, SIMPLE kept, its marks forgotten
+SPDONE: lda     #0
+        sta     TROW
+        lda     SCUR0
+        sta     TCUR
+        jsr     ENTSKIP
+        lda     #0
+        sta     SMSK
+        lda     ST
+        bpl     SPD2
+        lda     TM
+        sta     SMSK
+SPD2:   jsr     SIMPUT
+        ldx     TCOL
+        stx     TPC0
+        inc     TCOL
+        jsr     MKFORGET
+        clc
+        rts
+; SPEV -- an event at row A (in order), if there is room; if not, the slice
+; ends there (YSTOP = A) and carry is set.
+SPEV:   ldx     EVN
+        cpx     #NEV
+        bcc     SPV1
+        sta     YSTOP
+        rts
+SPV1:   sta     EVR,x
+        lda     TM
+        sta     EVM,x
+        inc     EVN
+        clc
+        rts
+; ENTSKIP -- TCUR past the entry there
+ENTSKIP: jsr    PEEKB
+        inc     TCUR
+        cmp     #$F1
+        bcc     ES9
+        and     #$0F
+        asl     a
+        clc
+        adc     TCUR
+        sta     TCUR
+ES9:    rts
+; SIMPUT -- plane TPL's SIMPLE byte: the pass's columns (KEEP clear) = SMSK.
+SIMPUT: ldy     #SIMB
+        lda     (PP),y
+        and     KEEP
+        ora     SMSK
+        cmp     (PP),y
+        beq     SI9
+        pha
+        lda     PP              ; the plane's offset: (TPL & 1) << 7, TPL >> 1
+        ora     #SIMB
+        sta     CBD
+        lda     TPL
+        lsr     a
+        sta     CBD+1
+        pla
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     FBLIT
+SI9:    rts
+
 ; ---------------------------------------------------------------- bytes
 ; GETB / PEEKB -- the entry byte at TCUR (and GETB moves on). X and Y are
 ; not kept: no caller needs them (and the stack has no room to save them).
 GETB:   jsr     PEEKB
         inc     TCUR
         rts
-PEEKB:  lda     TCUR
+PEEKB:  lda     TWIN
+        cmp     #WINMAX+1
+        bcs     PK2             ; none
+        lda     TCUR
         cmp     TWIN
         bcc     PK2             ; before the window
         sec
@@ -334,12 +679,17 @@ PK2:    lda     TBUF            ; refill: path[TCUR..] -> the window
         lda     #WINLEN
         sta     CBC
         lda     TCUR
-        sta     TWIN
+        cmp     #WINMAX+1
+        bcc     PK3
+        lda     #WINMAX
+PK3:    sta     TWIN
         ldx     #0
         ldy     #FB_PPOKE
         jsr     FBLIT
-        lda     #0
-        beq     PK1
+        lda     TCUR
+        sec
+        sbc     TWIN
+        jmp     PK1
 
 
 ; ---------------------------------------------------------------- FSETUP
@@ -364,13 +714,18 @@ FSETUP: lda     #0
         sta     COLUBK
         lda     DIRTCOL,x
         sta     COLUPF
-        lda     #$FF            ; the shells (M3: the player's tracks)
+        lda     #$FF            ; the shells: none, unless a segment plays
         sta     S0Y
         sta     S1Y
         lda     #0
         sta     M0X
         sta     M1X
         jsr     P0CELLS
+        lda     LF2
+        and     #LF_PLAY
+        beq     FS0
+        jsr     SHOTS
+FS0:
 ; this frame's list of player 1 jobs: even frames from 0 (its graphics in
 ; plane 0's low nibble), odd frames from JLIST (plane 3's)
         lda     MFRAME
@@ -498,6 +853,84 @@ P0OFF:  lda     #$FF
         sta     P0X
         rts
 
+; SHOTS -- what a playing segment shows (its cells: bdefs.inc): the two
+; tracks' heads as the missiles, the fireball as player 0 (over the
+; shooter), a flash as the sky.
+SHOTS:  ldx     #0
+        jsr     HEAD
+        sta     S0Y
+        sty     M0X
+        ldx     #TRKSZ
+        jsr     HEAD
+        sta     S1Y
+        sty     M1X
+        lda     FBN
+        beq     SH2
+        lda     FBX
+        sta     P0X
+        lda     FBY
+        sta     P0TOP
+        lda     #3              ; (P0S3: the blob)
+        sta     P0SH
+        lda     #0
+        sta     REFP0
+        lda     FBS
+        sta     NUSIZ0
+        lda     MFRAME
+        and     #3
+        tax
+        lda     FIRECOL,x
+        sta     COLUP0
+SH2:    lda     FLN
+        beq     SH3
+        lda     FLC
+        sta     COLUBK
+SH3:    rts
+; HEAD -- the track at X's head: A = its row, Y = its missile's colour clock
+; (the pixel's middle two); A = $FF when it is off or off the field.
+HEAD:   lda     T0N,x
+        beq     HDOFF
+        lda     T0X+1,x         ; x = X >> 12: 0-39
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     MTMP
+        lda     T0X+2,x
+        cmp     #3
+        bcs     HDOFF
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        ora     MTMP
+        cmp     #FW
+        bcs     HDOFF
+        asl     a
+        asl     a
+        ora     #1
+        tay
+        lda     T0Y+1,x         ; y = Y >> 12: 0-79
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     MTMP
+        lda     T0Y+2,x
+        cmp     #5
+        bcs     HDOFF
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        ora     MTMP
+        cmp     #FROWS
+        bcs     HDOFF
+        rts
+HDOFF:  lda     #$FF
+        ldy     #0
+        rts
+
 ; CLOCK -- column A -> a tank's left colour clock: 4x - 2, kept in 0-151.
 CLOCK:  asl     a
         asl     a
@@ -542,6 +975,7 @@ DIRTCOL: db     $D4,$C4,$C2,$D4,$F4,$F4,$D4,$D4
 SEATCOL: db     $1E,$4C,$9C,$CC,$2C,$0E,$5C,$AC,$3C,$DC ; bright: every sky is dark
 NPLO:   db      (MT0+1)&$FF,(MT3+1)&$FF
 NPHI:   db      (MT0+1)>>8,(MT3+1)>>8
-P0SL:   db      P0S0&$FF,P0S1&$FF,P0S2&$FF
-P0SHI:  db      P0S0>>8,P0S1>>8,P0S2>>8
+P0SL:   db      P0S0&$FF,P0S1&$FF,P0S2&$FF,P0S3&$FF
+P0SHI:  db      P0S0>>8,P0S1>>8,P0S2>>8,P0S3>>8
+FIRECOL: db     $3E,$1E,$2C,$46 ; a fireball, by frame
         END
