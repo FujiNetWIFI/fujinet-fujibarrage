@@ -19,6 +19,7 @@
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
+        INCLUDE "snddefs.inc"
 
 PLMIN   EQU     10              ; ticks the overscan's hops after it need
 VBRES   EQU     26              ; ticks the vblank keeps (FSETUP, home)
@@ -26,7 +27,7 @@ PRES    EQU     POOL+16         ; (this hop's: one of them)
 FRCOST  EQU     8               ; ticks a frame's movement may take
 OPCOST  EQU     9               ; ticks an op may take (but ARC)
 ARCCOST EQU     11
-PSCOST  EQU     14              ; ticks a segment's start may take (PREST)
+PSCOST  EQU     12              ; ticks a segment's start may take (PREST)
 TALKT   EQU     120             ; frames a phrase shows
 FW      EQU     40
 TX_MARK EQU     $40
@@ -42,6 +43,7 @@ YENTRY: lda     MENT            ; the vblank's hop: frames while its time
         bne     YE0             ;   bank's (ENJOBS: the field's vblank)
         lda     #VBRES
         sta     PRES
+        jsr     PSTARTQ         ; (a segment may start here too)
         lda     LF2
         and     #LF_PLAY
         beq     YV9
@@ -52,15 +54,10 @@ YV9:    lda     #ENJOBS
         jmp     MGOTO
 YE0:    lda     #PLMIN
         sta     PRES
-        lda     LF2
+        lda     LF2             ; a segment to start: this hop is its
         and     #LF_PNEW
         beq     YE1
-        bit     TIMINT          ; a segment to start: a hop of its own
-        bmi     YE9
-        lda     INTIM
-        cmp     #PLMIN+PSCOST
-        bcc     YE9
-        jsr     PSTART
+        jsr     PSTARTQ
         jmp     YE9
 YE1:    lda     LF2
         and     #LF_PLAY
@@ -339,7 +336,11 @@ OS2:    sta     TCOL
         jmp     PL1
 
 ; TALK seat, len, text: the phrase in the HUD's first row (12 characters)
-OPTALK: lda     #2
+OPTALK: lda     SNDE            ; (a blip, unless a sound plays)
+        bne     OTK1
+        lda     #SFX_UI_TALK
+        sta     SNDE
+OTK1:   lda     #2
         jsr     ARGS
         lda     #PB_SCRIPT
         sta     FNRSEL+FH_PATHO
@@ -360,6 +361,22 @@ OT1:    sta     CBC
         sta     TKN
         lda     RAW+1
         jmp     SKIP
+
+; SOUND id, size: its effect now (a boom by its size)
+OPSND:  lda     #2
+        jsr     ARGS
+        ldx     RAW+0
+        cpx     #16             ; (SND_* 0-15)
+        bcs     OSN9
+        lda     PSFX,x
+        cpx     #SND_BOOM
+        bne     OSN1
+        lda     RAW+1
+        and     #3
+        tax
+        lda     PBOOM,x
+OSN1:   sta     SNDE
+OSN9:   jmp     PL1
 
 ; DAMAGE seat, amount, energy left
 OPDMG:  lda     #3
@@ -595,6 +612,15 @@ POKE:   ldx     #0
         jmp     FBLIT
 
 ; ---------------------------------------------------------------- segments
+; PSTARTQ -- a whole segment starts if this hop has the time for it
+PSTARTQ: lda    LF2
+        and     #LF_PNEW
+        beq     PQ9
+        lda     #PSCOST
+        jsr     TIMEOK
+        bcc     PQ9
+        jmp     PSTART
+PQ9:    rts
 ; PSTART -- a whole segment: once the field is in (no G columns waiting, no
 ; load), its cells set (a new shot: nothing moving; a later segment: as the
 ; last one left them), and it plays. Off the field it is acked unplayed.
@@ -710,6 +736,7 @@ PRWIN:  pha
 DSTART:
 TOFF:   db      0,TRKSZ
 AXBL:   db      T0AB&$FF,T1AB&$FF
+        INCLUDE "sfxtab.inc"
 AXBH:   db      T0AB>>8,T1AB>>8
 OPN     EQU     $3B
 OPL:
@@ -721,7 +748,7 @@ OPL:
         db      OPEND&$FF,OPEND&$FF,OPEXP&$FF,OPSK7&$FF,OPEND&$FF,OPSK10&$FF
         db      OPFLOW&$FF,OPSET&$FF,OPEND&$FF,OPEND&$FF,OPEND&$FF,OPEND&$FF
         db      OPEND&$FF,OPEND&$FF,OPEND&$FF,OPEND&$FF,OPEND&$FF,OPEND&$FF
-        db      OPTALK&$FF,OPSK2&$FF,OPSK3&$FF,OPDMG&$FF,OPSK6&$FF,OPDTH&$FF
+        db      OPTALK&$FF,OPSND&$FF,OPSK3&$FF,OPDMG&$FF,OPSK6&$FF,OPDTH&$FF
         db      OPSK5&$FF,OPSK2&$FF,OPSK1&$FF,OPFLSH&$FF,OPFIRE&$FF
 OPH:
         db      OPEND>>8,OPWAIT>>8,OPEND>>8,OPEND>>8,OPEND>>8,OPEND>>8
@@ -732,6 +759,6 @@ OPH:
         db      OPEND>>8,OPEND>>8,OPEXP>>8,OPSK7>>8,OPEND>>8,OPSK10>>8
         db      OPFLOW>>8,OPSET>>8,OPEND>>8,OPEND>>8,OPEND>>8,OPEND>>8
         db      OPEND>>8,OPEND>>8,OPEND>>8,OPEND>>8,OPEND>>8,OPEND>>8
-        db      OPTALK>>8,OPSK2>>8,OPSK3>>8,OPDMG>>8,OPSK6>>8,OPDTH>>8
+        db      OPTALK>>8,OPSND>>8,OPSK3>>8,OPDMG>>8,OPSK6>>8,OPDTH>>8
         db      OPSK5>>8,OPSK2>>8,OPSK1>>8,OPFLSH>>8,OPFIRE>>8
         END

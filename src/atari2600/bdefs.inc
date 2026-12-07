@@ -23,6 +23,7 @@ BKPLYR  EQU     8               ; the shot player
 BKUI    EQU     9               ; the field's HUD
 BKSHOP  EQU     10              ; the shop and the results
 BKSET   EQU     11              ; the settings
+BKSND   EQU     12              ; the sound
 BKTEST  EQU     14              ; (TEST builds) the offline scenes
 NBANKS  EQU     15
 

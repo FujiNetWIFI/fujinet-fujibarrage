@@ -460,7 +460,7 @@ CL2:    rts
         INCLUDE "mark.inc"
 
 DSTART:
-SEATCOL: db     $1E,$4C,$9C,$CC,$2C,$0E,$5C,$AC,$3C,$DC
+        INCLUDE "colors.inc"
 ; player 1's nibble shapes (4 pixels, drawn double width): right, up, left
 P1SHP:  db      %0011,%0110,%1111, %0100,%0110,%1111, %1100,%0110,%1111
 MKREG:  db      0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2

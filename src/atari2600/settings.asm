@@ -11,6 +11,7 @@
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
+        INCLUDE "snddefs.inc"
 
 SHOWN   EQU     6               ; settings on the screen
 PARTT   EQU     30              ; ticks a setting's two rows take (and home)
@@ -92,11 +93,12 @@ SI2:    lda     #IN_UP
         jsr     PRESS
         beq     SI3
         lda     MSEL
-        beq     SI9
-        dec     MSEL
+        bne     SI2A
+SI2R:   rts
+SI2A:   dec     MSEL
         lda     MSEL
         cmp     MSHOW
-        bcs     SI9
+        bcs     SI2R
         sta     MSHOW           ; (the list moves: all of it)
         lda     #0
         sta     AIMH
@@ -128,6 +130,8 @@ SI4:    ldx     MYSEAT          ; the host's alone
         beq     SI5
         lda     #ACT_START
         sta     LACT
+        lda     #SFX_UI_GO
+        sta     SNDE
         rts
 SI5:    ldx     #$FF            ; left/right: the value before / after
         lda     #IN_LEFT
@@ -157,6 +161,8 @@ SI8:    sta     LARG2
         sta     LARG
         lda     #ACT_SET
         sta     LACT
+        lda     #SFX_UI_SELECT
+        sta     SNDE
 SI9:    rts
 
 ; SREC -- setting A: SK = it, SV = its value, RP = its record past the

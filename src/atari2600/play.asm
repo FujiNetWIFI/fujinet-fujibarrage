@@ -7,13 +7,13 @@
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
+        INCLUDE "snddefs.inc"
 
 NWEAP   EQU     N_WEAPONS
 NITEMS  EQU     N_ITEMS
 
         ORG     $1000
-PENTRY: jsr     SOUND
-        jsr     INPUT
+PENTRY: jsr     INPUT
         lda     INCUR           ; the RESET switch: start over (the socket is
         and     #IN_RESET       ;   closed at boot; the name gets the seat back)
         beq     PE_A
@@ -60,7 +60,18 @@ RESTART: lda    #ENCOLD
         jmp     MGOTO
 
 ; ---------------------------------------------------------------- sound
-SOUND:  rts                     ; (M5)
+; TUNE -- tune A from its start (0: none)
+TUNE:   sta     SNDT
+        lda     #1
+        sta     SNDC
+        lda     #0
+        sta     AUDV1
+        rts
+; CUE -- effect A, unless one plays (a UI tick cuts nothing); FX -- now
+CUE:    ldx     SNDE
+        bne     CU9
+FX:     sta     SNDE
+CU9:    rts
 
 ; ---------------------------------------------------------------- input
 INPUT:  lda     SWCHA
@@ -145,6 +156,8 @@ DRSET:  cmp     MSCR
         bne     DR6
         rts
 DR6:    sta     MSCR
+        jsr     SCRTUNE
+        lda     MSCR
         cmp     #SN_FIELD
         bne     DR7
         ldx     #$FF            ; (the R below asks for the whole field)
@@ -160,6 +173,29 @@ DR8:    sta     MRET
         ora     #LF_RESYNC
         sta     LFLAGS
 DR9:    rts
+; SCRTUNE -- a new screen's tune: the room's, the shop's, the results' (won
+; or over); the field's: none
+SCRTUNE: lda    MSCR
+        ldx     #MUS_TITLE
+        cmp     #SN_WAIT
+        beq     ST1
+        ldx     #MUS_SHOP
+        cmp     #SN_SHOP
+        beq     ST1
+        cmp     #SN_RESULT
+        bne     ST2
+        ldx     #MUS_WIN
+        lda     PHASE
+        cmp     #PH_GAMEOVER
+        bne     ST1
+        ldx     #MUS_OVER
+ST1:    txa
+        jmp     TUNE
+ST2:    cmp     #SN_FIELD
+        bne     ST9
+        lda     #0
+        jmp     TUNE
+ST9:    rts
 ; the phase's screen (M1: the field is a text stub, SN_FIELD's place later)
 PHSCR:  DB      SN_WAIT,SN_SHOP,SN_FIELD,SN_FIELD,SN_FIELD,SN_RESULT,SN_RESULT
 
@@ -220,7 +256,9 @@ WH5:    lda     #IN_RIGHT
         cmp     #2
         bcc     WHD
         jmp     WHDONE
-WHR:    lda     #$FF            ; something changed: draw the name again
+WHR:    lda     #SFX_UI_TICK
+        jsr     CUE
+        lda     #$FF            ; something changed: draw the name again
         sta     MSHOW
 WHD:    lda     MSHOW
         cmp     #$FF
@@ -276,7 +314,9 @@ NPOKE:  pha
         jmp     FBLIT
 
 ; WHDONE -- the name is set: the room, or the list of them.
-WHDONE: lda     #0
+WHDONE: lda     #SFX_UI_GO
+        jsr     FX
+        lda     #0
         sta     LREQ            ; the link may start
         sta     MSEL
         lda     ROOMP
@@ -304,7 +344,9 @@ RM1:    lda     #IN_DOWN
         cpx     #9
         bcs     RM2
         stx     MSEL
-RMR:    lda     LFLAGS
+RMR:    lda     #SFX_UI_TICK
+        jsr     CUE
+        lda     LFLAGS
         ora     #LF_LIST
         sta     LFLAGS
         lda     #$FF
@@ -321,6 +363,8 @@ RM2:    lda     #IN_FIRE
         lda     LFLAGS
         ora     #LF_HELLO
         sta     LFLAGS
+        lda     #SFX_UI_GO
+        jsr     FX
         lda     #SN_CONN
         jmp     DRSET
 RM9:    rts
@@ -377,6 +421,8 @@ RO1A:   ldx     MYSEAT
         beq     RO9
         lda     #ACT_START      ; a press starts the game
         sta     LACT
+        lda     #SFX_UI_GO
+        jmp     FX
 RO9:    rts
 
 ; ---------------------------------------------------------------- the field
@@ -450,6 +496,8 @@ AMT:    lda     MSEL            ; my turn begins: no guidance yet
         jsr     ICLOSE
         lda     #TURNCUE        ; YOUR TURN! in the HUD's first row a while
         sta     MSHOW
+        lda     #SFX_UI_TURN
+        jsr     FX
 AMT1:   lda     MSHOW           ; (the cue's clock: then the name again)
         beq     AMT1A
         lda     IMENU
@@ -593,6 +641,8 @@ AMS3:   stx     LARG
         stx     WEAPON
         lda     #ACT_WEAPON
         sta     LACT
+        lda     #SFX_UI_TICK
+        jsr     CUE
         lda     RFLAGS
         ora     #RF_HUD
         sta     RFLAGS
@@ -634,6 +684,8 @@ DEFWIN: lda     MSEL
         lda     MSEL
         ora     #UI_DEF
         sta     MSEL
+        lda     #SFX_UI_TURN
+        jsr     FX
         lda     #I_NONE
         ldx     #1
         jsr     NEXTITEM
@@ -660,7 +712,9 @@ IT1:    ldx     #$FF            ; left/right: the item before / after
         lda     #IN_RIGHT
         jsr     PRESS
         beq     IT5
-IT3:    lda     IITEM
+IT3:    lda     #SFX_UI_TICK
+        jsr     CUE
+        lda     IITEM
         jsr     NEXTITEM
         ldx     #IITEMB&$FF
         jsr     IPOKE
@@ -670,6 +724,8 @@ IT5:    lda     #IN_FIRE        ; the button: use it
         beq     IT9
         lda     LACT
         bne     IT9
+        lda     #SFX_UI_SELECT
+        jsr     FX
         lda     IITEM
         cmp     #IDONE
         bne     IT6

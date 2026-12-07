@@ -18,7 +18,9 @@ python3 "$VCS/tools/checkdefs.py" "$VCS/firmware/include/fuji_mailbox.h" "$SRC/f
   --extra "FB_TCELL=FN_BLIT_TCELL,FB_PATH=FN_BLIT_PATH,FB_TEXT=FN_BLIT_TEXT,FNBGEN=FN_B_BLITGEN,FH_BSL=FN_HOT_BLIT_SL,FH_BSH=FN_HOT_BLIT_SH,FH_BDL=FN_HOT_BLIT_DL,FH_BDH=FN_HOT_BLIT_DH,FH_BCNT=FN_HOT_BLIT_CNT,FH_BGO=FN_HOT_BLIT_GO,FP_POPCH=FN_PATH_POPCH,FP_SEL0=FN_PATH_SEL0,FP_SEL1=FN_PATH_SEL1,FP_SEL2=FN_PATH_SEL2,FP_SEL3=FN_PATH_SEL3,FP_SEED=FN_PATH_SEED,FP_COMMIT=FN_PATH_COMMIT,FNTROW=FN_T_ROWS,FNTCLH=FN_T_CELL_H,FB_POKE=FN_BLIT_POKE,FB_PPOKE=FN_BLIT_PATHPOKE"
 
 python3 tools/a26/mkfield.py "$OUT"
-python3 tools/a26/mkscr.py "$OUT"
+python3 tools/a26/mkscr.py "$OUT" "${PAL:-0}"
+python3 tools/a26/mkcol.py "$OUT" "${PAL:-0}"
+python3 tools/a26/mksnd.py "$OUT"
 if [ ! -f "$OUT/catalog.bin" ] || [ server/internal/game/catalog.go -nt "$OUT/catalog.bin" ]; then
     ( cd server && go run ./cmd/barraged -catalog "$ROOT/$OUT/catalog.bin" )
 fi
@@ -74,7 +76,7 @@ if [ -n "${TEST:-}" ]; then
         python3 tools/a26/mkfix.py "$OUT/fixture.raw" "$OUT/fixture.inc"
     fi
 fi
-BANKS="$BOOT field terrain net netdec screens play jobs player ui shop settings - - $TESTBANK"
+BANKS="$BOOT field terrain net netdec screens play jobs player ui shop settings sound - $TESTBANK"
 parts=(); lsts=()
 for b in $BANKS; do
     [ "$b" = "-" ] && b=stub

@@ -970,12 +970,9 @@ COLMSK: db      $10,$20,$40,$80, $80,$40,$20,$10,$08,$04,$02,$01, $01,$02,$04,$0
         db      $10,$20,$40,$80, $80,$40,$20,$10,$08,$04,$02,$01, $01,$02,$04,$08,$10,$20,$40,$80
 ; by OFF_SKY: plain, gradient, stars, storm, sunset, cavern, black: dark skies,
 ; mid dirt, bright tanks (Checkpoint 1)
-SKYCOL: db      $82,$92,$00,$04,$42,$F0,$00,$82
-DIRTCOL: db     $D4,$C4,$C2,$D4,$F4,$F4,$D4,$D4
-SEATCOL: db     $1E,$4C,$9C,$CC,$2C,$0E,$5C,$AC,$3C,$DC ; bright: every sky is dark
+        INCLUDE "colors.inc"    ; (SKYCOL, DIRTCOL, SEATCOL, FIRECOL)
 NPLO:   db      (MT0+1)&$FF,(MT3+1)&$FF
 NPHI:   db      (MT0+1)>>8,(MT3+1)>>8
 P0SL:   db      P0S0&$FF,P0S1&$FF,P0S2&$FF,P0S3&$FF
 P0SHI:  db      P0S0>>8,P0S1>>8,P0S2>>8,P0S3>>8
-FIRECOL: db     $3E,$1E,$2C,$46 ; a fireball, by frame
         END

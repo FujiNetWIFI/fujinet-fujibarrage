@@ -12,6 +12,7 @@
         INCLUDE "fujinet.inc"
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
+        INCLUDE "coldefs.inc"
 
         ORG     $1000
 SENTRY: lda     MENT
@@ -126,7 +127,7 @@ SR0:    ldx     MSCR            ; the room list, the shop, the settings: the
         adc     #3
         cmp     KT0
         bne     SR0B
-        ldx     #$1E
+        ldx     #C_GOLD
 SR0B:   txa
         jmp     SR1
 SR0S:   tax
@@ -138,7 +139,7 @@ SR0S:   tax
         adc     #2
         cmp     KT0
         bne     SR0B
-        ldx     #$1E
+        ldx     #C_GOLD
         bne     SR0B
 SR0A:   ldx     KT0
         dex
@@ -146,7 +147,7 @@ SR0A:   ldx     KT0
         dex
         cpx     MSEL
         bne     SR1
-        lda     #$1E
+        lda     #C_GOLD
 SR1:    sta     COLUP0
         sta     COLUP1
         ldy     KT1
@@ -246,6 +247,6 @@ TW2:    sta     KT3
         INCLUDE "textkern.inc"
 
 DSTART:
-SEATCOL: db     $1E,$4C,$9C,$CC,$2C,$0E,$5C,$AC,$3C,$DC ; bright: every sky is dark
+        INCLUDE "colors.inc"
         INCLUDE "scr.inc"
         END

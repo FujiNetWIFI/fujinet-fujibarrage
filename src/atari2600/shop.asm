@@ -15,6 +15,7 @@
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
+        INCLUDE "snddefs.inc"
 
 WI      EQU     POOL+21
 NXN     EQU     POOL+22
@@ -105,13 +106,14 @@ SI2:    lda     RFLAGS
         sta     RFLAGS
         lda     MYFL            ; done: nothing more to choose
         and     #PF_DONE
-        bne     SI9
+        bne     SI0R
         lda     #IN_UP
         jsr     PRESS
         beq     SI4
         lda     MSEL
-        beq     SI9
-        dec     MSEL
+        bne     SI0A
+SI0R:   rts
+SI0A:   dec     MSEL
         lda     MSEL
         cmp     MSHOW
         bcs     SI3
@@ -122,7 +124,11 @@ SI2:    lda     RFLAGS
 SI3:    lda     AIMH            ; (the pick's rows)
         ora     #SH_R11|SH_R12
         sta     AIMH
-        rts
+        lda     #SFX_UI_TICK
+        ldx     SNDE
+        bne     SI3A
+        sta     SNDE
+SI3A:   rts
 SI4:    lda     #IN_DOWN
         jsr     PRESS
         beq     SI5
@@ -151,6 +157,8 @@ SI5:    lda     LACT            ; one action at a time
         bne     SI5A
         lda     #ACT_DONE       ; DONE
         sta     LACT
+        lda     #SFX_UI_GO
+        sta     SNDE
         rts
 SI5A:   jsr     SHAT            ; buy a bundle
         lda     #ACT_BUY
@@ -168,6 +176,8 @@ SI7:    cpx     #$FF
         ldx     #1
         stx     LARG2
         sta     LACT
+        lda     #SFX_UI_SELECT
+        sta     SNDE
 SI9:    rts
 ; SHLEN -- WI = the list's length (DONE and what is on sale)
 SHLEN:  ldx     ARMS
