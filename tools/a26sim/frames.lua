@@ -80,6 +80,13 @@ _G._frames = sp:install_write_tap(0x00, 0x00, "vsync", function(off, data, mask)
         if lines ~= NLINES then
             bad = bad + 1
             _G._big = (_G._big or 0)
+            if lines > 2 * NLINES and os.getenv("BIGDUMP") and not _G._dumped then
+                _G._dumped = true           -- the RAM and the planes, at the first very long frame
+                local f = io.open(os.getenv("BIGDUMP"), "wb")
+                for a = 0x80, 0xFF do f:write(string.char(sp:read_u8(a))) end
+                for a = 0x1800, 0x1AFF do f:write(string.char(sp:read_u8(a))) end
+                f:close()
+            end
             if (lines > NLINES or lines < NLINES - 7) and t > 6 and _G._big < 8 then _G._big = _G._big + 1; print(string.format("BIG %d lines at %.2fs: prev[%s] this[%s]  [REQ=%X LEFT=%02X CROW=%02X CREG=%02X KT3=%02X LTMO=%02X LF=%02X]", lines, t, table.concat(lastsw2, " "), table.concat(lastsw, " "), z("LREQ"), z("RLEFT"), z("CROW"), z("CREG"), z("KT3"), z("LTMO"), z("LFLAGS"))) end
             if bad <= 60 then
                 print(string.format("BAD FRAME #%d: %d lines at %.2fs  reads=%d prev: REQ=%X LEFT=%02X DST=%X CROW=%02X CREG=%02X LF=%02X ACT=%X",

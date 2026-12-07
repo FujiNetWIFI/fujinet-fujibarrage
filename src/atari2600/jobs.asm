@@ -65,10 +65,13 @@ BJP     EQU     MKP             ; (the sprite plane's rows: after the marks)
 BJSORT: lda     #0
         sta     JN
         ldx     #9
-BJ1:    cpx     TURN            ; the others: alive, not the shooter
-        beq     BJ5
-        lda     TX,x
+BJ1:    cpx     TURN            ; the others: alive, not the shooter, on the
+        beq     BJ5             ;   field (a tank can be under it: a seam
+        lda     TX,x            ;   past row 79 would run the kernel on)
         bpl     BJ5
+        lda     TY,x
+        cmp     #FROWS+1
+        bcs     BJ5
         lda     TY,x            ; its top: y - 3, not under 0
         sec
         sbc     #P1H

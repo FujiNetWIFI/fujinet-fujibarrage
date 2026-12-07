@@ -854,6 +854,10 @@ NX2:    sta     WI
         stx     MTMP2
         lda     #16
         sta     NXN
+        jsr     DEFENDING       ; (once: the loop asks NXD)
+        php
+        pla
+        sta     NXD
 NX3:    lda     WI
         clc
         adc     MTMP2
@@ -861,7 +865,9 @@ NX3:    lda     WI
         sta     WI
         cmp     #NITEMS-NWEAP
         bcc     NX4
-        jsr     DEFENDING       ; DONE: the defence window's
+        lda     NXD             ; DONE: the defence window's
+        pha
+        plp
         bne     NX8
         lda     #IDONE
         rts
@@ -870,7 +876,9 @@ NX4:    clc
         tax
         cpx     #I_DEFENSE_COMPUTER
         beq     NX8
-        jsr     DEFENDING       ; (keeps X)
+        lda     NXD             ; (the defence window: defences alone)
+        pha
+        plp
         bne     NX5
         cpx     #I_IMPACT_FUSE
         beq     NX5
@@ -899,6 +907,7 @@ NX8:    dec     NXN
         lda     #I_NONE
         rts
 NXN     EQU     POOL+22
+NXD     EQU     POOL+24         ; (NEXTITEM: DEFENDING's flags)
 WI2     EQU     POOL+23
 ; NEXTTARG -- the seat after A (X 1) or before it (X $FF): alive, not mine;
 ; A = it, or $FF

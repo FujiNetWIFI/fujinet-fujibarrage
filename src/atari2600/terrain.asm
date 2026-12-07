@@ -826,6 +826,10 @@ P0CELLS: ldx    TURN
         bcs     P0OFF
         lda     TX,x
         bpl     P0OFF           ; dead
+        lda     TY,x            ; (under the field: not shown)
+        cmp     #FROWS+1
+        bcs     P0OFF
+        lda     TX,x
         and     #$3F
         jsr     CLOCK
         sta     P0X

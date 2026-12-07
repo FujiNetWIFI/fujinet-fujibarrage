@@ -80,6 +80,8 @@ MKROW2: lda     TY,x
 ; MKAT -- seat X's mark: MKP = its column's plane, Y = its first row (the
 ; surface - 2), MKM = its bit. Carry set: no room (the surface under 2).
 MKAT:   lda     TY,x
+        cmp     #FROWS+1        ; (under the field: none)
+        bcs     MKA9
         sec
         sbc     #2
         bcc     MKA9
