@@ -25,8 +25,16 @@ SCREENS = {
                  [(3 + s, (0x80 | s, "")) for s in range(10)] +
                  [(14, (GREY, "HOST: FIRE")), (15, (GREY, "STARTS"))]),
     "LOST": {0: TITLE, 7: (RED, "LINK LOST"), 10: (GREY, "PRESS RESET"), 11: (GREY, "TO RETRY")},
-    "SHOP": {0: TITLE, 3: (GOLD, "THE SHOP"), 6: (GREY, "(M4)")},
-    "RESULT": {0: TITLE, 3: (GOLD, "ROUND OVER")},
+    # the shop: 0 round and clock, 1 cash, 3-10 the list (DONE first), 11-12
+    # the cursor's price and stock (all live); 15-16 hidden (black): my
+    # stock, cash and the round, kept there by the decoder
+    "SHOP": dict([(0, (GOLD, "")), (1, (WHITE, "")), (11, (CYAN, "")), (12, (CYAN, "")),
+                  (13, (GREY, "FIRE: BUY")), (14, (GREY, "LEFT: SELL")), (15, (0, "")), (16, (0, ""))] +
+                 [(3 + k, (WHITE, "")) for k in range(8)]),
+    # the results: 1 ROUND OVER / GAME OVER, 3 the winner (live), 6-15 the
+    # seats' names and wins (the decoder's)
+    "RESULT": dict([(0, TITLE), (1, (GOLD, "")), (3, (WHITE, "")), (4, (GOLD, "WINS!"))] +
+                   [(6 + s, (0x80 | s, "")) for s in range(10)]),
     "PLAY": {0: TITLE, 3: (GOLD, "THE FIELD"), 6: (GREY, "(M2)")},
 }
 ORDER = ["TITLE", "NAME", "ROOMS", "CONN", "WAIT", "LOST", "SHOP", "RESULT", "PLAY"]

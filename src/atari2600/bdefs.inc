@@ -20,6 +20,8 @@ BKSCR   EQU     5               ; the text screens
 BKPLAY  EQU     6               ; input, sound, the screens' logic
 BKJOBS  EQU     7               ; player 1's jobs and the tanks' marks
 BKPLYR  EQU     8               ; the shot player
+BKUI    EQU     9               ; the field's HUD
+BKSHOP  EQU     10              ; the shop and the results
 BKTEST  EQU     14              ; (TEST builds) the offline scenes
 NBANKS  EQU     15
 
@@ -37,6 +39,7 @@ ENBLANK EQU     7               ; a display bank: the blank first frame's set-up
 ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (units, FSETUP)
 ENLOAD  EQU     9               ; the terrain bank: a blank picture's work (jobs, units)
 ENUNIT  EQU     10              ; the terrain bank: the overscan's units (a shot)
+ENLINK  EQU     11              ; a text screen: a blank picture for the link
 ; MRET = (bank << 4) | entry code: where a work bank hands back to
 
 ; ---------------- persistent zero page ----------------
@@ -364,6 +367,31 @@ SWPNB   EQU     1*$80+116       ; the shooter's weapon (plane 1, 116)
 SWPN    EQU     FNTEXT+SWPNB
 OWNEDB  EQU     2*$80+114       ; what I own: a bit an item, 48 (plane 2, 114-119)
 OWNED   EQU     FNTEXT+OWNEDB
+MYFLB   EQU     1*$80+117       ; my seat's P_FLAGS (plane 1, 117)
+ARMSB   EQU     1*$80+118       ; the room's arms level (plane 1, 118)
+ARMS    EQU     FNTEXT+ARMSB
+; the shop's hidden rows (text rows 15-16, bytes 90-101, drawn black): my
+; stock (item k: plane k/12, byte SHCNT + k%12), my cash (LE32) and the round
+SHCNT   EQU     90
+SHCASHB EQU     4*$80+90
+SHRNDB  EQU     4*$80+94
+SHCASH  EQU     FNTEXT+SHCASHB
+SHRND   EQU     FNTEXT+SHRNDB
+MYFL    EQU     FNTEXT+MYFLB
+; the items line's (plane 3, 124-127): the next shot's guidance and target
+; (I_NONE / FF: none), the item showing, what the line is doing (IM_*)
+IGUIDEB EQU     3*$80+124
+ITARGB  EQU     3*$80+125
+IITEMB  EQU     3*$80+126
+IMENUB  EQU     3*$80+127
+IGUIDE  EQU     FNTEXT+IGUIDEB
+ITARGET EQU     FNTEXT+ITARGB
+IITEM   EQU     FNTEXT+IITEMB
+IMENU   EQU     FNTEXT+IMENUB
+IM_OFF  EQU     0
+IM_ITEM EQU     1               ; left/right: the item; FIRE: use it
+IM_TARG EQU     2               ; left/right: the target; FIRE: done
+IM_DRIVE EQU    3               ; left/right: drive (fuel); FIRE: done
 ; SIMPLE: byte 81 of each field plane, a bit per column (COLMSK): the column
 ; is dirt from some row to the bottom, or none -- a settle then rewrites only
 ; the rows between its old and new tops (SPASS). (Bytes 80-83 are no field

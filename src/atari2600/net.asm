@@ -148,7 +148,7 @@ LKPC:   lda     KT2             ; its cost: a tick a byte and WGATE
         lda     MSCR            ; waited long enough (the HELLO never fits an
         cmp     #SN_FIELD       ;   overscan): in the field it goes now,
         beq     LKPW            ;   whatever it costs; on a text screen, that
-        lda     #(BKSCR<<4)|ENENTER ; screen's blank frame gives it a
+        lda     #(BKSCR<<4)|ENLINK ; screen's blank frame gives it a
         sta     MRET            ;   picture's time
         rts
 LKPD:   inc     LTMO            ; not in this overscan: next frame
@@ -307,7 +307,7 @@ WW4:    lda     LCRED
 WW5:    lda     LACT
         beq     WW6
         lda     #WM_A
-        ldx     #8+4
+        ldx     #9+4
         jsr     WADD
 WW6:    lda     LF2
         and     #LF_DONE
@@ -458,14 +458,16 @@ AR1:    stx     LASEQ
         ldx     #3
         cmp     #ACT_AIM        ; AIM: angle, power16
         beq     AR2
-        cmp     #ACT_FIRE       ; FIRE: angle, power16, guide, target
+        cmp     #ACT_FIRE       ; FIRE: angle, power16, weapon, guide, target
         bne     AR3
         jsr     AR2
-        lda     #0
+        lda     WEAPON
         sta     RAW+6
-        lda     #$FF
+        lda     IGUIDE          ; (the items line's: I_NONE, FF unless chosen)
         sta     RAW+7
-        ldx     #8
+        lda     ITARGET
+        sta     RAW+8
+        ldx     #9
         rts
 AR2:    lda     AIMA
         sta     RAW+3
@@ -484,10 +486,14 @@ AR3:    cmp     #ACT_START      ; no arguments
         lda     LARG            ; one: a weapon, an item; SET: setting, value
         sta     RAW+3
         ldx     #4
-        lda     LACT
+        lda     LACT            ; (two: SET's, BUY's and SELL's)
         cmp     #ACT_SET
+        beq     AR4
+        cmp     #ACT_BUY
+        beq     AR4
+        cmp     #ACT_SELL
         bne     AR9
-        lda     LARG2
+AR4:    lda     LARG2
         sta     RAW+4
         ldx     #5
 AR9:    rts

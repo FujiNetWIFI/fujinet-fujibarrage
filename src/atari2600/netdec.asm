@@ -281,8 +281,21 @@ SDEST:  ldx     DOFFH
         ldx     DOFFL
         cpx     #OFF_SEATS
         bcs     SDSEAT
-; the header: a zero page cell, or nothing
-        ldy     HDST,x
+; the header: a zero page cell, or nothing (the round: the shop's; the
+; arms level: the planes)
+        cpx     #OFF_ROUND
+        bne     SDH1
+        ldy     MSCR
+        cpy     #SN_SHOP
+        bne     SD9
+        ldy     #SHRNDB&$FF
+        jmp     SHPUT
+SDH1:   cpx     #OFF_SETTINGS+SET_ARMS
+        bne     SDH2
+        ldy     #ARMSB&$FF
+        ldx     #ARMSB>>8
+        jmp     PPUT
+SDH2:   ldy     HDST,x
         beq     SD9
         sta     0,y
         lda     HDFL,x          ; and what to redraw
@@ -314,10 +327,52 @@ SDS2:   stx     MTMP            ; the seat
         jmp     SEATF
 SDTAIL: sec                     ; cash, fuel, inventory: the inventory's
         sbc     #OFF_INV-256    ;   counts say what I own (SELECT steps
-        bcs     SDT1            ;   through it); the rest: the shop's (M4)
+        bcs     SDT1            ;   through it); the shop keeps the counts
+        adc     #OFF_INV-OFF_CASH ; and the cash (its hidden rows)
+        cmp     #4
+        bcs     SDT0
+        ldy     MSCR
+        cpy     #SN_SHOP
+        bne     SDT0
+        clc                     ; (cpy set the carry)
+        adc     #SHCASHB&$FF
+        tay
         pla
+        jmp     SHPUT
+SDT0:   pla
         rts
-SDT1:   sta     MTMP            ; the item
+SDT1:   ldy     MSCR            ; the shop: the count, item k at plane k/12,
+        cpy     #SN_SHOP        ;   byte SHCNT + k%12
+        bne     SDT1A
+        sta     MTMP
+        tsx                     ; (the count, under the return)
+        lda     $0101,x
+        pha
+        lda     MTMP
+        ldx     #0
+SDT1B:  cmp     #12
+        bcc     SDT1C
+        sbc     #12
+        inx
+        bne     SDT1B
+SDT1C:  adc     #SHCNT
+        sta     CBD
+        txa
+        lsr     a
+        sta     CBD+1
+        lda     #0
+        ror     a
+        ora     CBD
+        sta     CBD
+        pla
+        ldx     #0
+        ldy     #FB_POKE
+        jsr     FBLIT
+        lda     RFLAGS
+        ora     #RF_STATE
+        sta     RFLAGS
+        lda     MTMP
+SDT1A:  sta     MTMP            ; the item
         pla
         sta     MTMP2           ; its count
         lda     MTMP
@@ -349,6 +404,19 @@ SDT2:   cmp     OWNED,x
         ldy     #FB_POKE
         jmp     FBLIT
 SDT9:   rts
+; SHPUT -- the shop's hidden byte Y (plane 4) = A, and its rows again
+SHPUT:  ldx     #SHCASHB>>8
+        pha
+        lda     RFLAGS
+        ora     #RF_STATE
+        sta     RFLAGS
+        pla
+; PPUT -- plane byte X:Y = A
+PPUT:   sty     CBD
+        stx     CBD+1
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     FBLIT
 
 ; SEATF -- seat MTMP's field Y is A.
 SEATF:  sta     SFV
@@ -399,15 +467,36 @@ SFB9:   cpy     #P_NAME+8
         bcs     SF1
         jmp     NAMEB1          ; a name byte
 SF1:    ldx     MTMP
-        cpy     #P_FLAGS        ; the flags: alive into TX's bit 7
-        bne     SF2
-        and     #PF_ALIVE
+        cpy     #P_FLAGS        ; the flags: alive into TX's bit 7 (when it
+        bne     SF2             ;   changes: a whole state sends it again)
+        cpx     MYSEAT          ; (mine whole: MYFL, the defence window's
+        bne     SF1M            ;   and the shop's)
+        cmp     MYFL
+        beq     SF1M
+        pha
+        lda     #MYFLB&$FF
+        sta     CBD
+        lda     #MYFLB>>8
+        sta     CBD+1
+        pla
+        pha
+        ldx     #0
+        ldy     #FB_POKE
+        jsr     FBLIT
+        lda     RFLAGS
+        ora     #RF_HUD|RF_STATE
+        sta     RFLAGS
+        pla
+        ldx     MTMP
+SF1M:   and     #PF_ALIVE
         beq     SF1A
         lda     #TX_ALIVE
 SF1A:   sta     MTMP2
         lda     TX,x
         and     #$7F
         ora     MTMP2
+        cmp     TX,x
+        beq     SF9B
         ldy     #0              ; (table 0: TX)
         jsr     SFPUT
         lda     RFLAGS
@@ -431,7 +520,38 @@ SF2A:   lda     TX,x
         ora     #RF_JOBS
         sta     RFLAGS
         rts
-SF2B:   cpy     #P_Y            ; y as it was: nothing (the mark stays)
+SF2B:   cpy     #P_WINS         ; wins: the results' seat rows
+        bne     SF2C
+        ldy     MSCR
+        cpy     #SN_RESULT
+        bne     SF9B
+        ldy     #'0'-1          ; (two digits: under 100)
+SFW1:   iny
+        sec
+        sbc     #10
+        bcs     SFW1
+        adc     #'0'+10
+        pha
+        tya
+        ldy     #10
+        jsr     WCELL
+        pla
+        ldy     #11
+WCELL:  pha                     ; seat MTMP's results row, column Y = A
+        sty     MTMP2
+        ldx     MTMP
+        lda     ROW12+6,x
+        clc
+        adc     MTMP2
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        pla
+        ldx     #0
+        ldy     #FB_TCELL
+        jmp     FBLIT
+SF9B:   rts
+SF2C:   cpy     #P_Y            ; y as it was: nothing (the mark stays)
         bne     SF3
         cmp     TY,x
         bne     SF3
@@ -489,15 +609,22 @@ NM1:    ldx     #PB_NAMES
         pha
         sta     FNRSEL+FH_PATHC
 NM2:    pla
-        ldx     MSCR
+        ldy     #3              ; the waiting room's seat rows: 3 on; the
+        ldx     MSCR            ;   results': 6 on
         cpx     #SN_WAIT
+        beq     NB0
+        ldy     #6
+        cpx     #SN_RESULT
         bne     NB9
-        cmp     #0
+NB0:    cmp     #0
         bne     NB1
         lda     #' '
 NB1:    pha
-        ldx     MTMP
-        lda     ROW12+3,x
+        tya
+        clc
+        adc     MTMP
+        tax
+        lda     ROW12,x
         clc
         adc     MTMP2
         adc     #2

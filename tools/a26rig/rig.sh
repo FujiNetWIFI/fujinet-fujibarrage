@@ -63,7 +63,7 @@ PY
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
 [ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010113.key"
 
-export RIG OUT DEVSET EXTRA BOIP HERE SECS ROM MAME IMG
+export RIG OUT DEVSET EXTRA BOIP HERE SECS ROM MAME IMG MAMEARGS
 exec unshare -rnm bash -c '
     ip link set lo up
     # no gamepads: a pad on the desk would play (SDL opens /dev/input and hidraw)
@@ -81,5 +81,5 @@ exec unshare -rnm bash -c '
     export SDL_VIDEODRIVER=dummy FUJINET_TCP=127.0.0.1:$BOIP A26_SIM="$HERE/tools/a26sim" A26_ZP="$IMG/zp.lua"
     cd "$MAME" && ./mame ${MACHINE:-a2600} -cartslot fujinet -cart "$ROM" -video none ${SNDOPT:--sound none} \
         -seconds_to_run "$SECS" -autoboot_script "$HERE/tools/a26sim/${LUA:-live}.lua" \
-        -snapshot_directory "$OUT/snap" -nvram_directory "$RIG/nvram" -cfg_directory "$RIG/cfg"
+        -snapshot_directory "$OUT/snap" -nvram_directory "$RIG/nvram" -cfg_directory "$RIG/cfg" ${MAMEARGS:-}
 '

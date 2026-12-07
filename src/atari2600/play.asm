@@ -8,6 +8,9 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
 
+NWEAP   EQU     N_WEAPONS
+NITEMS  EQU     N_ITEMS
+
         ORG     $1000
 PENTRY: jsr     SOUND
         jsr     INPUT
@@ -21,21 +24,32 @@ PENTRY: jsr     SOUND
 PE_A:   jsr     DIRECT
         jsr     ROSTER
         jsr     FIELDUI
-        lda     INCUR
-        sta     INPREV
-        lda     #ENWORK         ; on to the player (a segment), or the link
+        lda     #ENWORK
         sta     MENT
-        IF      TEST
-        lda     #BKTEST         ; (TEST: the offline scene's step first)
+        lda     MSCR            ; the shop and the results, every frame (that
+        cmp     #SN_SHOP        ;   bank reads the input: it keeps INPREV);
+        beq     PE_S            ;   the field's HUD, when it changed
+        cmp     #SN_RESULT
+        beq     PE_S
+        ldx     INCUR
+        stx     INPREV
+        cmp     #SN_FIELD
+        bne     PE_B
+        lda     RFLAGS          ; (loading: no rows yet)
+        and     #RF_LOAD
+        bne     PE_B
+        lda     RFLAGS
+        and     #RF_HUD
+        bne     PE_H
+        lda     MSEL
+        and     #$07            ; (rows still due: HUD_ROWS)
+        beq     PE_B
+PE_H:   lda     #BKUI
         jmp     MGOTO
-        ENDIF
-        lda     LF2
-        and     #LF_PLAY|LF_PNEW
-        beq     PE_N
-        lda     #BKPLYR
+PE_S:   lda     #BKSHOP
         jmp     MGOTO
-PE_N:   lda     #BKNET
-        jmp     MGOTO
+PE_B:
+        INCLUDE "next.inc"
 RESTART: lda    #ENCOLD
         sta     MENT
         lda     #BKBOOT
@@ -348,7 +362,8 @@ RO1:    ldx     MYSEAT
 RO9:    rts
 
 ; ---------------------------------------------------------------- the field
-; FIELDUI -- my aim on my turn; the HUD's rows when they changed.
+; FIELDUI -- my aim on my turn, the items line, the defence window (the
+; HUD is the UI bank's).
 FIELDUI: lda    MSCR
         cmp     #SN_FIELD
         bne     FU9
@@ -361,28 +376,95 @@ FIELDUI: lda    MSCR
         lda     PHASE           ; (a shot leaves the jobs for after it)
         cmp     #PH_SHOT
         bne     FU9
-FU0:    jsr     AIM
-        lda     RFLAGS
-        and     #RF_HUD
-        beq     FU9
-        lda     RFLAGS
-        and     #(~RF_HUD)&$FF
-        sta     RFLAGS
-        jmp     HUD
+FU0:    jmp     AIM
 FU9:    rts
 
-; AIM -- left/right turn the barrel (up toward 180: left), up/down the
-; power by 5; held past 16 frames they step every other frame. FIRE fires;
-; the aim goes to the server every 8 frames while it changes.
+; AIM -- the defence window, or my turn: left/right turn the barrel (up
+; toward 180: left), up/down the power by 5; held past 16 frames they step
+; every other frame; SELECT the next weapon I own. The button is armed when
+; it goes down and fires when it is let go -- down meanwhile opens the items
+; line instead. The aim goes to the server every 8 frames while it changes.
+; MSEL holds the field's UI_* bits; MSHOW the drive's repeat clock.
+UI_ARM  EQU     $80             ; the button is down: it fires when let go
+UI_TURN EQU     $40             ; my turn has begun (its set-up is done)
+UI_DEF  EQU     $20             ; the defence window is open
+IDONE   EQU     $FE             ; (the defence window's last entry: DONE)
 MYTURN: lda     PHASE           ; Z set: it is my turn to aim
         cmp     #PH_AIM
         bne     MT9
         lda     TURN
         cmp     MYSEAT
 MT9:    rts
-AIM:    jsr     MYTURN
+AIM:    jsr     DEFENDING
+        bne     AMQ0
+        jmp     DEFWIN
+AMQ0:   lda     MSEL            ; the window closed: its line too
+        and     #UI_DEF
+        beq     AMQ1
+        lda     MSEL
+        and     #(~UI_DEF)&$FF
+        sta     MSEL
+        jsr     ICLOSE
+AMQ1:   jsr     MYTURN
+        beq     AMT
+        lda     MSEL            ; not my turn: the turn's state goes
+        and     #UI_TURN|UI_ARM
+        beq     AMQ9
+        lda     MSEL
+        and     #(~(UI_TURN|UI_ARM))&$FF
+        sta     MSEL
+        jsr     ICLOSE
+AMQ9:   rts
+AMT:    lda     MSEL            ; my turn begins: no guidance yet
+        and     #UI_TURN
+        bne     AMT1
+        lda     MSEL
+        ora     #UI_TURN
+        and     #(~UI_ARM)&$FF
+        sta     MSEL
+        lda     #$FF
+        ldx     #IGUIDEB&$FF
+        jsr     IPOKE
+        lda     #$FF
+        ldx     #ITARGB&$FF
+        jsr     IPOKE
+        jsr     ICLOSE
+AMT1:   lda     IMENU
+        beq     AMT2
+        jmp     ITEMS
+AMT2:   lda     INCUR           ; the button
+        and     #IN_FIRE
+        beq     AMT4
+        lda     #IN_FIRE
+        jsr     PRESS
+        beq     AMT3
+        lda     MSEL
+        ora     #UI_ARM
+        sta     MSEL
+AMT3:   lda     MSEL
+        and     #UI_ARM
+        beq     AM0             ; (held since before: as if up)
+        lda     #IN_DOWN
+        jsr     PRESS
+        beq     AMT9            ; (held: the stick waits)
+        lda     MSEL
+        and     #(~UI_ARM)&$FF
+        sta     MSEL
+        jmp     IOPEN
+AMT4:   lda     MSEL            ; let go: armed, it fires
+        and     #UI_ARM
         beq     AM0
-        rts
+        lda     LACT
+        bne     AMT9            ; (an action out: next frame)
+        lda     MSEL
+        and     #(~UI_ARM)&$FF
+        sta     MSEL
+        lda     #ACT_FIRE
+        sta     LACT
+        lda     LF2
+        and     #(~LF_AIM)&$FF
+        sta     LF2
+AMT9:   rts
 AM0:    lda     INCUR
         and     #IN_UP|IN_DOWN|IN_LEFT|IN_RIGHT
         bne     AM1
@@ -466,6 +548,8 @@ AMS2:   txa
         and     #7
         sta     MTMP2
         stx     WI
+        cpx     #0              ; (the mini missile: always)
+        beq     AMS3
         ldx     MTMP
         lda     OWNED,x
         ldx     MTMP2
@@ -483,15 +567,7 @@ AMS3:   stx     LARG
         ora     #RF_HUD
         sta     RFLAGS
         rts
-AM8S:   lda     #IN_FIRE
-        jsr     PRESS
-        beq     AM8A
-        lda     #ACT_FIRE
-        sta     LACT
-        lda     LF2
-        and     #(~LF_AIM)&$FF
-        sta     LF2
-        rts
+AM8S:
 AM8A:   lda     LF2
         and     #LF_AIM
         beq     AM9
@@ -505,193 +581,260 @@ AM8A:   lda     LF2
         sta     LF2
 AM9:    rts
 
-; HUD -- the three rows, composed by the cart:
-;   14  the shooter's name (the names store, through the window), energy
-;   15  A angle  P power (power: mine only)
-;   16  the weapon's name
-HUD:    ldx     TURN
-        cpx     #10
-        bcc     HD1
-        ldx     #HUDROW         ; no shooter: blank rows
-HD0:    txa
-        jsr     FNROWA
-        lda     #0
-        sta     FNRSEL+FH_TEND
-        inx
-        cpx     #HUDROW+3
-        bne     HD0
+; ---------------------------------------------------------------- items
+; DEFENDING -- Z set: the defence window is mine (its phase, my seat says
+; it may defend and is not done)
+DEFENDING: lda  PHASE
+        cmp     #PH_DEFENSE
+        bne     DF9
+        lda     MYSEAT
+        cmp     #10
+        bcs     DF8
+        lda     MYFL
+        and     #PF_DEFENSE|PF_DONE
+        cmp     #PF_DEFENSE
+DF9:    rts
+DF8:    lda     #1
         rts
-HD1:    lda     #PB_NAMES       ; the name: PB_NAMES[turn * 8], 8 bytes
-        sta     FNRSEL+FH_PATHO
-        lda     #WINB
-        sta     CBD
-        lda     #0
-        sta     CBD+1
-        lda     #8
-        sta     CBC
-        lda     TURN
-        asl     a
-        asl     a
-        asl     a
+; DEFWIN -- the defence window: its items line opens at once (defences,
+; then DONE)
+DEFWIN: lda     MSEL
+        and     #UI_DEF
+        bne     ITEMS
+        lda     MSEL
+        ora     #UI_DEF
+        sta     MSEL
+        lda     #I_NONE
+        ldx     #1
+        jsr     NEXTITEM
+        ldx     #IITEMB&$FF
+        jsr     IPOKE
+        lda     #IM_ITEM
+        jmp     IMSET
+; ITEMS -- the items line has the stick and the button
+ITEMS:  lda     IMENU
+        cmp     #IM_ITEM
+        beq     IT0
+        jmp     IT20
+IT0:    lda     #IN_DOWN        ; down: closed (not the defence window's)
+        jsr     PRESS
+        beq     IT1
+        jsr     DEFENDING
+        beq     IT1
+        jmp     ICLOSE
+IT1:    ldx     #$FF            ; left/right: the item before / after
+        lda     #IN_LEFT
+        jsr     PRESS
+        bne     IT3
+        ldx     #1
+        lda     #IN_RIGHT
+        jsr     PRESS
+        beq     IT5
+IT3:    lda     IITEM
+        jsr     NEXTITEM
+        ldx     #IITEMB&$FF
+        jsr     IPOKE
+        jmp     IHUD
+IT5:    lda     #IN_FIRE        ; the button: use it
+        jsr     PRESS
+        beq     IT9
+        lda     LACT
+        bne     IT9
+        lda     IITEM
+        cmp     #IDONE
+        bne     IT6
+        lda     #ACT_DONE       ; the defence window: done
+        sta     LACT
+        jmp     ICLOSE
+IT6:    cmp     #NITEMS
+        bcs     IT9
+        jsr     DEFENDING
+        beq     IT8
+        lda     IITEM
+        cmp     #I_AUTOPILOT+1
+        bcs     IT7
+        ldx     #IGUIDEB&$FF    ; guidance: the next shot's, then its target
+        jsr     IPOKE
+        lda     ITARGET
+        ldx     #1
+        jsr     NEXTTARG
+        ldx     #ITARGB&$FF
+        jsr     IPOKE
+        lda     #IM_TARG
+        jmp     IMSET
+IT7:    cmp     #I_FUEL
+        bne     IT8
+        lda     #IM_DRIVE
+        jmp     IMSET
+IT8:    lda     IITEM           ; the rest: used now
+        sta     LARG
+        lda     #ACT_USE
+        sta     LACT
+        jsr     DEFENDING
+        beq     IT9
+        lda     IITEM
+        cmp     #I_PARACHUTE    ; (a chute or the fuse: on/off, the line stays)
+        beq     IT9
+        cmp     #I_IMPACT_FUSE
+        beq     IT9
+        jmp     ICLOSE
+IT9:    rts
+IT20:   cmp     #IM_TARG
+        bne     IT30
+        ldx     #$FF            ; the target: left/right the one before / after
+        lda     #IN_LEFT
+        jsr     PRESS
+        bne     IT21
+        ldx     #1
+        lda     #IN_RIGHT
+        jsr     PRESS
+        beq     IT22
+IT21:   lda     ITARGET
+        jsr     NEXTTARG
+        ldx     #ITARGB&$FF
+        jsr     IPOKE
+        jmp     IHUD
+IT22:   lda     #IN_FIRE        ; the button: chosen
+        jsr     PRESS
+        beq     IT9
+        jmp     ICLOSE
+IT30:   lda     INCUR           ; drive: left/right held, an ACT_DRIVE every
+        and     #IN_LEFT|IN_RIGHT ;   8 frames; the button: done
+        beq     IT31
+        inc     MSHOW
+        lda     MSHOW
+        and     #7
+        cmp     #1
+        bne     IT32
+        lda     LACT
+        bne     IT32
+        lda     INCUR
+        and     #IN_RIGHT
+        beq     IT30A
+        lda     #1
+IT30A:  sta     LARG
+        lda     #ACT_DRIVE
+        sta     LACT
+        bne     IT32
+IT31:   sta     MSHOW
+IT32:   lda     #IN_FIRE
+        jsr     PRESS
+        beq     IT9
+; ICLOSE / IOPEN / IMSET -- the items line closed; opened on the first item
+; I own (if any); set to A. The HUD again.
+ICLOSE: lda     #IM_OFF
+IMSET:  ldx     #IMENUB&$FF
+        jsr     IPOKE
+IHUD:   lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+        rts
+IOPEN:  lda     #I_NONE
+        ldx     #1
+        jsr     NEXTITEM
+        cmp     #I_NONE
+        beq     IT9
+        ldx     #IITEMB&$FF
+        jsr     IPOKE
+        lda     #IM_ITEM
+        bne     IMSET
+; IPOKE -- the items line's byte X (plane 3, 124-127: its low byte) = A
+IPOKE:  stx     CBD
+        ldx     #IMENUB>>8
+        stx     CBD+1
         ldx     #0
-        ldy     #FB_PPOKE
-        jsr     FBLIT
-        lda     #$FF            ; (the window is not the terrain's now)
-        sta     TWIN
-        lda     #HUDROW
-        jsr     FNROWA
-        ldx     #0
-HD2:    lda     WIN,x
-        bne     HD3
-        lda     #' '
-HD3:    jsr     FNCHR
-        inx
-        cpx     #8
-        bne     HD2
-        lda     #' '
-        jsr     FNCHR
-        ldx     TURN
-        lda     TEN,x
-        jsr     DEC3
-        lda     #0
-        sta     FNRSEL+FH_TEND
-; row 15
-        lda     #HUDROW+1
-        jsr     FNROWA
-        lda     #'A'
-        jsr     FNCHR
-        jsr     MYTURN          ; (it loads A: ask first)
-        php
-        ldx     TURN
-        lda     TA,x
-        plp
-        bne     HD4
-        lda     AIMA
-HD4:    jsr     DEC3
-        lda     #' '
-        jsr     FNCHR
-        jsr     FNCHR
-        lda     #'P'
-        jsr     FNCHR
-        jsr     MYTURN
-        bne     HD5
-        lda     AIMP
-        ldx     AIMP+1
-        jsr     DEC4
-        jmp     HD6
-HD5:    ldx     #4
-        lda     #'-'
-        jsr     FNSPC1
-HD6:    lda     #' '            ; the wind: which way
-        jsr     FNCHR
-        lda     WINDH
-        bmi     HD6A
-        ora     WINDL
-        beq     HD6B
-        lda     #'>'
-        bne     HD6C
-HD6A:   lda     #'<'
-        bne     HD6C
-HD6B:   lda     #' '
-HD6C:   jsr     FNCHR
-        lda     #0
-        sta     FNRSEL+FH_TEND
-; row 16: the weapon
-        lda     #HUDROW+2
-        jsr     FNROWA
-        jsr     MYTURN
-        php
-        lda     SWPN
-        plp
-        bne     HD7
-        lda     WEAPON
-HD7:    cmp     #NITEMS
-        bcc     HD8
-        lda     #0
-HD8:    sta     MTMP            ; * 12
-        asl     a
-        adc     MTMP
-        asl     a
-        asl     a
-        tax
-        ldy     #12
-HD9:    lda     CNAMES,x
-        jsr     FNCHR
-        inx
-        dey
-        bne     HD9
-        lda     #0
-        sta     FNRSEL+FH_TEND
-        rts
-; FNSPC1 -- X copies of A (the tail's FNSPC appends spaces)
-FNSPC1: jsr     FNCHR
-        dex
-        bne     FNSPC1
-        rts
-
-; DEC3 -- A as three digits; DEC4 -- A (low), X (high) as four.
-DEC3:   ldy     #'0'-1
-D3A:    iny
-        sec
-        sbc     #100
-        bcs     D3A
-        adc     #100
-        pha
-        tya
-        jsr     FNCHR
-        pla
-        jmp     DEC2
-DEC4:   sta     MTMP            ; thousands, by 16-bit subtraction
+        ldy     #FB_POKE
+        jmp     FBLIT
+; NEXTITEM -- the item after A (X 1) or before it (X $FF) that the line
+; offers: one I own (not the defence computer: it works by itself; the
+; defence window: defences alone, and DONE last). A = it, or I_NONE.
+NEXTITEM: cmp   #IDONE
+        bne     NX1
+        lda     #NITEMS         ; (DONE: the index after the items)
+NX1:    sec
+        sbc     #NWEAP          ; (I_NONE: past the end, so +1 is the first)
+        cmp     #16
+        bcc     NX2
+        lda     #15
+NX2:    sta     WI
         stx     MTMP2
-        ldy     #'0'-1
-D4A:    iny
-        lda     MTMP
-        sec
-        sbc     #1000&$FF
-        tax
-        lda     MTMP2
-        sbc     #1000>>8
-        bcc     D4B
-        stx     MTMP
-        sta     MTMP2
-        bcs     D4A
-D4B:    tya
-        jsr     FNCHR
-        lda     MTMP            ; under 1000: hundreds
-        ldx     MTMP2
-        ldy     #'0'-1
-D4C:    iny
-        sec
-        sbc     #100
-        pha
-        txa
-        sbc     #0
-        tax
-        pla
-        bcs     D4C
-        adc     #100
-        pha
-        tya
-        jsr     FNCHR
-        pla
-DEC2:   ldy     #'0'-1
-D2A:    iny
-        sec
-        sbc     #10
-        bcs     D2A
-        adc     #10
-        pha
-        tya
-        jsr     FNCHR
-        pla
+        lda     #16
+        sta     NXN
+NX3:    lda     WI
         clc
-        adc     #'0'
-        jmp     FNCHR
+        adc     MTMP2
+        and     #15
+        sta     WI
+        cmp     #NITEMS-NWEAP
+        bcc     NX4
+        jsr     DEFENDING       ; DONE: the defence window's
+        bne     NX8
+        lda     #IDONE
+        rts
+NX4:    clc
+        adc     #NWEAP
+        tax
+        cpx     #I_DEFENSE_COMPUTER
+        beq     NX8
+        jsr     DEFENDING       ; (keeps X)
+        bne     NX5
+        cpx     #I_IMPACT_FUSE
+        beq     NX5
+        cpx     #I_PARACHUTE
+        bcc     NX8
+        cpx     #I_SUPER_DEFLECTOR+1
+        bcs     NX8
+NX5:    txa                     ; owned?
+        lsr     a
+        lsr     a
+        lsr     a
+        tay
+        txa
+        and     #7
+        tax
+        lda     OWNED,y
+        and     BIT8P,x
+        beq     NX7
+        lda     WI
+        clc
+        adc     #NWEAP
+        rts
+NX7:
+NX8:    dec     NXN
+        bne     NX3
+        lda     #I_NONE
+        rts
+NXN     EQU     POOL+22
+WI2     EQU     POOL+23
+; NEXTTARG -- the seat after A (X 1) or before it (X $FF): alive, not mine;
+; A = it, or $FF
+NEXTTARG: sta   WI
+        stx     MTMP2
+        ldy     #10
+NT1:    lda     WI
+        clc
+        adc     MTMP2
+        bpl     NT2
+        lda     #9
+NT2:    cmp     #10
+        bcc     NT3
+        lda     #0
+NT3:    sta     WI
+        tax
+        cpx     MYSEAT
+        beq     NT4
+        lda     TX,x
+        bmi     NT5
+NT4:    dey
+        bne     NT1
+        lda     #$FF
+        rts
+NT5:    txa
+        rts
 
         INCLUDE "blit.inc"
 
 DSTART:
-        INCLUDE "cat.inc"
 WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
 BIT8P:  DB      1,2,4,8,16,32,64,128

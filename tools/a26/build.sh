@@ -74,7 +74,7 @@ if [ -n "${TEST:-}" ]; then
         python3 tools/a26/mkfix.py "$OUT/fixture.raw" "$OUT/fixture.inc"
     fi
 fi
-BANKS="$BOOT field terrain net netdec screens play jobs player - - - - - $TESTBANK"
+BANKS="$BOOT field terrain net netdec screens play jobs player ui shop - - - $TESTBANK"
 parts=(); lsts=()
 for b in $BANKS; do
     [ "$b" = "-" ] && b=stub

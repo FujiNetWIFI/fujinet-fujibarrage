@@ -17,6 +17,10 @@
 SENTRY: lda     MENT
         cmp     #ENBLANK
         beq     SE2
+        cmp     #ENVB
+        beq     SFV
+        cmp     #ENLINK
+        beq     SEL
         cmp     #ENENTER
         bne     SFR
 ; a new screen: its first frame is blank, its rows are composed while the
@@ -29,19 +33,42 @@ SE1:    bit     TIMINT
         lda     #VITIM          ; (VBLANK stays on)
         sta     TIM64T
         jsr     SETUP
-        lda     #(BKSCR<<4)|ENBLANK
+SEL1:   lda     #(BKSCR<<4)|ENBLANK
         sta     MRET
         lda     #ENWORK
         sta     MENT
         lda     #BKNET
         jmp     MGOTO
+; a blank picture for the link (a WRITE too big for an overscan), the
+; screen as it was
+SEL:    jsr     SVSYNC
+SEL0:   bit     TIMINT
+        bpl     SEL0
+        sta     WSYNC
+        lda     #VITIM          ; (VBLANK stays on)
+        sta     TIM64T
+        jmp     SEL1
 SE2:    bit     TIMINT
         bpl     SE2
         sta     WSYNC
         lda     #OSTIM
         sta     TIM64T
         jmp     SOS
-SFR:    jsr     SFRAME
+; a frame: VSYNC; the shop and the results compose their rows in the
+; vblank's hop (the shop bank), which hands back to SFV
+SFR:    jsr     SVSYNC
+        lda     MSCR
+        cmp     #SN_SHOP
+        beq     SFH
+        cmp     #SN_RESULT
+        bne     SFV
+SFH:    lda     #(BKSCR<<4)|ENVB
+        sta     MRET
+        lda     #ENVB
+        sta     MENT
+        lda     #BKSHOP
+        jmp     MGOTO
+SFV:    jsr     SFRAME
 SOS:    lda     #(BKSCR<<4)|ENFRAME
         sta     MRET
         lda     #ENWORK
@@ -50,8 +77,7 @@ SOS:    lda     #(BKSCR<<4)|ENFRAME
         jmp     MGOTO
 
 ; ---------------------------------------------------------------- one frame
-SFRAME: jsr     SVSYNC
-        lda     #0
+SFRAME: lda     #0
         sta     CTRLPF
         jsr     TXTPOS
         ldx     MSCR            ; the screen's row-colour table (the frame's)
@@ -81,10 +107,23 @@ SRWL:   sty     KT1
         and     #15             ; a seat row: the seat's colour
         tax
         lda     SEATCOL,x
-SR0:    ldx     MSCR            ; the room list: the picked row in gold
-        cpx     #SN_ROOMS
+SR0:    ldx     MSCR            ; the room list, the shop: the picked row in
+        cpx     #SN_ROOMS       ;   gold (the shop's: under its top, MSHOW)
+        beq     SR0A
+        cpx     #SN_SHOP
         bne     SR1
-        ldx     KT0
+        tax                     ; (the row's colour)
+        lda     MSEL
+        sec
+        sbc     MSHOW
+        clc
+        adc     #3
+        cmp     KT0
+        bne     SR0B
+        ldx     #$1E
+SR0B:   txa
+        jmp     SR1
+SR0A:   ldx     KT0
         dex
         dex
         dex

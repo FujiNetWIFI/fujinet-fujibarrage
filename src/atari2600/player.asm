@@ -20,7 +20,7 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
 
-PLMIN   EQU     7               ; ticks the hops after the player need
+PLMIN   EQU     10              ; ticks the hops after the player need
 FRCOST  EQU     8               ; ticks a frame's movement may take
 OPCOST  EQU     9               ; ticks an op may take (but ARC)
 ARCCOST EQU     16
