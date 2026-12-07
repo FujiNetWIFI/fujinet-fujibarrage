@@ -21,7 +21,13 @@ PENTRY: jsr     INPUT
         and     #IN_RESET
         bne     PE_A
         jmp     RESTART
-PE_A:   jsr     DIRECT
+PE_A:   lda     FNACKS          ; a transaction out: no screen logic now (its
+        cmp     FNSEQ           ;   stores would be lost; the input's edges
+        beq     PE_A1           ;   wait: INPREV kept)
+        lda     #ENWORK
+        sta     MENT
+        jmp     PE_B
+PE_A1:  jsr     DIRECT
         jsr     ROSTER
         jsr     FIELDUI
         lda     #ENWORK

@@ -36,6 +36,9 @@ HENTRY: lda     MENT
         bne     HE0
 ; ---- the vblank's: rows while the time lasts, then back (MRET)
         jsr     SHNEW
+        lda     #PARTT          ; (the link's transaction done first)
+        jsr     TXWAIT
+        bcs     HV9
         lda     MSCR
         cmp     #SN_SHOP
         bne     HV1

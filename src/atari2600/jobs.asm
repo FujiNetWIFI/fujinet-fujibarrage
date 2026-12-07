@@ -11,9 +11,13 @@
         INCLUDE "proto.inc"
 
 P1H     EQU     3               ; a tank's rows
+JOBST   EQU     190             ; ticks a half of the jobs may take
 
         ORG     $1000
-JENTRY: lda     LF2             ; the jobs' second half (the tables)?
+JENTRY: lda     #JOBST          ; the cart idle first (or not this picture)
+        jsr     TXWAIT
+        bcs     JE1
+        lda     LF2             ; the jobs' second half (the tables)?
         and     #LF_JOBS2
         beq     JE0
         jsr     BJSORT

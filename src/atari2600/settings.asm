@@ -31,7 +31,11 @@ SENTRY: lda     MENT
         cmp     #ENVB
         bne     SE0
         jsr     SNEW            ; the vblank's: rows, then back (MRET)
+        lda     #PARTT          ; (the link's transaction done first)
+        jsr     TXWAIT
+        bcs     SE00
         jsr     SDRAW
+SE00:
         lda     MRET
         and     #$0F
         sta     MENT

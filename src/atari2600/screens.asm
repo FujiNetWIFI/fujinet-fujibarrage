@@ -189,7 +189,9 @@ SVSYNC: bit     TIMINT
 MTABL   EQU     POOL+18         ; 2: the screen's row colours (set each frame)
 LSTP    EQU     POOL+20         ; the list of rows with text
 STRP    EQU     POOL+22         ; the string being copied
-SETUP:  lda     #$FF
+SETUP:  lda     #2              ; (the cart idle first: a blank picture's
+        jsr     TXWAIT          ;   time is plenty)
+        lda     #$FF
         sta     MSHOW           ; (the value last drawn: nothing yet)
         ldx     MSCR
         dex
@@ -245,6 +247,7 @@ TW2:    sta     KT3
         rts
 
         INCLUDE "textkern.inc"
+        INCLUDE "blit.inc"
 
 DSTART:
         INCLUDE "colors.inc"

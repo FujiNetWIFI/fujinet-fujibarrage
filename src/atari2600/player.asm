@@ -616,6 +616,9 @@ POKE:   ldx     #0
 PSTARTQ: lda    LF2
         and     #LF_PNEW
         beq     PQ9
+        lda     FNACKS          ; (the cart idle: PREST's blits)
+        cmp     FNSEQ
+        bne     PQ9
         lda     #PSCOST
         jsr     TIMEOK
         bcc     PQ9

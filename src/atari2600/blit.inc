@@ -26,3 +26,22 @@ FBL1:   lda     FNBGEN
         rts
 FBL2:   clc
         rts
+
+; TXWAIT -- the cart idle (no transaction out: ACKSEQ is our SEQ), waited
+; for while the timer keeps more than A ticks. Carry clear: idle; set: not
+; in time (do no mailbox store now). The real cart's core0 runs blits and
+; renders rows only when a transaction is done, reading what is latched
+; THEN; Stella drops stores made meanwhile (tools/a26sim/txlint.lua).
+TXWAIT: sta     MTMP2
+TXW1:   lda     FNACKS
+        cmp     FNSEQ
+        beq     TXW9
+        bit     TIMINT
+        bmi     TXW8
+        lda     INTIM
+        cmp     MTMP2
+        bcs     TXW1
+TXW8:   sec
+        rts
+TXW9:   clc
+        rts

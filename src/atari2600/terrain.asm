@@ -66,6 +66,12 @@ FSCOST  EQU     21              ; ticks FSETUP and the trip home take
 VBHOP:  lda     RFLAGS
         and     #RF_LOAD
         bne     VB9
+        lda     TCOL            ; (columns to write: the cart idle first)
+        cmp     TEND
+        bcs     VB9
+        lda     #FSCOST+SPFIX
+        jsr     TXWAIT
+        bcs     VB9
         lda     #FSCOST
         sta     TRES
 VB1:    lda     TCOL
@@ -98,7 +104,12 @@ UN9:    lda     #ENWORK
 ; LDHOP -- a blank picture's work, after the jobs bank's (player 1's jobs if
 ; the tanks changed): the terrain request's passes while the picture lasts;
 ; the field is in when its version is and no request waits.
-LDHOP:
+LDHOP:  lda     TCOL            ; (a request: the cart idle first)
+        cmp     TEND
+        bcs     LD1
+        lda     #PASSCOST
+        jsr     TXWAIT
+        bcs     LD9
 LD1:    lda     TCOL            ; a request waits?
         cmp     TEND
         bcs     LD2
