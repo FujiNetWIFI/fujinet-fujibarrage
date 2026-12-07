@@ -11,9 +11,17 @@ local CLK = (NLINES > 300) and 1182298 or 1193182
 local LINE = 76 / CLK
 local last, n, bad, guard, vis, done = nil, 0, 0, 0, false, 0
 local hist = {}
+local sw, lastsw, t0 = {}, {}, 0                -- (a bad frame's banks and timers, by line)
+_G._rsw = sp:install_write_tap(0x1D80, 0x1D8F, "rbank", function(off, data, mask)
+    sw[#sw + 1] = string.format("%d@%.0f", off - 0x1D80, (manager.machine.time:as_double() - t0) / LINE)
+end)
+_G._rtw = sp:install_write_tap(0x296, 0x296, "rtim", function(off, data, mask)
+    sw[#sw + 1] = string.format("T%d@%.0f", data, (manager.machine.time:as_double() - t0) / LINE)
+end)
 _G._vs = sp:install_write_tap(0x00, 0x00, "vsync", function(off, data, mask)
     if (data & 0x02) == 0 then return end
     local t = manager.machine.time:as_double()
+    lastsw, sw, t0 = sw, {}, t
     if last then
         local l = math.floor((t - last) / LINE + 0.5)
         if l ~= 3 and sp:read_u8(zp["LARG"]) > 0 then  -- (three VSYNC writes in a
@@ -22,9 +30,9 @@ _G._vs = sp:install_write_tap(0x00, 0x00, "vsync", function(off, data, mask)
             if l ~= NLINES then
                 bad = bad + 1
                 if bad <= 8 then
-                    print(string.format("BADFRAME %d lines at frame %d XST %d MSCR %02X LF2 %02X RF %02X",
+                    print(string.format("BADFRAME %d lines at frame %d XST %d MSCR %02X LF2 %02X RF %02X [%s]",
                         l, n, sp:read_u8(zp["LARG"]), sp:read_u8(zp["MSCR"]), sp:read_u8(zp["LF2"]),
-                        sp:read_u8(zp["RFLAGS"])))
+                        sp:read_u8(zp["RFLAGS"]), table.concat(lastsw, " ")))
                 end
             end
         end

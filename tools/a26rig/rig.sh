@@ -11,7 +11,10 @@
 # walls=3) EXTRA (a command run in the namespace first, e.g. a proxy from
 # tools/rigs) LUA (live) A26_SNAPS A26_SHOW A26_KEYS (see tools/a26sim/live.lua)
 # BUILD=0 uses the image as it is (default: build/a26-rig, DEFSRV
-# 127.0.0.1:9913, DEVROOMS=1). MAME runs throttled: the cart's transactions
+# 127.0.0.1:9913, DEVROOMS=1). RIG_NETEM ("delay 30ms 5ms"): an internet on the
+# server's port, each way (Dodge 'Em's rig-wan; sch_netem loaded); with FNPC
+# the NODELAY fujinet-pc (~/Workspace/fnpc-nodelay/build/dist) and CARTLAG_US.
+# BARRAGE_STREAM_DEBUG=1: the server logs its sends and lost-over-hold bytes. MAME runs throttled: the cart's transactions
 # take real time. Never the production server or the lobby; never pkill mame.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
@@ -63,9 +66,15 @@ PY
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
 [ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010113.key"
 
-export RIG OUT DEVSET EXTRA BOIP HERE SECS ROM MAME IMG MAMEARGS
+export RIG OUT DEVSET EXTRA BOIP HERE SECS ROM MAME IMG MAMEARGS RIG_NETEM BARRAGE_STREAM_DEBUG
 exec unshare -rnm bash -c '
     ip link set lo up
+    if [ -n "${RIG_NETEM:-}" ]; then
+        tc qdisc add dev lo root handle 1: prio bands 4
+        tc qdisc add dev lo parent 1:4 handle 40: netem $RIG_NETEM
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip dport 9913 0xffff flowid 1:4
+        tc filter add dev lo parent 1: protocol ip prio 1 u32 match ip sport 9913 0xffff flowid 1:4
+    fi
     # no gamepads: a pad on the desk would play (SDL opens /dev/input and hidraw)
     mount -t tmpfs tmpfs /dev/input 2>/dev/null || true
     for h in /dev/hidraw*; do [ -e "$h" ] && mount --bind /dev/null "$h" 2>/dev/null || true; done

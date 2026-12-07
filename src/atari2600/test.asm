@@ -4,6 +4,9 @@
 ; bank, then each segment is put in PB_SCRIPT and handed to the player as
 ; the decoder would, and waits for its D. The link stays held (LREQ $FF).
 ; tools/a26sim/refcheck.lua reads the planes when XST says done.
+; TEST=2, the jobs fuzz: once the field is in, no shot plays; every 16 frames
+; all ten tanks (x, alive, y, angle) and the shooter are drawn at random and
+; player 1's jobs built again (tools/a26sim/kcheck.lua checks the pictures).
         CPU     6502UNDOC
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
@@ -25,6 +28,7 @@ XS_LOAD EQU     2               ; waiting for it to load
 XS_SEG  EQU     3               ; copying a segment
 XS_PLAY EQU     4               ; waiting for its D
 XS_DONE EQU     5
+XS_FUZZ EQU     6               ; (TEST=2) the tanks drawn at random
 XCHUNK  EQU     24              ; bytes copied a hop
 XCOPYT  EQU     22              ; ticks a copy and the hops after it take
 XPTR    EQU     BPTR            ; (the pool: a hop's pointer)
@@ -145,6 +149,16 @@ XS2:    cmp     #XS_LOAD
         lda     RFLAGS
         and     #RF_LOAD
         bne     XGOJ
+        IF      TEST=2
+        lda     #PH_AIM         ; the fuzz: no shot, the tanks change
+        sta     PHASE
+        lda     #XS_FUZZ
+        sta     XST
+        lda     #$A5            ; (the generator's seed)
+        sta     AIMP
+        sta     AIMP+1
+        jmp     XGO
+        ENDIF
         lda     #FIXSEG&$FF
         sta     XPL
         lda     #FIXSEG>>8
@@ -162,8 +176,9 @@ XS3:    cmp     #XS_SEG
         lda     #PB_SCRIPT
         ldx     FIXSLL,y
         jsr     XCOPY
-        bcc     XGO
-        lda     #1              ; whole: the decoder's hand-over
+        bcs     XS3B
+        jmp     XGO
+XS3B:   lda     #1              ; whole: the decoder's hand-over
         sta     DSID
         lda     XSEG
         sta     DSEG
@@ -182,7 +197,41 @@ XS3A:   sta     LF2
         inc     XST
         bne     XGO
 XS4:    cmp     #XS_PLAY
+        beq     XS4P
+        IF      TEST=2
+        cmp     #XS_FUZZ
         bne     XGO
+        inc     XFRL
+        lda     XFRL
+        and     #15
+        bne     XGO
+        lda     RFLAGS          ; (the last tanks' jobs not built yet: wait)
+        and     #RF_JOBS
+        bne     XGO
+        lda     LF2
+        bmi     XGO
+        ldy     #0              ; x and alive, y, the angle
+        jsr     XFZ
+        ldy     #1
+        jsr     XFZ
+        ldy     #2
+        jsr     XFZ
+        jsr     XRND            ; the shooter (12-15: none, as in the
+        and     #15             ;   defence window: all ten are jobs)
+        cmp     #10
+        bcc     XS5A
+        cmp     #12
+        bcc     XS5B
+        lda     #$FF
+        bne     XS5A
+XS5B:   sbc     #10
+XS5A:   sta     TURN
+        lda     RFLAGS
+        ora     #RF_JOBS|RF_HUD
+        sta     RFLAGS
+        ENDIF
+        jmp     XGO
+XS4P:
         inc     XFRL
         bne     XS4A
         inc     XFRH
@@ -219,6 +268,73 @@ XGO:    lda     #ENWORK
         jmp     MGOTO
 XGO1:   lda     #BKNET
         jmp     MGOTO
+
+        IF      TEST=2
+; XFZ -- table Y (0 TX: x 0-39, 1 in 16 dead; 1 TY: y 0-80, a cluster on
+; 72-79 past 80; 2 TA: 0-180) for the ten tanks at random: built in
+; PB_STAGE, then one PATHPOKE
+XFZ:    sty     XPTR+1
+        lda     #PB_STAGE
+        sta     FNRSEL+FH_PATHO
+        lda     #FP_RST
+        sta     FNRSEL+FH_PATHO
+        ldx     #10
+XFZ1:   jsr     XRND
+        ldy     XPTR+1
+        bne     XFZ2
+        and     #63
+        cmp     #40
+        bcc     XFZ1A
+        sbc     #40
+XFZ1A:  sta     XPTR
+        jsr     XRND
+        and     #15
+        beq     XFZ1B
+        lda     #TX_ALIVE
+XFZ1B:  ora     XPTR
+        jmp     XFZ9
+XFZ2:   cpy     #1
+        bne     XFZ3
+        and     #127
+        cmp     #81
+        bcc     XFZ9
+        and     #7
+        ora     #72
+        jmp     XFZ9
+XFZ3:   cmp     #181
+        bcc     XFZ9
+        sbc     #128
+XFZ9:   sta     FNRSEL+FH_PATHC
+        dex
+        bne     XFZ1
+        ldy     XPTR+1
+        lda     XFZL,y
+        sta     CBD
+        lda     XFZH,y
+        sta     CBD+1
+        lda     #10
+        sta     CBC
+        lda     #0
+        tax
+        ldy     #FB_PPOKE
+        jmp     FBLIT
+XFZL:   DB      TXB&$FF,TYB&$FF,TAB&$FF
+XFZH:   DB      TXB>>8,TYB>>8,TAB>>8
+; XRND -- A = the next of a 16-bit xorshift (7, 9, 8) in AIMP (unused
+; offline); X and Y kept
+XRND:   lda     AIMP+1
+        lsr     a
+        lda     AIMP
+        ror     a
+        eor     AIMP+1
+        sta     AIMP+1
+        ror     a
+        eor     AIMP
+        sta     AIMP
+        eor     AIMP+1
+        sta     AIMP+1
+        rts
+        ENDIF
 
 ; XNEW -- PB_SCRIPT empty, a segment's copy from its start
 XNEW:   lda     #PB_SCRIPT
