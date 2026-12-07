@@ -33,9 +33,14 @@ import itertools
 import os
 import sys
 
-# completion-cycle windows (FujiBlast's mkarena.py PFWIN, checked there)
-WIN = {"PF0L": (0, 22), "PF1L": (0, 28), "PF2L": (0, 38),
-       "PF0R": (28, 49), "PF1R": (39, 54), "PF2R": (50, 65),
+# completion-cycle windows. A store completing on cycle c changes the
+# playfield at colour clock 3c+2 (Stella's 2-clock delay; MAME and Stella both
+# drew PF2R's first block old when it completed on 65, FujiBlast's mkarena
+# edge: a dash at column 32 on every seam's line B where columns 12 and 32
+# differ). So a store must land before its first block (clock 68 + 4 * its
+# first column) and after the left half's last block of that register.
+WIN = {"PF0L": (0, 21), "PF1L": (0, 27), "PF2L": (0, 37),
+       "PF0R": (28, 48), "PF1R": (39, 53), "PF2R": (50, 64),
        "GRP1": (0, 22), "ENAM": (0, 22)}
 WSYNC_LAST = 73          # the last cycle a `sta WSYNC` may start on
 HMOVE_START = 71         # `sta HMOVE` starts here: written on cycle 73. Late,
