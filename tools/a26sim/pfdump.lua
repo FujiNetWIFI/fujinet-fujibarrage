@@ -10,6 +10,9 @@ _G._pfd = emu.add_machine_frame_notifier(function()
     n = n + 1
     if n % every ~= 0 then return end
     if sp:read_u8(zp["MSCR"]) ~= 0x10 or (sp:read_u8(zp["RFLAGS"]) & 0x60) ~= 0 then return end
+    -- (a shot's settles land before its version does: not mid-shot, nor
+    -- while the jobs' second half is due)
+    if sp:read_u8(zp["PHASE"]) == 4 or (sp:read_u8(zp["LF2"]) & 0x8C) ~= 0 then return end
     local f = io.open(string.format("%s/%04d.bin", dir, k), "wb")
     k = k + 1
     f:write(string.char(sp:read_u8(zp["TV"])))

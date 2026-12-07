@@ -37,7 +37,12 @@ def main():
             continue
         want = px_of(vers[tv])
         got = M.planes_field(pl)
-        bad = [(i % M.FW, i // M.FW) for i in range(len(want)) if got[i] != want[i]]
+        marks = set()   # a tank's mark (no sprite: a dirt bump) is not the field's
+        for k in range(10):
+            tx, ty = pl[3 * 128 + 114 + k], pl[4 * 128 + 114 + k]
+            if tx & 0x40:
+                marks |= {(ty - 2) * M.FW + (tx & 0x3F), (ty - 1) * M.FW + (tx & 0x3F)}
+        bad = [(i % M.FW, i // M.FW) for i in range(len(want)) if got[i] != want[i] and i not in marks]
         print("%s: tv %02X: %d of %d pixels differ%s" % (d, tv, len(bad), len(want),
                                                          (" e.g. %s" % bad[:6]) if bad else ""))
         rc |= 1 if bad else 0
