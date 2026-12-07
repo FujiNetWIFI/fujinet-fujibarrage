@@ -19,14 +19,17 @@
 
 DECB ?= $(firstword $(wildcard $(HOME)/Workspace/toolshed/build/unix/decb/decb) decb)
 CMOC ?= cmoc
-LIB := _cache/fujinet-lib/5.1.0-coco
+# fujinet-lib's main: proceed on FujiDOS and the fujiversal cart is newer than 5.1.1
+FNLIB ?= https://github.com/FujiNetWIFI/fujinet-lib.git
+LIB := _cache/fujinet-lib/fujinet-lib
+LIBA := $(LIB)/r2r/coco/libfujinet.coco.a
 B := build/coco
 R := r2r/coco
 TOOLS := $(CURDIR)/tools/coco
 
 CFLAGS := -O1 -funsigned-char -fomit-frame-pointer -Wno-const -Wgives-byte \
 	--lwasm=$(TOOLS)/lwasm-sect -DUSING_FUJINET_LIB=1 \
-	-Isrc/coco/include -Isrc -Isrc/platform-specific -Isrc/test -Igen -Isrc/coco -I$(LIB)
+	-Isrc/coco/include -Isrc -Isrc/platform-specific -Isrc/test -Igen -Isrc/coco -I$(LIB)/include
 ifeq ($(TEST),1)
   TESTFLAGS := -DTEST_SCENES -DNO_APPKEYS $(TESTX)   # (the game only: the menu stays as it is; TESTX: more)
 endif
@@ -76,17 +79,20 @@ $(1)_OBJ := $$(patsubst %,$(B)/$(1)/%.o,$$(basename $$($(1)_SRC)))
 $(B)/$(1).flags: FORCE
 	@mkdir -p $(B)
 	@echo '$$(CFLAGS) $$($(1)_FLAGS)' | cmp -s - $$@ || echo '$$(CFLAGS) $$($(1)_FLAGS)' > $$@
-$(B)/$(1)/%.o: %.c $(HDRS) $(B)/$(1).flags
+$(B)/$(1)/%.o: %.c $(HDRS) $(B)/$(1).flags | $(LIBA)
 	@mkdir -p $$(dir $$@)
 	$(CMOC) -c $$(CFLAGS) $$($(1)_FLAGS) -o $$@ $$<
 $(B)/$(1)/%.o: %.asm $(B)/$(1).flags
 	@mkdir -p $$(dir $$@)
 	$(CMOC) -c $$(CFLAGS) $$($(1)_FLAGS) -o $$@ $$<
-$$($(1)_OUT).bin: $$($(1)_OBJ) src/coco/barrage.link src/coco/barrage3.link tools/coco/lwlink-co.py
+$$($(1)_OUT).bin: $$($(1)_OBJ) $(LIBA) src/coco/barrage.link src/coco/barrage3.link tools/coco/lwlink-co.py
 	@mkdir -p $$(dir $$@)
-	CO_LINK=$$($(1)_LINK) CO_MAP=build/barrage-$(1).map $(CMOC) -o $$@ $$(LDFLAGS) $$($(1)_OBJ) -L$(LIB) -lfujinet-coco-5.1.0
+	CO_LINK=$$($(1)_LINK) CO_MAP=build/barrage-$(1).map $(CMOC) -o $$@ $$(LDFLAGS) $$($(1)_OBJ) -L$(LIB)/r2r/coco -lfujinet.coco
 endef
 $(foreach p,$(PROGS),$(eval $(call PROG_template,$(p))))
+
+$(LIBA):
+	PLATFORM=coco CACHE_DIR=_cache mekkogx/fnlib.py $(FNLIB) >/dev/null
 
 # where the modules go: the low core holds what bank_init needs (it loads
 # the rest) and all the C's variables (and the CoCo 3 game's menus.o: its

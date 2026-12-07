@@ -34,7 +34,7 @@ LOW_END = 0x7D00        # the stack is the 768 bytes below $8000 (--initial-s; a
 HIGH_END = 0xC000 if COCO3 else 0xBFF0   # (the SAM's vectors at $BFF0 on a CoCo 1/2)
 ART_END = 0xFE00 if COCO3 else 0xFF00    # (the CoCo 3's constant page; the I/O page)
 REGIONS = [
-    ("fixed", 0x0EF0, 0x0F00),      # src/coco/fixed.asm: the clock, the test hook
+    ("fixed", 0x0EF0, 0x1000),      # src/coco/fixed.asm: the clock, the test hook, the link's ring
     ("low", LOW_START, LOW_END),
     ("high", 0x8000, HIGH_END),
     ("art", 0xE000, ART_END),

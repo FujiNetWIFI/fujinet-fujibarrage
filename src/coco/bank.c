@@ -34,15 +34,13 @@ void hibss_clear(void);
 #define DCSTA  (*(uint8_t *)0x00F0)
 #define DEFDRV (*(uint8_t *)0x095A)     /* the drive BASIC last used */
 
-#ifdef COCO3
 /* DECB's disk buffers: nothing reads the disk once the game runs */
 #define sec ((uint8_t *)0x0600)
 #define fat ((uint8_t *)0x0700)
-#else
-static uint8_t sec[256];
-static uint8_t fat[68];
-#endif
 static uint8_t drive;
+#ifdef COCO3
+static uint8_t blk = 0x3F;      /* slot 7's block: the bit-banger FujiDOS puts $3F back after a read */
+#endif
 
 #ifndef COCO3
 /* Copy [a, a + n) from ROM to the RAM under it, a byte at a time. */
@@ -79,6 +77,9 @@ static uint8_t read_sector(uint8_t trk, uint8_t s)
         jsr     [$C004]
         puls    u,y
     }
+#ifdef COCO3
+    MMU7 = blk;
+#endif
     return DCSTA;
 }
 
@@ -232,7 +233,7 @@ const char *bank_init(void)
 #ifdef COCO3
     if (load_try(pad8(FILE_H)))
         return "CAN'T LOAD " FILE_H ".BIN";
-    MMU7 = ART_BLOCK;               /* the art: its block, at $E000 from now on */
+    MMU7 = blk = ART_BLOCK;         /* the art: its block, at $E000 from now on */
     if (load_try(pad8(FILE_A)))
         return "CAN'T LOAD " FILE_A ".BIN";
 #else

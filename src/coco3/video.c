@@ -33,13 +33,15 @@ static void set_palette(const uint8_t *p)
 void video_init(void)
 {
     uint8_t b;
-    asm { orcc #$50 }
-    for (b = 0; b < 7; ++b) {           /* the screen: all colour 0 */
-        MMU6 = SCR_BLOCK + b;
-        memset(SLOT6, 0, 8192);
+    if (!COCO_WARM()) {                 /* (the other program's message stays up) */
+        asm { orcc #$50 }
+        for (b = 0; b < 7; ++b) {       /* the screen: all color 0 */
+            MMU6 = SCR_BLOCK + b;
+            memset(SLOT6, 0, 8192);
+        }
+        MMU6 = ROM_BLOCK;
+        asm { andcc #$EF }
     }
-    MMU6 = ROM_BLOCK;
-    asm { andcc #$EF }
     *(volatile uint8_t *)0xFF90 = 0x4C;     /* CoCo 3 mode, MMU on, constant page */
     *(volatile uint8_t *)0xFF98 = 0x80;     /* graphics, 1 line a row */
     *(volatile uint8_t *)0xFF99 = 0x3E;     /* 200 lines, 160 bytes, 16 colours */

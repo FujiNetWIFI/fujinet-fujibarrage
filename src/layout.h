@@ -280,6 +280,11 @@
 #define TXT_DEFENCES "SET UP DEFENCES, PAUSE: DONE"
 #endif
 
+#ifdef _COCO_BASIC_                     /* BREAK on the title and the rooms: the lobby */
+#define QUIT_HINT "BREAK: LOBBY"
+#define QUIT_ROOMS
+#define BACK_ROOMS                      /* leaving a room: the rooms, not the title */
+#endif
 #ifdef __MSDOS__
 #define QUIT_HINT "ESC: LOBBY"          /* the title: ESC goes back to the lobby (menus.c) */
 #endif
