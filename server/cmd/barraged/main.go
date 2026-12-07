@@ -39,7 +39,7 @@ func env(k, def string) string {
 var platforms = []struct{ env, lobby string }{
 	{"ATARI", "atari"}, {"APPLE2", "apple2"}, {"MSDOS", "msdos"}, {"INTV", "intv"}, {"ADAM", "adam"},
 	{"O2", "o2"}, {"ARCADIA", "arcadia"}, {"ASTROCADE", "astrocade"}, {"CHANNELF", "channelf"},
-	{"COLECO", "coleco"}, {"ATARI2600", "a2600"}, {"ATARI7800", "atari7800"}, {"ATARI5200", "atari5200"},
+	{"COLECO", "coleco"}, {"ATARI2600", "atari2600"}, {"ATARI7800", "atari7800"}, {"ATARI5200", "atari5200"},
 	{"COCO", "coco"}, {"NES", "nes"}, {"SMS", "sms"}, {"H89", "h89"}, {"MSX", "msx"}, {"STUDIO2", "studio2"},
 }
 
