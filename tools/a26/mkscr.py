@@ -23,7 +23,7 @@ SCREENS = {
     "CONN": {0: TITLE, 7: (GREY, "CONNECTING"), 9: (GREY, "TO THE"), 10: (GREY, "SERVER")},
     "WAIT": dict([(0, TITLE), (1, (GOLD, "WAITING ROOM"))] +
                  [(3 + s, (0x80 | s, "")) for s in range(10)] +
-                 [(14, (GREY, "HOST: FIRE")), (15, (GREY, "STARTS"))]),
+                 [(14, (GREY, "HOST: FIRE")), (15, (GREY, "SELECT: SETS"))]),
     "LOST": {0: TITLE, 7: (RED, "LINK LOST"), 10: (GREY, "PRESS RESET"), 11: (GREY, "TO RETRY")},
     # the shop: 0 round and clock, 1 cash, 3-10 the list (DONE first), 11-12
     # the cursor's price and stock (all live); 15-16 hidden (black): my
@@ -36,8 +36,13 @@ SCREENS = {
     "RESULT": dict([(0, TITLE), (1, (GOLD, "")), (3, (WHITE, "")), (4, (GOLD, "WINS!"))] +
                    [(6 + s, (0x80 | s, "")) for s in range(10)]),
     "PLAY": {0: TITLE, 3: (GOLD, "THE FIELD"), 6: (GREY, "(M2)")},
+    # the settings: 2-13 six of them (label, value; live), 15-16 hidden
+    # (black): their values, kept there by the decoder
+    "SET": dict([(0, TITLE), (1, (GOLD, "SETTINGS")), (14, (GREY, "SELECT: BACK")), (15, (0, "")),
+                 (16, (0, ""))] + [(2 + 2 * k, (WHITE, "")) for k in range(6)] +
+                [(3 + 2 * k, (CYAN, "")) for k in range(6)]),
 }
-ORDER = ["TITLE", "NAME", "ROOMS", "CONN", "WAIT", "LOST", "SHOP", "RESULT", "PLAY"]
+ORDER = ["TITLE", "NAME", "ROOMS", "CONN", "WAIT", "LOST", "SHOP", "RESULT", "PLAY", "SET"]
 
 
 def main():

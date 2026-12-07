@@ -282,8 +282,20 @@ SDEST:  ldx     DOFFH
         cpx     #OFF_SEATS
         bcs     SDSEAT
 ; the header: a zero page cell, or nothing (the round: the shop's; the
-; arms level: the planes)
-        cpx     #OFF_ROUND
+; arms level: the planes; the settings: the settings screen's)
+        ldy     MSCR
+        cpy     #SN_SET
+        bne     SDH0
+        cpx     #OFF_SETTINGS
+        bcc     SDH0
+        cpx     #OFF_SETTINGS+N_SETTINGS
+        bcs     SDH0
+        sta     MTMP2
+        txa
+        sec
+        sbc     #OFF_SETTINGS
+        jmp     HIDPUT
+SDH0:   cpx     #OFF_ROUND
         bne     SDH1
         ldy     MSCR
         cpy     #SN_SHOP
@@ -341,36 +353,15 @@ SDTAIL: sec                     ; cash, fuel, inventory: the inventory's
         jmp     SHPUT
 SDT0:   pla
         rts
-SDT1:   ldy     MSCR            ; the shop: the count, item k at plane k/12,
-        cpy     #SN_SHOP        ;   byte SHCNT + k%12
+SDT1:   ldy     MSCR            ; the shop: the count (the hidden rows)
+        cpy     #SN_SHOP
         bne     SDT1A
         sta     MTMP
         tsx                     ; (the count, under the return)
         lda     $0101,x
-        pha
+        sta     MTMP2
         lda     MTMP
-        ldx     #0
-SDT1B:  cmp     #12
-        bcc     SDT1C
-        sbc     #12
-        inx
-        bne     SDT1B
-SDT1C:  adc     #SHCNT
-        sta     CBD
-        txa
-        lsr     a
-        sta     CBD+1
-        lda     #0
-        ror     a
-        ora     CBD
-        sta     CBD
-        pla
-        ldx     #0
-        ldy     #FB_POKE
-        jsr     FBLIT
-        lda     RFLAGS
-        ora     #RF_STATE
-        sta     RFLAGS
+        jsr     HIDPUT
         lda     MTMP
 SDT1A:  sta     MTMP            ; the item
         pla
@@ -404,6 +395,30 @@ SDT2:   cmp     OWNED,x
         ldy     #FB_POKE
         jmp     FBLIT
 SDT9:   rts
+; HIDPUT -- a text screen's hidden rows (15-16): byte k = A (plane k/12,
+; byte SHCNT + k%12) is MTMP2; and its rows again
+HIDPUT: ldx     #0
+HP1:    cmp     #12
+        bcc     HP2
+        sbc     #12
+        inx
+        bne     HP1
+HP2:    adc     #SHCNT
+        sta     CBD
+        txa
+        lsr     a
+        sta     CBD+1
+        lda     #0
+        ror     a
+        ora     CBD
+        sta     CBD
+        lda     RFLAGS
+        ora     #RF_STATE
+        sta     RFLAGS
+        lda     MTMP2
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     FBLIT
 ; SHPUT -- the shop's hidden byte Y (plane 4) = A, and its rows again
 SHPUT:  ldx     #SHCASHB>>8
         pha

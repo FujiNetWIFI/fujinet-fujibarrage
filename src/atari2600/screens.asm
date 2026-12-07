@@ -57,16 +57,20 @@ SE2:    bit     TIMINT
 ; a frame: VSYNC; the shop and the results compose their rows in the
 ; vblank's hop (the shop bank), which hands back to SFV
 SFR:    jsr     SVSYNC
+        lda     #(BKSCR<<4)|ENVB
+        sta     MRET
+        lda     #ENVB
+        sta     MENT
+        ldx     #BKSET
         lda     MSCR
+        cmp     #SN_SET
+        beq     SFH
+        ldx     #BKSHOP
         cmp     #SN_SHOP
         beq     SFH
         cmp     #SN_RESULT
         bne     SFV
-SFH:    lda     #(BKSCR<<4)|ENVB
-        sta     MRET
-        lda     #ENVB
-        sta     MENT
-        lda     #BKSHOP
+SFH:    txa
         jmp     MGOTO
 SFV:    jsr     SFRAME
 SOS:    lda     #(BKSCR<<4)|ENFRAME
@@ -107,9 +111,11 @@ SRWL:   sty     KT1
         and     #15             ; a seat row: the seat's colour
         tax
         lda     SEATCOL,x
-SR0:    ldx     MSCR            ; the room list, the shop: the picked row in
-        cpx     #SN_ROOMS       ;   gold (the shop's: under its top, MSHOW)
-        beq     SR0A
+SR0:    ldx     MSCR            ; the room list, the shop, the settings: the
+        cpx     #SN_ROOMS       ;   picked row in gold (the shop's: under its
+        beq     SR0A            ;   top, MSHOW; the settings': its label)
+        cpx     #SN_SET
+        beq     SR0S
         cpx     #SN_SHOP
         bne     SR1
         tax                     ; (the row's colour)
@@ -123,6 +129,17 @@ SR0:    ldx     MSCR            ; the room list, the shop: the picked row in
         ldx     #$1E
 SR0B:   txa
         jmp     SR1
+SR0S:   tax
+        lda     MSEL
+        sec
+        sbc     MSHOW
+        asl     a
+        clc
+        adc     #2
+        cmp     KT0
+        bne     SR0B
+        ldx     #$1E
+        bne     SR0B
 SR0A:   ldx     KT0
         dex
         dex

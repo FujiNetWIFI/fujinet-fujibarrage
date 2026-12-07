@@ -22,6 +22,7 @@ BKJOBS  EQU     7               ; player 1's jobs and the tanks' marks
 BKPLYR  EQU     8               ; the shot player
 BKUI    EQU     9               ; the field's HUD
 BKSHOP  EQU     10              ; the shop and the results
+BKSET   EQU     11              ; the settings
 BKTEST  EQU     14              ; (TEST builds) the offline scenes
 NBANKS  EQU     15
 
@@ -288,6 +289,7 @@ SN_LOST EQU     6
 SN_SHOP EQU     7
 SN_RESULT EQU   8
 SN_PLAY EQU     9               ; (M1: the field's phases, as text)
+SN_SET  EQU     10              ; the room's settings (SELECT in the room)
 SN_FIELD EQU    $10
 SNROWS  EQU     17              ; text screens: rows 0-16 (17-20 hold tables)
 

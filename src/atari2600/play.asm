@@ -27,8 +27,10 @@ PE_A:   jsr     DIRECT
         lda     #ENWORK
         sta     MENT
         lda     MSCR            ; the shop and the results, every frame (that
-        cmp     #SN_SHOP        ;   bank reads the input: it keeps INPREV);
-        beq     PE_S            ;   the field's HUD, when it changed
+        cmp     #SN_SET         ;   bank reads the input: it keeps INPREV);
+        beq     PE_T            ;   the settings; the field's HUD, when it
+        cmp     #SN_SHOP        ;   changed
+        beq     PE_S
         cmp     #SN_RESULT
         beq     PE_S
         ldx     INCUR
@@ -47,6 +49,8 @@ PE_A:   jsr     DIRECT
 PE_H:   lda     #BKUI
         jmp     MGOTO
 PE_S:   lda     #BKSHOP
+        jmp     MGOTO
+PE_T:   lda     #BKSET
         jmp     MGOTO
 PE_B:
         INCLUDE "next.inc"
@@ -131,6 +135,12 @@ DR1A:   lda     LFLAGS
         jmp     DRSET
 DR2:    ldx     PHASE
         lda     PHSCR,x
+        cmp     #SN_WAIT        ; (the room's settings are the room's too)
+        bne     DRSET
+        ldx     MSCR
+        cpx     #SN_SET
+        bne     DRSET
+        txa
 DRSET:  cmp     MSCR
         bne     DR6
         rts
@@ -348,7 +358,15 @@ RO0B:   pha
         jsr     FBLIT
         dec     WI
         bpl     RO0
-RO1:    ldx     MYSEAT
+RO1:    lda     #IN_SELECT      ; SELECT: the room's settings
+        jsr     PRESS
+        beq     RO1A
+        lda     #SN_SET
+        jsr     DRSET
+        lda     INCUR           ; (the press is used: the settings bank would
+        sta     INPREV          ;   see it again this frame)
+        rts
+RO1A:   ldx     MYSEAT
         bmi     RO9
         cpx     HOST
         bne     RO9
