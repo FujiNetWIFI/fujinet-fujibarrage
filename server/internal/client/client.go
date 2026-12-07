@@ -186,6 +186,17 @@ var Studio2 = project.Caps{FieldW: 64, FieldH: 108, Par: 210, Hz: 60, TankW: 3, 
 var Coleco = project.Caps{FieldW: 256, FieldH: 168, Par: 73, Hz: 60, TankW: 7, TankH: 5, Buf: 576,
 	Bands: 0, Slots: project.PlatSlots(proto.PlatColeco), Flags: proto.CapHold, Plat: proto.PlatColeco}
 
+// Atari2600 is the Atari 2600 client's shape: the 40-pixel asymmetric
+// playfield (a pixel 4 colour clocks by 2 lines: 218/64 wide), 80 rows read
+// from the FujiNet cart's planes; the tanks are the two players, the shells
+// the two missiles. A path buffer of the cart (256 bytes) holds a segment.
+var Atari2600 = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 60, TankW: 2, TankH: 3, Buf: 256,
+	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold, Plat: proto.PlatAtari2600}
+
+// Atari2600Pal is the same on a 50 Hz console.
+var Atari2600Pal = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 50, TankW: 2, TankH: 3, Buf: 256,
+	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold, Plat: proto.PlatAtari2600}
+
 // Hello sits down in room as name, with these capabilities.
 func (c *Client) Hello(room, name string, caps project.Caps, flags byte) error {
 	c.Caps = caps

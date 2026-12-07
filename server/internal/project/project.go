@@ -29,10 +29,14 @@ type Caps struct {
 // PlatSlots is how many shell tracks a platform keeps at once, when fewer
 // than maxSlots (the HELLO has no byte for it): the Arcadia's cart RAM is
 // 1K behind a mailbox; the Studio II's shells are the cart's sprites 10-15;
-// the ColecoVision's 1K of RAM holds six tracks.
+// the ColecoVision's 1K of RAM holds six tracks; the Atari 2600 draws its
+// shells with the two missiles out of 128 bytes of RAM.
 func PlatSlots(plat int) int {
 	if plat == proto.PlatArcadia || plat == proto.PlatStudio2 || plat == proto.PlatColeco {
 		return 6
+	}
+	if plat == proto.PlatAtari2600 {
+		return 2
 	}
 	return 0
 }

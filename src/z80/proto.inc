@@ -30,6 +30,7 @@
 	defc PLAT_ATARI7800 = 16
 	defc PLAT_STUDIO2 = 17
 	defc PLAT_COLECO = 18
+	defc PLAT_ATARI2600 = 19
 	defc SC_HELLO = 72
 	defc SC_ROOMS = 84
 	defc SC_ACT = 65

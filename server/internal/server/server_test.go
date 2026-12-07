@@ -219,6 +219,14 @@ func TestStudio2GameAgainstBots(t *testing.T) {
 	}
 }
 
+// The Atari 2600's shape: 40x80, two shell tracks, CAP_HOLD, a 256-byte buffer.
+func TestAtari2600GameAgainstBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		botGame(t, client.Atari2600, mode)
+	}
+	botGame(t, client.Atari2600Pal, 0)
+}
+
 func TestAtari5200GameAgainstBots(t *testing.T) {
 	for mode := 0; mode < 3; mode++ {
 		botGame(t, client.Atari5200, mode)

@@ -38,6 +38,8 @@ var shapes = []Caps{
 	{FieldW: 102, FieldH: 46, Hz: 60, Buf: 1536, TankW: 5, TankH: 3},           // Channel F
 	{FieldW: 160, FieldH: 168, Hz: 60, Buf: 1536, TankW: 7, TankH: 5},          // Atari 7800 (the Atari's field)
 	{FieldW: 64, FieldH: 108, Hz: 60, Buf: 1536, TankW: 3, TankH: 4, Slots: 6}, // Studio II
+	{FieldW: 40, FieldH: 80, Hz: 60, Buf: 256, TankW: 2, TankH: 3, Slots: 2},   // Atari 2600
+	{FieldW: 40, FieldH: 80, Hz: 50, Buf: 256, TankW: 2, TankH: 3, Slots: 2},   // the same, PAL
 }
 
 func field(seed uint64) *sim.Sim {

@@ -33,6 +33,7 @@
 #define PLAT_ATARI7800     16
 #define PLAT_STUDIO2       17
 #define PLAT_COLECO        18
+#define PLAT_ATARI2600     19
 #define SC_HELLO           72
 #define SC_ROOMS           84
 #define SC_ACT             65
