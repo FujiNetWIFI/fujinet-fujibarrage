@@ -438,6 +438,22 @@ fixture-studio2:
 
 .PHONY: studio2 studio2-rig fixture-studio2
 
+# The Atari 2600, for the FujiNet cartridge: tools/a26/build.sh (AS, a 32K
+# image of fifteen 2K banks and the fixed half). atari2600-pal for 50 Hz
+# consoles; atari2600-rig with the rig's server and the dev rooms listed.
+atari2600:
+	$(if $(SERVER),DEFSRV=$(SERVER)) OUT=build/a26 bash tools/a26/build.sh
+	mkdir -p r2r/atari2600 && cp build/a26/barrage.bin r2r/atari2600/barrage.bin
+
+atari2600-pal:
+	$(if $(SERVER),DEFSRV=$(SERVER)) PAL=1 OUT=build/a26-pal bash tools/a26/build.sh
+	mkdir -p r2r/atari2600-pal && cp build/a26-pal/barrage.bin r2r/atari2600-pal/barrage.bin
+
+atari2600-rig:
+	DEFSRV=127.0.0.1:9913 DEVROOMS=1 OUT=build/a26-rig bash tools/a26/build.sh
+
+.PHONY: atari2600 atari2600-pal atari2600-rig
+
 include mekkogx/toplevel-rules.mk
 
 # ---- Heathkit H89: CP/M 2.2.04 or HDOS 2.0, the H19 terminal ----------------

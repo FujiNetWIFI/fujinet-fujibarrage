@@ -25,5 +25,5 @@ exec unshare -rn bash -c '
     trap "kill -9 $srv 2>/dev/null; true" EXIT
     for i in $(seq 40); do ss -ltn | grep -q ":9913 " && break; sleep 0.25; done
     SDL_VIDEODRIVER=dummy FUJINET_LIB_DIR="$RT" SNAPF="${SNAPF:-}" \
-        "$HERE/tools/a26sim/stella/stprobe" "$OUT" "$ROM" "$SECS" "" "$RT/libfujinet.so" "$RT" > "$OUT/probe.txt" 2>&1
+        stdbuf -o0 "$HERE/tools/a26sim/stella/stprobe" "$OUT" "$ROM" "$SECS" "" "$RT/libfujinet.so" "$RT" > "$OUT/probe.txt" 2>&1
 '

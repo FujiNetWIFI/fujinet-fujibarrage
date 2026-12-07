@@ -103,8 +103,11 @@ int main(int argc, char **argv)
         if (tia.frame_count != lastfc) {
             fire_poll(s, tia.frame_count);
             if (lastfc >= 0) {
-                if (tia.frame_count == lastfc + 1 && tia.scanlines_last >= 0 && tia.scanlines_last < 400)
+                if (tia.frame_count == lastfc + 1 && tia.scanlines_last >= 0 && tia.scanlines_last < 400) {
                     hist[tia.scanlines_last]++;
+                    if (tia.scanlines_last != 262)
+                        printf("ODD %d lines at frame %d (%.2f s)\n", tia.scanlines_last, tia.frame_count, t);
+                }
                 else
                     other++;
             }
