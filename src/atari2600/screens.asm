@@ -54,6 +54,12 @@ SFRAME: jsr     SVSYNC
         lda     #0
         sta     CTRLPF
         jsr     TXTPOS
+        ldx     MSCR            ; the screen's row-colour table (the frame's)
+        dex
+        lda     SCCL,x
+        sta     MTABL
+        lda     SCCH,x
+        sta     MTABL+1
 DVBLP:  bit     TIMINT
         bpl     DVBLP
         sta     WSYNC
@@ -123,16 +129,13 @@ SVSYNC: bit     TIMINT
 
 ; ---------------------------------------------------------------- setup
 ; SETUP -- MSCR is the new screen: its row-colour table, every row composed.
+MTABL   EQU     POOL+18         ; 2: the screen's row colours (set each frame)
 LSTP    EQU     POOL+20         ; the list of rows with text
 STRP    EQU     POOL+22         ; the string being copied
 SETUP:  lda     #$FF
         sta     MSHOW           ; (the value last drawn: nothing yet)
         ldx     MSCR
         dex
-        lda     SCCL,x
-        sta     MTABL
-        lda     SCCH,x
-        sta     MTABL+1
         lda     SCRL,x
         sta     LSTP
         lda     SCRH,x
@@ -187,6 +190,6 @@ TW2:    sta     KT3
         INCLUDE "textkern.inc"
 
 DSTART:
-SEATCOL: DB     $1C,$46,$86,$C8,$3A,$0E,$56,$98,$2C,$DA
+SEATCOL: db     $1E,$4C,$9C,$CC,$2C,$0E,$5C,$AC,$3C,$DC ; bright: every sky is dark
         INCLUDE "scr.inc"
         END

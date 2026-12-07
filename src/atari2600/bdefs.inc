@@ -18,6 +18,7 @@ BKNET   EQU     3               ; the link: transactions, frames out
 BKDEC   EQU     4               ; frames in: the decoder and the state
 BKSCR   EQU     5               ; the text screens
 BKPLAY  EQU     6               ; input, sound, the screens' logic
+BKJOBS  EQU     7               ; player 1's jobs and the tanks' marks
 NBANKS  EQU     15
 
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
@@ -82,10 +83,8 @@ ZPC     SET     ZPC+size
         VAR     RESULT,1
         VAR     TIMER,1
         VAR     RFLAGS,1        ; RF_*: what the screens must redraw
-        VAR     SEATED,2        ; seat bits: someone sits there
         VAR     MSEL,1          ; a menu's cursor (the room list's row)
         VAR     MSHOW,1         ; a menu's last drawn value ($FF: draw again)
-        VAR     MTABL,2         ; a text screen's row-colour table
 ; the local aim
         VAR     AIMA,1
         VAR     AIMP,2
@@ -157,10 +156,10 @@ BCNT    EQU     POOL+20
 ; a blit's destination and count (blit.inc): the pool's top
 CBD     EQU     POOL+27         ; 2
 CBC     EQU     POOL+29
-        IF      POOL+30 > POOLEND
+        IF      POOL+31 > POOLEND
         ERROR   "the zero page overruns the stack"
         ENDIF
-POOLFREE EQU    POOLEND-POOL-30 ; (bytes the pool has beyond its users: the ledger)
+POOLFREE EQU    POOLEND-POOL-31 ; (bytes the pool has beyond its users: the ledger)
 
 ; the terrain unit (terrain.asm): the request, persistent (ZTERR) ...
 TBUF    EQU     ZTERR+0         ; FP_SELn: the path buffer holding the entries
@@ -313,8 +312,10 @@ TX      EQU     FNTEXT+TXB
 TY      EQU     FNTEXT+TYB
 TA      EQU     FNTEXT+TAB
 TX_ALIVE EQU    $80
-SWPNB   EQU     2*$80+116       ; the shooter's weapon (plane 2, 116)
+SWPNB   EQU     1*$80+116       ; the shooter's weapon (plane 1, 116)
 SWPN    EQU     FNTEXT+SWPNB
+OWNEDB  EQU     2*$80+114       ; what I own: a bit an item, 48 (plane 2, 114-119)
+OWNED   EQU     FNTEXT+OWNEDB
 
 ; ---------------- colours ----------------
 C_TEXT  EQU     $0E

@@ -433,7 +433,42 @@ AM7:    lda     LF2
         sta     RFLAGS
 AM8:    lda     LACT            ; one action at a time
         bne     AM9
-        lda     #IN_FIRE
+        lda     #IN_SELECT      ; SELECT: the next weapon I own
+        jsr     PRESS
+        beq     AM8S
+        ldx     WEAPON
+        ldy     #NWEAP
+AMS1:   inx
+        cpx     #NWEAP
+        bcc     AMS2
+        ldx     #0
+AMS2:   txa
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     MTMP
+        txa
+        and     #7
+        sta     MTMP2
+        stx     WI
+        ldx     MTMP
+        lda     OWNED,x
+        ldx     MTMP2
+        and     BIT8P,x
+        ldx     WI
+        bne     AMS3
+        dey
+        bne     AMS1
+        beq     AM9             ; (none: stay)
+AMS3:   stx     LARG
+        stx     WEAPON
+        lda     #ACT_WEAPON
+        sta     LACT
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+        rts
+AM8S:   lda     #IN_FIRE
         jsr     PRESS
         beq     AM8A
         lda     #ACT_FIRE
@@ -644,4 +679,5 @@ DSTART:
         INCLUDE "cat.inc"
 WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
+BIT8P:  DB      1,2,4,8,16,32,64,128
         END

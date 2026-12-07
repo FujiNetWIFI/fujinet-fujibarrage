@@ -305,8 +305,43 @@ SDS2:   stx     MTMP            ; the seat
         tay                     ; the field
         pla
         jmp     SEATF
-SDTAIL: pla                     ; cash, fuel, inventory: the shop's (M4)
+SDTAIL: sec                     ; cash, fuel, inventory: the inventory's
+        sbc     #OFF_INV-256    ;   counts say what I own (SELECT steps
+        bcs     SDT1            ;   through it); the rest: the shop's (M4)
+        pla
         rts
+SDT1:   sta     MTMP            ; the item
+        pla
+        sta     MTMP2           ; its count
+        lda     MTMP
+        lsr     a
+        lsr     a
+        lsr     a
+        tax                     ; its byte of the mask
+        lda     MTMP
+        and     #7
+        tay
+        lda     BIT8,y
+        sta     MTMP            ; its bit
+        lda     OWNED,x
+        ora     MTMP
+        ldy     MTMP2           ; a count of 0 clears it
+        bne     SDT2
+        eor     MTMP
+SDT2:   cmp     OWNED,x
+        beq     SDT9
+        pha
+        txa
+        clc
+        adc     #OWNEDB&$FF
+        sta     CBD
+        lda     #OWNEDB>>8
+        sta     CBD+1
+        pla
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     FBLIT
+SDT9:   rts
 
 ; SEATF -- seat MTMP's field Y is A.
 SEATF:  sta     SFV
@@ -372,10 +407,15 @@ SF1A:   sta     MTMP2
         ora     #RF_SEATS|RF_JOBS
         sta     RFLAGS
         rts
-SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept
-        bne     SF3
-        sta     MTMP2
+SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept (bit 6, the
+        bne     SF2B            ;   mark, only if x is as it was: a whole
+        sta     MTMP2           ;   state sends every x again)
         lda     TX,x
+        and     #$3F
+        cmp     MTMP2
+        bne     SF2A
+        rts
+SF2A:   lda     TX,x
         and     #TX_ALIVE
         ora     MTMP2
         ldy     #0
@@ -383,6 +423,11 @@ SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept
         lda     RFLAGS
         ora     #RF_JOBS
         sta     RFLAGS
+        rts
+SF2B:   cpy     #P_Y            ; y as it was: nothing (the mark stays)
+        bne     SF3
+        cmp     TY,x
+        bne     SF3
         rts
 SF3:    lda     SFDST,y         ; another table, or nothing
         beq     SF9
@@ -656,4 +701,5 @@ TBLL:   DB      TXB&$FF,TENB&$FF,TYB&$FF,TAB&$FF
 SFRF:   DB      RF_JOBS,0,RF_JOBS,RF_JOBS
 TBLH:   DB      TXB>>8,TENB>>8,TYB>>8,TAB>>8
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
+BIT8:   DB      1,2,4,8,16,32,64,128
         END

@@ -13,6 +13,7 @@ local FIELDS = {
 }
 local function field(name)
     if name == "reset" then return manager.machine.ioport.ports[":SWB"].fields["Reset Game"] end
+    if name == "select" then return manager.machine.ioport.ports[":SWB"].fields["Select Game"] end
     return manager.machine.ioport.ports[":joyport1:joy:JOY"].fields[FIELDS[name]]
 end
 -- A26_KEYS="sec:name:frames,..." holds an input; A26_WANDER=1 walks about

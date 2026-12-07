@@ -61,7 +61,7 @@ else
     BOOT=boot
 fi
 
-BANKS="$BOOT field terrain net netdec screens play - - - - - - - -"
+BANKS="$BOOT field terrain net netdec screens play jobs - - - - - - -"
 parts=(); lsts=()
 for b in $BANKS; do
     [ "$b" = "-" ] && b=stub

@@ -114,8 +114,8 @@ FBLK2:  sta     WSYNC
         sta     MENT
         lda     #BKPLAY
         jmp     MGOTO
-; ---- a blank picture (loading, or the jobs again): its time for the terrain
-; bank (ENLOAD), which hands back to ENBLANK
+; ---- a blank picture (loading, or the jobs again): its time for the jobs
+; bank and the terrain bank (ENLOAD), which hand back to ENBLANK
 FBLK:   bit     TIMINT
         bpl     FBLK
         sta     WSYNC
@@ -125,7 +125,7 @@ FBLK:   bit     TIMINT
         sta     MRET
         lda     #ENLOAD
         sta     MENT
-        lda     #BKTERR
+        lda     #BKJOBS         ; (the jobs, then the terrain's passes)
         jmp     MGOTO
 FBLK1:  bit     TIMINT
         bpl     FBLK1
