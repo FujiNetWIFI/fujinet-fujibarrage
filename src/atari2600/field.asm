@@ -12,7 +12,7 @@
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
         INCLUDE "bdefs.inc"
-        INCLUDE "../../build/a26/tail.inc"
+        INCLUDE "tail.inc"
 
         ORG     $1000
 FENTRY: lda     MENT
@@ -56,7 +56,7 @@ FTP:    sta     WSYNC
         lda     MT0
         jmp     ROW
 
-        INCLUDE "../../build/a26/kernel.inc"
+        INCLUDE "kernel.inc"
 
 ; ---- after row 79 (from its line B's event test)
 FEND:   ldx     #$FF
@@ -255,5 +255,5 @@ DSTART:
 POSOFF: db      3,12,2,2
 NPLO:   db      (MT0+1)&$FF,(MT3+1)&$FF
 NPHI:   db      (MT0+1)>>8,(MT3+1)>>8
-        INCLUDE "../../build/a26/p0shape.inc"
+        INCLUDE "p0shape.inc"
         END

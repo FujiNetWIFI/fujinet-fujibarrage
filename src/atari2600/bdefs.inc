@@ -11,9 +11,13 @@
 ; text rows (14-16 = bytes 84-101) and small tables (bytes 102-127).
 
 ; ---------------- the banks (32K: fifteen 2K banks + the fixed half) ----
-BKBOOT  EQU     0               ; cold start (the spike: the canned scene)
+BKBOOT  EQU     0               ; cold start, appkeys, the socket
 BKFIELD EQU     1               ; the field kernel, its frame and the HUD rows
-BKTERR  EQU     2               ; TERRAIN entries into the field's planes
+BKTERR  EQU     2               ; TERRAIN entries into the planes; player 1's jobs
+BKNET   EQU     3               ; the link: transactions, frames out
+BKDEC   EQU     4               ; frames in: the decoder and the state
+BKSCR   EQU     5               ; the text screens
+BKPLAY  EQU     6               ; input, sound, the screens' logic
 NBANKS  EQU     15
 
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
@@ -26,6 +30,8 @@ ENENTER EQU     3               ; a display bank: a new screen, set it up
 ENVB    EQU     4               ; the field: back from the vblank's hop
 ENTEST  EQU     5               ; the boot bank: the spike's per-frame scene step
 ENTALL  EQU     6               ; the terrain bank: every unit of a request, now
+ENBLANK EQU     7               ; a display bank: the blank first frame's set-up is done
+ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (jobs, units)
 ; MRET = (bank << 4) | entry code: where a work bank hands back to
 
 ; ---------------- persistent zero page ----------------
@@ -45,21 +51,67 @@ ZPC     SET     ZPC+size
         VAR     INCUR,1         ; input levels, active high: IN_*
         VAR     INPREV,1
         VAR     MSCR,1          ; the screen showing (SC_*)
-; reserved for the real client (the M0 ledger: docs in checkzp.py)
-        VAR     ZSOUND,3        ; sound
-        VAR     ZLINK,10        ; the link
-        VAR     ZGAME,12        ; the game state kept in RAM
-P0X     EQU     ZGAME+0         ; (the spike's) the shooter's colour clock,
-P0TOP   EQU     ZGAME+1         ;   its top row,
-P0SH    EQU     ZGAME+2         ;   its shape (angle bucket)
-P0REF   EQU     ZGAME+3         ;   and REFP0 (8: facing left)
-        VAR     ZAIM,4          ; the local aim
-        VAR     ZTERR,8         ; the terrain unit queue
-        VAR     ZPLAY,44        ; the decoder, overlaid by the shot player
-M0X     EQU     ZPLAY+0         ; (the spike's) the shells' colour clocks
-M1X     EQU     ZPLAY+1
+; sound
+        VAR     SNDE,1          ; the effect's step (0: none)
+        VAR     SNDT,1          ; the tune's step (0: none)
+        VAR     SNDC,1          ; the tune's note clock
+; the link
+        VAR     LREQ,1          ; the transaction in flight (LQ_*), 0 = none, $FF held
+        VAR     LTMO,1          ; frames it has been out
+        VAR     LPOLL,1         ; frames until the next STATUS
+        VAR     LPING,1         ; keepalive clock (2-frame units)
+        VAR     LCRED,1         ; bytes taken from the stream, mod 256
+        VAR     LCRSNT,1        ; ...as last told to the server
+        VAR     LFLAGS,1        ; LF_*
+        VAR     LACT,1          ; the queued action (ACT_*), 0 = none
+        VAR     LASEQ,1         ; the last action's sequence
+        VAR     LARG,1          ; its argument (a weapon, an item, a setting)
+        VAR     LARG2,1         ; (SET: the value)
+        VAR     LF2,1           ; LF2_*: more link flags
+; the game state kept in RAM (the rest: the planes and PB_STORE)
+        VAR     PHASE,1
+        VAR     TURN,1
+        VAR     MYSEAT,1        ; $FF until a commit says
+        VAR     HOST,1
+        VAR     SKY,1
+        VAR     TV,1            ; the field's terrain version ($FF: none)
+        VAR     WINDL,1
+        VAR     WINDH,1
+        VAR     RESULT,1
+        VAR     TIMER,1
+        VAR     RFLAGS,1        ; RF_*: what the screens must redraw
+        VAR     SEATED,2        ; seat bits: someone sits there
+        VAR     MSEL,1          ; a menu's cursor (the room list's row)
+        VAR     MSHOW,1         ; a menu's last drawn value ($FF: draw again)
+        VAR     MTABL,2         ; a text screen's row-colour table
+; the local aim
+        VAR     AIMA,1
+        VAR     AIMP,2
+        VAR     WEAPON,1
+        VAR     ZTERR,8         ; the terrain unit's request
+; the decoder between frames, overlaid by the shot player while a segment
+; plays (the link is held then: nothing arrives)
+        VAR     ZPLAY,36
 PERSIST EQU     ZPC
-
+; the shot player's cells (M3) that the link reads: the segment to ack
+DSID    EQU     ZPLAY+34
+DSEG    EQU     ZPLAY+35
+; the decoder's cells
+RPOS    EQU     ZPLAY+0         ; the next reply byte
+RLEFT   EQU     ZPLAY+1         ; reply bytes still to decode
+DST     EQU     ZPLAY+2         ; DS_*: where in a frame the decoder is
+DCNTP   EQU     ZPLAY+3         ; the COBS block's bytes left (across READs)
+DS1P    EQU     ZPLAY+4         ; the sums so far
+DS2P    EQU     ZPLAY+5
+DTYP    EQU     ZPLAY+6         ; the frame's type
+DHN     EQU     ZPLAY+7         ; header bytes taken
+DOFFL   EQU     ZPLAY+8         ; a Q run's state offset
+DOFFH   EQU     ZPLAY+9
+DQLEN   EQU     ZPLAY+10        ; its bytes left
+DH1     EQU     ZPLAY+11        ; the two newest bytes, held back: a frame's
+DH2     EQU     ZPLAY+12        ;   last two are its sums
+DHB     EQU     ZPLAY+13        ; how many are held (0-2)
+DHDR0   EQU     ZPLAY+14        ; 8: the frame's first header bytes
 ; ---------------- the pool ----------------
 POOL    EQU     ZPC
 STKLOW  EQU     $F8             ; the stack is $F8-$FF (8 bytes)
@@ -73,16 +125,22 @@ NEXTEV  EQU     POOL+6          ; the row at which the next seam starts (80: non
 JOBI    EQU     POOL+7          ; the job whose seam comes next
 S0Y     EQU     POOL+8          ; the shells' rows ($FF: none): missile 0
 S1Y     EQU     POOL+9          ;   and missile 1
-KPOOLE  EQU     POOL+10
+P0X     EQU     POOL+10         ; the shooter's colour clock (FSETUP's inputs,
+P0TOP   EQU     POOL+11         ;   from the vblank's hop),
+P0SH    EQU     POOL+12         ;   its shape (angle bucket)
+P0REF   EQU     POOL+13         ;   and REFP0 (8: facing left)
+M0X     EQU     POOL+14         ; the shells' colour clocks
+M1X     EQU     POOL+15
+KPOOLE  EQU     POOL+16
 ; The kernel skips nothing through a pointer, but keep P0PTR off the cart's
 ; write pages anyway: (P0PTR & $1F) must not be $1D/$1E.
         IF      ((P0PTR&$1F) = $1D) || ((P0PTR&$1F) = $1E)
         ERROR   "P0PTR sits on an address the cart decodes"
         ENDIF
-; the text kernel's cells (live through the HUD rows)
-MLINE   EQU     POOL+10
+; the text kernel's cells (live through text rows: after the field's cells)
+MLINE   EQU     POOL+16
 PAD3    EQU     MLINE
-SAVSP   EQU     POOL+11
+SAVSP   EQU     POOL+17
 ; the transport's set-up (tailcore.inc: FNBEG, FNGO); a hop's, never the kernel's
 FNDEV   EQU     POOL+0
 FNCMD   EQU     POOL+1
@@ -90,14 +148,15 @@ FNNPR   EQU     POOL+2
 FNTMO   EQU     POOL+3
 FNCNT   EQU     POOL+4
 ; boot / test scratch
-BPTR    EQU     POOL+15         ; 2: a ROM pointer
-BCNT    EQU     POOL+17
+BPTR    EQU     POOL+18         ; 2: a ROM pointer
+BCNT    EQU     POOL+20
 ; a blit's destination and count (blit.inc): the pool's top
 CBD     EQU     POOL+27         ; 2
 CBC     EQU     POOL+29
         IF      POOL+30 > POOLEND
         ERROR   "the zero page overruns the stack"
         ENDIF
+POOLFREE EQU    POOLEND-POOL-30 ; (bytes the pool has beyond its users: the ledger)
 
 ; the terrain unit (terrain.asm): the request, persistent (ZTERR) ...
 TBUF    EQU     ZTERR+0         ; FP_SELn: the path buffer holding the entries
@@ -131,10 +190,64 @@ DS2     EQU     POOL+5
 DHDR    EQU     POOL+6          ; header bytes still to take
 DTYPE   EQU     POOL+7
 DRUN    EQU     POOL+8
-DBAD    EQU     ZGAME+5         ; (the spike) frames whose sums failed
-WINB    EQU     102             ; the plane window: plane 0, bytes 102-127
-WINLEN  EQU     26
+DBAD    EQU     POOL+21         ; (the spike) frames whose sums failed
+WINB    EQU     102             ; the plane window: plane 0, bytes 102-117
+WINLEN  EQU     16
 WIN     EQU     FNTEXT+WINB
+
+; the link scratch (net.asm): a frame is built in RAW over FNDEV.. (FNBEG
+; is done with them by then)
+RAW     EQU     POOL+0          ; up to 12 bytes
+KT0     EQU     POOL+12
+KT1     EQU     POOL+13
+KT2     EQU     POOL+14
+KT3     EQU     POOL+15
+
+; ---------------- the link ----------------
+LQ_NONE EQU     0
+LQ_WRITE EQU    1
+LQ_STAT EQU     2
+LQ_READ EQU     3
+LQ_OPEN EQU     4
+LF_CONN EQU     $01             ; the socket is open
+LF_HELLO EQU    $02             ; a HELLO must go out
+LF_RESYNC EQU   $04             ; an R must go out
+LF_GOT  EQU     $08             ; a state has been committed
+LF_HOLD EQU     $10             ; CAP_HOLD: a segment is whole; nothing until D
+LF_LOST EQU     $20             ; the link is dead
+LF_LIST EQU     $40             ; a T (list rooms) must go out
+LF_BYE  EQU     $80             ; a B must go out
+LF_DONE EQU     $01             ; (in LF2) a D must go out
+        IFNDEF  DEVROOMS
+DEVROOMS EQU    0
+        ENDIF
+CATLEN  EQU     1612            ; the catalog's length (tools/a26/mkcat.py checks)
+
+; ---------------- the screens ----------------
+SN_TITLE EQU    1
+SN_NAME EQU     2
+SN_ROOMS EQU    3
+SN_CONN EQU     4
+SN_WAIT EQU     5
+SN_LOST EQU     6
+SN_SHOP EQU     7
+SN_RESULT EQU   8
+SN_PLAY EQU     9               ; (M1: the field's phases, as text)
+SN_FIELD EQU    $10
+SNROWS  EQU     17              ; text screens: rows 0-16 (17-20 hold tables)
+
+; NAME and ROOM (HELLO's): the planes, bytes 120-127 of planes 1 and 2
+NAMEP   EQU     FNTEXT+1*$80+120
+ROOMP   EQU     FNTEXT+2*$80+120
+NAMEB   EQU     1*$80+120       ; (as blit destinations)
+ROOMB   EQU     2*$80+120
+
+; RFLAGS: what the screens must redraw
+RF_STATE EQU    $01             ; a whole state was committed
+RF_PHASE EQU    $02             ; the phase changed
+RF_SEATS EQU    $04             ; the seats (who sits, the host, the turn)
+RF_TIMER EQU    $08
+RF_ERROR EQU    $10             ; an E frame: EERR
 
 IN_UP   EQU     $01
 IN_DOWN EQU     $02
@@ -166,17 +279,32 @@ MT3     EQU     FNTEXT+3*$80    ; PF0 right (its low nibble: player 1, odd frame
 MT4     EQU     FNTEXT+4*$80    ; PF1 right
 MT5     EQU     FNTEXT+5*$80    ; PF2 right
 HUDROW  EQU     14              ; the HUD's three text rows: 14-16
-; player 1's jobs: two lists (even frames from 0, odd from 8), a byte each in
-; its own plane, bytes 102-117
-JLIST   EQU     8
+; The tables above the HUD (text screens use rows 0-16, so all survive them):
+;   plane 0, 102-117  the window (a path buffer read back through a PATHPOKE)
+;   plane 0, 118-127  TEN: each seat's energy
+;   planes 1-5, 102-113  player 1's jobs: two lists (even frames from 0, odd
+;                     from JLIST), a byte each in its own plane
+;   plane 1, 114-115  JX0: each list's first job's colour clock
+;   planes 3-5, 114-123  TX (bit 7: alive), TY, TA: each seat's place
+;   planes 1-2, 120-127  NAME, ROOM (the HELLO's)
+JLIST   EQU     6
 JB      EQU     102
 SROW    EQU     FNTEXT+1*$80+JB ; the row a job's seam starts on (its top - 3)
 SCOL    EQU     FNTEXT+2*$80+JB ; its colour
 SHM     EQU     FNTEXT+3*$80+JB ; HMP1 for its late HMOVE (motion (n^8) left)
 SVL     EQU     FNTEXT+4*$80+JB ; its seam's line B: a RESP1 variant
 SVH     EQU     FNTEXT+5*$80+JB
-JX0     EQU     FNTEXT+1*$80+118 ; job 0's colour clock, per list (2 bytes)
+JX0     EQU     FNTEXT+1*$80+114 ; job 0's colour clock, per list (2 bytes)
 SEAMH   EQU     3               ; a seam's rows
+TENB    EQU     0*$80+118       ; the seat tables, as plane offsets (blits)
+TXB     EQU     3*$80+114
+TYB     EQU     4*$80+114
+TAB     EQU     5*$80+114
+TEN     EQU     FNTEXT+TENB     ; ... and as addresses
+TX      EQU     FNTEXT+TXB
+TY      EQU     FNTEXT+TYB
+TA      EQU     FNTEXT+TAB
+TX_ALIVE EQU    $80
 
 ; ---------------- colours ----------------
 C_TEXT  EQU     $0E
@@ -187,4 +315,6 @@ C_P0    EQU     $1C             ; the shooter (the seat's colour in the game)
 ; path buffers
 PB_STAGE EQU    FP_SEL2         ; streams into the planes
 PB_TERR EQU     FP_SEL3         ; TERRAIN entries (G frames)
+PB_HOST EQU     FP_SEL3         ; (the server's host, until the socket opens)
+PB_NAMES EQU    FP_SEL0         ; the seats' names
 PB_SCRIPT EQU   FP_SEL1         ; the segment being played

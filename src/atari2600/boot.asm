@@ -1,190 +1,382 @@
-; boot.asm -- bank 0: the cold start. THE M0 SPIKE: the canned scene
-; (tools/a26/mkscene.py) into the planes, the HUD's rows, then the field.
+; boot.asm -- bank 0: cold start. Checks the cartridge, closes a socket a
+; RESET left open, empties the path buffers, reads the appkeys (the name:
+; key 0; the server and room: key 0x13, as the Lobby writes it), then hands
+; the first screen to the screens bank. FujiBlast's boot.
         CPU     6502UNDOC
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
         INCLUDE "bdefs.inc"
-        INCLUDE "../../build/a26/tail.inc"
+        INCLUDE "tail.inc"
 
-BSTEP   EQU     ZGAME+4         ; (the spike) the terrain test's next request
+; Boot waits on the cartridge (the socket CLOSE, the appkeys) for as long as
+; the FujiNet takes; BGO keeps blank 262-line frames going meanwhile. A
+; frame: VSYNC (3 lines), T1024T 19 (256 lines exactly), then TIM64T into
+; the frame's last line (261; PAL 310).
+BPH     EQU     POOL+20         ; 0: the 256 lines; 1: the last stretch
+BPLAST  EQU     2+58*PAL
+BGTMO   EQU     5               ; ~9 s at ~33 cycles a poll
+AKNAMEK EQU     0
+AKROOMK EQU     $13
+BFLAG   EQU     POOL+21         ; bit 0: a name; bit 1: a room
+BRLEN   EQU     POOL+22         ; the URL's length
+BRI     EQU     POOL+23         ; the room id's bytes so far
+BPORT   EQU     POOL+24         ; the host had a port
 
         ORG     $1000
-BENTRY: lda     MENT
-        cmp     #ENTEST
-        bne     BCOLD
-        jmp     BNEXT
-BCOLD:  ldx     #$80            ; RAM survives a RESET: clear what the stack
-        lda     #0              ;   does not hold (we were entered with S=$FF)
-BE1:    sta     0,x
+COLD:   sei
+        cld
+        ldx     #$FF
+        txs
+        lda     #0
+        ldx     #0
+CLR:    sta     $80,x
         inx
-        cpx     #STKLOW
-        bne     BE1
+        cpx     #STKLOW-$80     ; the stack is left alone
+        bne     CLR
+        sta     VSYNC
+        lda     #2              ; blank until the first frame
+        sta     VBLANK
+        lda     #1              ; the first VSYNC when the running timer ends
+        sta     BPH
+BW0:    bit     TIMINT
+        bpl     BW0
+        jsr     BPOLL
+        jsr     FNARM
         jsr     FNCHK
-        beq     BE2
-BEHANG: jmp     BEHANG          ; no FujiNet cartridge: nothing to show
-BE2:
-; the path buffers survive a RESET: empty them all, then the stage
+        beq     COLD0
+NOCART: lda     #$44            ; no cartridge answering: a red screen
+        sta     COLUBK
+        jmp     NOCART
+; the socket survives a console RESET too: close it (none open is fine)
+COLD0:  lda     #NETDEV
+        sta     FNDEV
+        lda     #NCCLOSE
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        jsr     BGO
+; the path buffers survive a console RESET: empty all four
         ldx     #FP_SEL0
-BE3:    stx     FNRSEL+FH_PATHO
+COLD2:  txa
+        sta     FNRSEL+FH_PATHO
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
         inx
         cpx     #FP_SEL3+1
-        bne     BE3
-; the six planes, 128 bytes a blit
+        bne     COLD2
+; NAME and ROOM (the planes) empty
         lda     #0
-        sta     BCNT            ; plane
-BP1:    lda     #PB_STAGE
-        sta     FNRSEL+FH_PATHO
-        lda     #FP_RST
-        sta     FNRSEL+FH_PATHO
-        lda     BCNT
-        lsr     a
-        sta     BPTR+1          ; (plane * 128) >> 8
-        lda     #0
-        ror     a
-        sta     BPTR
-        clc
-        lda     BPTR
-        adc     #SCENEP&$FF
-        sta     MTMP
-        lda     BPTR+1
-        adc     #SCENEP>>8
-        sta     MTMP2
-        ldy     #0
-BP2:    lda     (MTMP),y
-        sta     FNRSEL+FH_PATHC
-        iny
-        bpl     BP2
-        lda     BPTR
-        sta     CBD
-        lda     BPTR+1
         sta     CBD+1
-        lda     #128
-        sta     CBC
+        ldx     #15
+COLD3:  txa
+        pha
+        cpx     #8
+        bcs     COLD3A
+        lda     #NAMEB&$FF
+        bne     COLD3B
+COLD3A: lda     #(ROOMB-8)&$FF
+COLD3B: sta     MTMP2
+        txa
+        clc
+        adc     MTMP2
+        sta     CBD
+        lda     #NAMEB>>8
+        cpx     #8
+        bcc     COLD3C
+        lda     #ROOMB>>8
+COLD3C: sta     CBD+1
         lda     #0
         tax
-        ldy     #FB_PPOKE
+        ldy     #FB_POKE
         jsr     FBLIT
-        inc     BCNT
-        lda     BCNT
-        cmp     #6
-        bne     BP1
-; the terrain test's entries into PB_TERR (TERRTEST=1 builds; else none)
-        lda     #PB_TERR
+        pla
+        tax
+        dex
+        bpl     COLD3
+
+; identity: the player's name (appkey 0) and the server and room (0x13)
+        lda     #0
+        sta     BFLAG
+        lda     #AKNAMEK
+        jsr     AKNAME
+        lda     #AKROOMK
+        jsr     AKURL
+        lda     BFLAG           ; no server from the key: the default
+        and     #4
+        bne     ID2
+        lda     #PB_HOST
         sta     FNRSEL+FH_PATHO
         lda     #FP_RST
         sta     FNRSEL+FH_PATHO
         ldx     #0
-BT1:    cpx     #NTDATA
-        beq     BT2
-        lda     TDATA,x
+ID1:    lda     DEFHOST,x
+        beq     ID2
         sta     FNRSEL+FH_PATHC
         inx
-        bne     BT1
-BT2:    lda     #0
-        sta     BSTEP
-; the next request to the terrain bank, which hands back to BNEXT
-BNEXT:  ldx     BSTEP
-        cpx     #NTREQ
-        bcs     BHUD
-        inc     BSTEP
-        lda     TREQO,x
-        sta     TCUR
-        lda     TREQX,x
-        sta     TCOL
-        lda     TREQE,x
-        sta     TEND
-        lda     #PB_TERR
-        sta     TBUF
-        lda     #(BKBOOT<<4)|ENTEST
-        sta     MRET
-        lda     #ENTALL
-        sta     MENT
-        lda     #BKTERR
-        jmp     MGOTO
-; the decoder test: shot 1's S frames into PB_SCRIPT, the length and the
-; first 26 bytes back through the window for the harness
-BHUD:   lda     #NSFR
-        beq     BH0
-        lda     #PB_SCRIPT
-        sta     FNRSEL+FH_PATHO
-        lda     #FP_RST
-        sta     FNRSEL+FH_PATHO
-        lda     #SFRAMES&$FF
-        sta     DPTR
-        lda     #SFRAMES>>8
-        sta     DPTR+1
-        lda     #NSFR
-        sta     BCNT
-        sta     MARKT
-BD1:    jsr     DFRAME
-        bcc     BD2
-        inc     DBAD
-BD2:    dec     BCNT
-        bne     BD1
-        sta     MARKT+1
-        lda     #WINB
-        sta     CBD
-        lda     #0
-        sta     CBD+1
-        lda     #WINLEN
-        sta     CBC
-        lda     #0
-        tax
-        ldy     #FB_PPOKE
-        jsr     FBLIT
-BH0:    lda     #HUDROW
-        sta     BCNT
-        ldx     #0
-BH1:    lda     BCNT
-        jsr     FNROWA
-BH2:    lda     HUDTXT,x
-        jsr     FNCHR
-        inx
-        txa
-        and     #$0F
-        cmp     #12
-        bne     BH2
-        lda     #0
-        sta     FNRSEL+FH_TEND
-        jsr     TWAIT
-        txa
-        clc
-        adc     #4
-        tax
-        inc     BCNT
-        lda     BCNT
-        cmp     #HUDROW+3
-        bne     BH1
-; the shooter
-        lda     #SCP0X
-        sta     P0X
-        lda     #SCP0TOP
-        sta     P0TOP
-        lda     #SCP0SH
-        sta     P0SH
-        lda     #SCP0REF
-        sta     REFP0
-        sta     P0REF
+        bne     ID1
+ID2:    lda     #$FF
+        sta     MYSEAT
+        sta     TV
+        lda     BFLAG           ; no name: the name wheel; no room: the list
+        and     #1
+        bne     BN1
+        lda     #SN_NAME
+        sta     MSCR
+        lda     #$FF            ; (the link waits until a name is picked)
+        sta     LREQ
+        bne     BN3
+BN1:    lda     BFLAG
+        and     #2
+        bne     BN2
+        lda     #SN_ROOMS
+        bne     BN4
+BN2:    lda     #SN_CONN
+BN4:    sta     MSCR
+BN3:    jsr     BPOLL           ; hand over in a frame's last stretch: the
+        lda     BPH             ;   screen bank's VSYNC then falls on line 262
+        beq     BN3
         lda     #ENENTER
         sta     MENT
-        lda     #BKFIELD
+        lda     #BKSCR
         jmp     MGOTO
 
-; TWAIT -- a while for the cartridge's text render (emulation: done already)
-TWAIT:  ldy     #0
-TW1:    dey
-        bne     TW1
+        INCLUDE "blit.inc"
+
+; BGO -- FNGO with the frames kept: launch, then wait for the cart's answer.
+BGO:    jsr     FNLNCH
+        lda     #BGTMO
+        sta     FNCNT
+BG2:    ldy     #0
+BG3:    ldx     #0
+BG4:    lda     FNACKS          ; published last: a match means all is there
+        cmp     FNSEQ
+        beq     BG5
+        jsr     BPOLL
+        dex
+        bne     BG4
+        dey
+        bne     BG3
+        dec     FNCNT
+        bne     BG2
+        lda     #FNEWAIT
+        rts
+BG5:    lda     FNERR
         rts
 
-        INCLUDE "blit.inc"
-        INCLUDE "sdec.inc"
-MARKT   EQU     $2D
+; BPOLL -- the blank frames' clock (A only).
+BPOLL:  bit     TIMINT
+        bpl     BPR
+        lda     BPH
+        bne     BPB
+        sta     WSYNC           ; the 256 lines are up: line 260
+        lda     #BPLAST
+        sta     TIM64T          ; -> line 261 (PAL 310)
+        inc     BPH
+        rts
+BPB:    sta     WSYNC
+        lda     #2
+        sta     VSYNC
+        sta     WSYNC
+        sta     WSYNC
+        sta     WSYNC
+        lda     #0
+        sta     VSYNC
+        sta     BPH
+        lda     #19
+        sta     T1024T
+BPR:    rts
+
+; ---------------------------------------------------------------- appkeys
+; From FujiBlast's appkey.inc (the OPEN payload's sixth, reserved byte is
+; mandatory). Soft: a missing key leaves the default.
+AKOPEN: sta     MTMP2           ; the key
+        lda     #FNDEVF
+        sta     FNDEV
+        lda     #FCAKOPN
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        lda     #AKCREAT
+        sta     FNTX
+        lda     #0
+        sta     FNTX
+        lda     #AKAPP
+        sta     FNTX
+        lda     MTMP2
+        sta     FNTX
+        lda     #AKMRD
+        sta     FNTX
+        lda     #0
+        sta     FNTX
+        jmp     AKGO
+AKREAD: lda     #FNDEVF
+        sta     FNDEV
+        lda     #FCAKRD
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        jmp     AKGO
+AKCLOSE: lda    #FNDEVF
+        sta     FNDEV
+        lda     #FCAKCLS
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        jsr     AKGO
+        lda     #0
+        rts
+AKGO:   jsr     BGO
+        cmp     #FNEOK
+        bne     AKG9
+        jsr     FNACK
+AKG9:   rts
+
+; AKNAME -- key A is the player's name: its first 8 bytes into NAME (a RAW
+; blit from the reply; past the value the reply reads 0: the padding).
+AKNAME: jsr     AKOPEN
+        bne     AKN9
+        jsr     AKREAD
+        bne     AKN8
+        lda     FNRPLY+1
+        bne     AKN8
+        lda     FNRPLY
+        beq     AKN8
+        lda     FNRPLY+2
+        beq     AKN8
+        cmp     #' '+1
+        bcc     AKN8
+        lda     #NAMEB&$FF
+        sta     CBD
+        lda     #NAMEB>>8
+        sta     CBD+1
+        lda     #8
+        sta     CBC
+        lda     #2
+        ldx     #0
+        ldy     #FB_RAW
+        jsr     FBLIT
+        lda     BFLAG
+        ora     #1
+        sta     BFLAG
+AKN8:   jsr     AKCLOSE
+AKN9:   rts
+
+; AKURL -- key A is "tcp://host[:port]/?table=id" (the scheme optional): the
+; host into PB_HOST (":9913" when it names no port, "/" after it), the id
+; into ROOM.
+AKURL:  jsr     AKOPEN
+        beq     AKUR
+        rts
+AKUR:   jsr     AKREAD
+        bne     AKU8J
+        lda     FNRPLY+1
+        bne     AKU8J
+        lda     FNRPLY
+        bne     AKU0
+AKU8J:  jmp     AKU8
+AKU0:   sta     BRLEN
+        lda     #PB_HOST
+        sta     FNRSEL+FH_PATHO
+        lda     #FP_RST
+        sta     FNRSEL+FH_PATHO
+        lda     #0
+        sta     BPORT
+        ldx     #0
+AKU1:   cpx     BRLEN           ; find "://"
+        bcs     AKU2
+        lda     FNRPLY+2,x
+        cmp     #':'
+        bne     AKU1N
+        lda     FNRPLY+3,x
+        cmp     #'/'
+        bne     AKU1N
+        lda     FNRPLY+4,x
+        cmp     #'/'
+        bne     AKU1N
+        inx
+        inx
+        inx
+        jmp     AKU3
+AKU1N:  inx
+        bne     AKU1
+AKU2:   ldx     #0              ; no scheme: the value starts with the host
+AKU3:   cpx     BRLEN
+        bcs     AKU4
+        lda     FNRPLY+2,x
+        beq     AKU4
+        cmp     #'/'
+        beq     AKU4
+        cmp     #'?'
+        beq     AKU4
+        cmp     #':'
+        bne     AKU3A
+        inc     BPORT
+AKU3A:  sta     FNRSEL+FH_PATHC
+        inx
+        bne     AKU3
+AKU4:   txa                     ; the host ended (X there): a port, then "/"
+        pha
+        lda     BPORT
+        bne     AKU4B
+        ldy     #0
+AKU4A:  lda     DEFPORT,y
+        beq     AKU4B
+        sta     FNRSEL+FH_PATHC
+        iny
+        bne     AKU4A
+AKU4B:  lda     #'/'
+        sta     FNRSEL+FH_PATHC
+        lda     BFLAG
+        ora     #4
+        sta     BFLAG
+        pla
+        tax
+AKU5:   cpx     BRLEN           ; the query: its first '=' starts the room id
+        bcs     AKU8
+        lda     FNRPLY+2,x
+        inx
+        cmp     #'='
+        bne     AKU5
+        lda     #0
+        sta     BRI
+AKU6:   cpx     BRLEN
+        bcs     AKU7
+        lda     BRI
+        cmp     #8
+        bcs     AKU7
+        lda     FNRPLY+2,x
+        beq     AKU7
+        cmp     #'&'
+        beq     AKU7
+        pha                     ; ROOM + BRI = the byte (a POKE)
+        lda     #ROOMB&$FF
+        clc
+        adc     BRI
+        sta     CBD
+        lda     #ROOMB>>8
+        sta     CBD+1
+        stx     MTMP2           ; (FBLIT keeps MTMP2)
+        pla
+        ldx     #0
+        ldy     #FB_POKE
+        jsr     FBLIT
+        ldx     MTMP2
+        inc     BRI
+        inx
+        bne     AKU6
+AKU7:   lda     BRI
+        beq     AKU8
+        lda     BFLAG
+        ora     #2
+        sta     BFLAG
+AKU8:   jsr     AKCLOSE
+AKU9:   rts
 
 DSTART:
-        INCLUDE "../../build/a26/scene.inc"
-HUDTXT: db      "FUJIBARRAGE ",0,0,0,0
-        db      "A 090 P 0500",0,0,0,0
-        db      "MINI MISSILE",0,0,0,0
+DEFPORT: DB     ":9913",0
+        INCLUDE "endpoint.inc"
         END

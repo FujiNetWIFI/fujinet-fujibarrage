@@ -20,7 +20,7 @@
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
         INCLUDE "bdefs.inc"
-        INCLUDE "../../build/a26/tail.inc"
+        INCLUDE "tail.inc"
 
         ORG     $1000
 TENTRY: lda     MENT

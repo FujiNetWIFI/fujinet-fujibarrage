@@ -1,0 +1,192 @@
+; screens.asm -- bank 5: the text screens (title, name wheel, room list,
+; connecting, waiting room, link lost, shop, results). A display bank: it
+; draws a frame, then hops to PLAY, NET and DEC, which hand back here.
+;
+; A screen is SNROWS rows of 12 characters the CARTRIDGE composes (TROW/
+; TCHR/TEND); this bank only streams them to the players (the text kernel,
+; the Battleship client's) with a colour a row. The strings are generated
+; (tools/a26/mkscr.py); names and values are blitted over them as the
+; decoder meets them. FujiBlast's screens bank.
+        CPU     6502UNDOC
+        INCLUDE "vcs.inc"
+        INCLUDE "fujinet.inc"
+        INCLUDE "bdefs.inc"
+        INCLUDE "tail.inc"
+
+        ORG     $1000
+SENTRY: lda     MENT
+        cmp     #ENBLANK
+        beq     SE2
+        cmp     #ENENTER
+        bne     SFR
+; a new screen: its first frame is blank, its rows are composed while the
+; picture's time goes by (every frame stays 262 lines), and the link has a
+; turn there too (a WRITE too big for an overscan: the HELLO)
+        jsr     SVSYNC
+SE1:    bit     TIMINT
+        bpl     SE1
+        sta     WSYNC
+        lda     #VITIM          ; (VBLANK stays on)
+        sta     TIM64T
+        jsr     SETUP
+        lda     #(BKSCR<<4)|ENBLANK
+        sta     MRET
+        lda     #ENWORK
+        sta     MENT
+        lda     #BKNET
+        jmp     MGOTO
+SE2:    bit     TIMINT
+        bpl     SE2
+        sta     WSYNC
+        lda     #OSTIM
+        sta     TIM64T
+        jmp     SOS
+SFR:    jsr     SFRAME
+SOS:    lda     #(BKSCR<<4)|ENFRAME
+        sta     MRET
+        lda     #ENWORK
+        sta     MENT
+        lda     #BKPLAY
+        jmp     MGOTO
+
+; ---------------------------------------------------------------- one frame
+SFRAME: jsr     SVSYNC
+        lda     #0
+        sta     CTRLPF
+        jsr     TXTPOS
+DVBLP:  bit     TIMINT
+        bpl     DVBLP
+        sta     WSYNC
+        lda     #0
+        sta     VBLANK
+        lda     #VITIM
+        sta     TIM64T
+        ldx     #TOPPAD         ; centre the rows
+DT1:    sta     WSYNC
+        dex
+        bne     DT1
+        ldy     #0              ; the plane byte of the row
+        lda     #0
+        sta     KT0             ; the row
+SRWL:   sty     KT1
+        ldy     KT0
+        lda     (MTABL),y       ; its colour
+        bpl     SR0
+        and     #15             ; a seat row: the seat's colour
+        tax
+        lda     SEATCOL,x
+SR0:    ldx     MSCR            ; the room list: the picked row in gold
+        cpx     #SN_ROOMS
+        bne     SR1
+        ldx     KT0
+        dex
+        dex
+        dex
+        cpx     MSEL
+        bne     SR1
+        lda     #$1E
+SR1:    sta     COLUP0
+        sta     COLUP1
+        ldy     KT1
+        jsr     TINK5
+        inc     KT0
+        lda     KT0
+        cmp     #SNROWS
+        beq     SPAD
+        jmp     SRWL
+SPAD:   bit     TIMINT
+        bpl     SPAD
+        sta     WSYNC
+        lda     #2
+        sta     VBLANK
+        lda     #OSTIM
+        sta     TIM64T
+        rts
+TOPPAD  EQU     40
+; SVSYNC -- the overscan's end, VSYNC, the vblank's timer.
+SVSYNC: bit     TIMINT
+        bpl     SVSYNC
+        sta     WSYNC
+        lda     #2
+        sta     VSYNC
+        sta     WSYNC
+        sta     WSYNC
+        sta     WSYNC
+        lda     #0
+        sta     VSYNC
+        lda     #2
+        sta     VBLANK
+        lda     #VBTIM
+        sta     TIM64T
+        inc     MFRAME
+        rts
+
+; ---------------------------------------------------------------- setup
+; SETUP -- MSCR is the new screen: its row-colour table, every row composed.
+LSTP    EQU     POOL+20         ; the list of rows with text
+STRP    EQU     POOL+22         ; the string being copied
+SETUP:  lda     #$FF
+        sta     MSHOW           ; (the value last drawn: nothing yet)
+        ldx     MSCR
+        dex
+        lda     SCCL,x
+        sta     MTABL
+        lda     SCCH,x
+        sta     MTABL+1
+        lda     SCRL,x
+        sta     LSTP
+        lda     SCRH,x
+        sta     LSTP+1
+        lda     #0
+        sta     KT2             ; the row being composed
+SU1:    lda     KT2
+        jsr     FNROWA          ; begin it (blank unless a string follows)
+        ldy     #0
+        lda     (LSTP),y        ; the next row with text
+        cmp     KT2
+        bne     SU3
+        iny
+        lda     (LSTP),y
+        sta     STRP
+        iny
+        lda     (LSTP),y
+        sta     STRP+1
+        lda     LSTP            ; step the list on
+        clc
+        adc     #3
+        sta     LSTP
+        bcc     SU2
+        inc     LSTP+1
+SU2:    ldy     #0
+SU2A:   lda     (STRP),y
+        beq     SU3
+        jsr     FNCHR
+        iny
+        bne     SU2A
+SU3:    lda     #0
+        sta     FNRSEL+FH_TEND
+        jsr     TWAIT
+        inc     KT2
+        lda     KT2
+        cmp     #SNROWS
+        bne     SU1
+        lda     RFLAGS          ; the screen's live cells: drawn again
+        ora     #RF_SEATS|RF_STATE
+        sta     RFLAGS
+        rts
+; TWAIT -- the cart's text render done (FNBTXG moves; bounded)
+TWAIT:  ldx     #0
+TW1:    lda     FNBTXG
+        cmp     KT3
+        bne     TW2
+        dex
+        bne     TW1
+TW2:    sta     KT3
+        rts
+
+        INCLUDE "textkern.inc"
+
+DSTART:
+SEATCOL: DB     $1C,$46,$86,$C8,$3A,$0E,$56,$98,$2C,$DA
+        INCLUDE "scr.inc"
+        END
