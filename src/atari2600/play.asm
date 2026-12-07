@@ -684,15 +684,18 @@ DF8:    lda     #1
         rts
 ; DEFWIN -- the defence window: its items line opens at once (defences,
 ; then DONE)
-DEFWIN: lda     MSEL
+DEFWIN: lda     MSEL            ; (two frames: the cue, then the line)
         and     #UI_DEF
-        bne     ITEMS
+        bne     DW1
         lda     MSEL
         ora     #UI_DEF
         sta     MSEL
         lda     #SFX_UI_TURN
-        jsr     FX
-        lda     #I_NONE
+        jmp     FX
+DW1:    lda     IMENU
+        beq     DW2
+        jmp     ITEMS
+DW2:    lda     #I_NONE
         ldx     #1
         jsr     NEXTITEM
         ldx     #IITEMB&$FF
@@ -854,54 +857,28 @@ NX2:    sta     WI
         stx     MTMP2
         lda     #16
         sta     NXN
-        jsr     DEFENDING       ; (once: the loop asks NXD)
-        php
-        pla
-        sta     NXD
+        lda     #1              ; what the line offers: IOFF's bit 0, or in
+        sta     NXD             ;   the defence window bit 1
+        jsr     DEFENDING
+        bne     NX3
+        asl     NXD
 NX3:    lda     WI
         clc
         adc     MTMP2
         and     #15
         sta     WI
-        cmp     #NITEMS-NWEAP
-        bcc     NX4
-        lda     NXD             ; DONE: the defence window's
-        pha
-        plp
-        bne     NX8
-        lda     #IDONE
-        rts
-NX4:    clc
-        adc     #NWEAP
         tax
-        cpx     #I_DEFENSE_COMPUTER
+        lda     IOFF,x
+        and     NXD
         beq     NX8
-        lda     NXD             ; (the defence window: defences alone)
-        pha
-        plp
-        bne     NX5
-        cpx     #I_IMPACT_FUSE
-        beq     NX5
-        cpx     #I_PARACHUTE
-        bcc     NX8
-        cpx     #I_SUPER_DEFLECTOR+1
-        bcs     NX8
-NX5:    txa                     ; owned?
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        txa
-        and     #7
-        tax
+        cpx     #NITEMS-NWEAP   ; DONE (the window's): no stock to ask
+        bcs     NX6
+        ldy     IOBY,x          ; owned?
         lda     OWNED,y
-        and     BIT8P,x
-        beq     NX7
-        lda     WI
-        clc
-        adc     #NWEAP
+        and     IOBI,x
+        beq     NX8
+NX6:    lda     IOIT,x
         rts
-NX7:
 NX8:    dec     NXN
         bne     NX3
         lda     #I_NONE
@@ -941,4 +918,11 @@ DSTART:
 WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
 BIT8P:  DB      1,2,4,8,16,32,64,128
+; NEXTITEM's: index 0-14 the items 33-47, 15 DONE: offered (1 the line, 2
+; the defence window), OWNED's byte and bit, the item
+IOFF:   DB      1,1,1,1,1,1,3,3,3,3,3,3,3,0,3,2
+IOBY:   DB      4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,0
+IOBI:   DB      2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,0
+IOIT:   DB      33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,254
+
         END

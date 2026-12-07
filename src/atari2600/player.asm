@@ -21,11 +21,11 @@
         INCLUDE "proto.inc"
         INCLUDE "snddefs.inc"
 
-PLMIN   EQU     10              ; ticks the overscan's hops after it need
+PLMIN   EQU     12              ; ticks the overscan's hops after it need
 VBRES   EQU     26              ; ticks the vblank keeps (FSETUP, home)
 PRES    EQU     POOL+16         ; (this hop's: one of them)
 FRCOST  EQU     8               ; ticks a frame's movement may take
-OPCOST  EQU     9               ; ticks an op may take (but ARC)
+OPCOST  EQU     11              ; ticks an op may take (but ARC)
 ARCCOST EQU     11
 PSCOST  EQU     12              ; ticks a segment's start may take (PREST)
 TALKT   EQU     120             ; frames a phrase shows

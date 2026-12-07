@@ -60,7 +60,7 @@ NXN     EQU     POOL+22
 
 ; ---------------------------------------------------------------- HUD
 HUD_ROWS EQU    $07             ; (MSEL on the field: rows 14, 15, 16 due)
-HUDT    EQU     18              ; ticks a row and the hops after it take
+HUDT    EQU     22              ; ticks a row and the hops after it take
 ; HUD -- the first row due of the three, composed by the cart:
 ;   14  the shooter's name (the names store, through the window), energy
 ;       (the defence window: DEFENCES and its clock)
