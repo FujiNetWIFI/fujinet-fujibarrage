@@ -510,9 +510,11 @@ HD3:    jsr     FNCHR
         jsr     FNROWA
         lda     #'A'
         jsr     FNCHR
+        jsr     MYTURN          ; (it loads A: ask first)
+        php
         ldx     TURN
         lda     TA,x
-        jsr     MYTURN
+        plp
         bne     HD4
         lda     AIMA
 HD4:    jsr     DEC3
@@ -547,8 +549,10 @@ HD6C:   jsr     FNCHR
 ; row 16: the weapon
         lda     #HUDROW+2
         jsr     FNROWA
-        lda     SWPN
         jsr     MYTURN
+        php
+        lda     SWPN
+        plp
         bne     HD7
         lda     WEAPON
 HD7:    cmp     #NITEMS

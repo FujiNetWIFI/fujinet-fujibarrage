@@ -48,7 +48,7 @@ func main() {
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "field seed")
 	cheader := flag.Bool("cheader", false, "write src/proto.h to stdout and exit")
 	catalog := flag.String("catalog", "", "write the CATALOG's bytes to this file and exit (a client keeping it in ROM)")
-	devset := flag.String("devset", os.Getenv("BARRAGE_DEVSET"), "dev rooms' settings: tanks=3,rounds=2,order=robin,mode=0,walls=1,sky=4,timer=10,arms=4,tier=0,kit=1")
+	devset := flag.String("devset", os.Getenv("BARRAGE_DEVSET"), "dev rooms' settings: tanks=3,rounds=2,order=robin,mode=0,walls=1,sky=4,timer=10,arms=4,tier=0,kit=1,flatten=N,bump=N,slope=N")
 	flag.Parse()
 	if err := parseDevset(*devset); err != nil {
 		log.Fatal(err)
@@ -124,7 +124,7 @@ func parseDevset(s string) error {
 	keys := map[string]int{"tanks": proto.SetTanks, "rounds": proto.SetRounds, "order": proto.SetOrder,
 		"mode": proto.SetMode, "walls": proto.SetWalls, "sky": proto.SetSky, "timer": proto.SetTimer,
 		"talk": proto.SetTalkPct, "cash": proto.SetCash, "wind": proto.SetMaxWind, "scale": proto.SetScale,
-		"arms": proto.SetArms}
+		"arms": proto.SetArms, "flatten": proto.SetFlatten, "bump": proto.SetBumpiness, "slope": proto.SetSlope}
 	for _, kv := range strings.Split(s, ",") {
 		k, v, ok := strings.Cut(kv, "=")
 		if k == "kit" { // people start with a bundle of everything

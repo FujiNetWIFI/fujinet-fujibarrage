@@ -2,8 +2,8 @@
  * (the user's play path): boots CART, counts each frame's scanlines and
  * saves a PPM at the given times.
  * usage: stprobe OUTDIR CART SECS [SNAP_AT_SECS,...] [LIBFUJINET RUNTIME]
- * SNAPF=n,m,... (env) saves frames by number instead (every one, however
- * the wall clock samples them: the probe steps one frame at a time then).
+ * SNAPF=n,m,... (env) saves frames by number instead (polled live).
+ * FIREAT=n,m,... (env) presses the fire button at those frames (6 frames).
  * With LIBFUJINET and RUNTIME the in-process FujiNet is on (the live rig);
  * without them the cart's mailbox runs inline with no link. */
 #include <stdio.h>
@@ -15,6 +15,21 @@
 #include "a2600session.h"
 
 static uint32_t fb[A2600SESSION_FB_WIDTH * A2600SESSION_FB_MAX_HEIGHT];
+static int fire_at[16], nfire, fire_held = -1;
+static void fire_poll(a2600session *s, int fc)
+{
+    for (int i = 0; i < nfire; i++)
+        if (fc >= fire_at[i] && fire_at[i] >= 0) {
+            a2600session_press(s, A2600_TARGET_PORT(0, A2600_ACT_JOY_FIRE), 1);
+            fire_held = fc + 6;
+            fire_at[i] = -1;
+        }
+    if (fire_held >= 0 && fc >= fire_held) {
+        a2600session_press(s, A2600_TARGET_PORT(0, A2600_ACT_JOY_FIRE), 0);
+        fire_held = -1;
+    }
+}
+
 static void sleep_ms(int ms) { struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L }; nanosleep(&ts, NULL); }
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec / 1e9; }
 
@@ -58,8 +73,12 @@ int main(int argc, char **argv)
     o.cart_path = argv[2]; o.tv_format = A2600_TV_NTSC;
     o.enable_audio = 0; o.enable_gamepad = 0; o.enable_fujinet = argc > 6; o.external_fujinet = 0;
     if (a2600session_start(s, &o) != 0) { printf("start: %s\n", a2600session_last_error(s)); return 1; }
+    if (getenv("FIREAT")) {
+        char *q = getenv("FIREAT"), *e;
+        while (*q && nfire < 16) { fire_at[nfire++] = (int)strtol(q, &e, 10); if (*e != ',') break; q = e + 1; }
+    }
     t0 = now_s();
-    if (getenv("SNAPF")) {               /* frames by number, polled live */
+    if (getenv("SNAPF") && *getenv("SNAPF")) {               /* frames by number, polled live */
         int want[32], nw = 0, k = 0, last = -1;
         char *q = getenv("SNAPF"), *e;
         while (*q && nw < 32) { want[nw++] = (int)strtol(q, &e, 10); if (*e != ',') break; q = e + 1; }
@@ -68,6 +87,7 @@ int main(int argc, char **argv)
             a2600debug_tia_get(a2600session_debugger(s), &tia);
             if (tia.frame_count != last) {
                 last = tia.frame_count;
+                fire_poll(s, last);
                 if (last >= want[k]) { printf("frame %d (wanted %d)\n", last, want[k]); save(s, argv[1], k++); }
             }
             sleep_ms(1);
@@ -81,6 +101,7 @@ int main(int argc, char **argv)
         double t = now_s() - t0;
         a2600debug_tia_get(a2600session_debugger(s), &tia);
         if (tia.frame_count != lastfc) {
+            fire_poll(s, tia.frame_count);
             if (lastfc >= 0) {
                 if (tia.frame_count == lastfc + 1 && tia.scanlines_last >= 0 && tia.scanlines_last < 400)
                     hist[tia.scanlines_last]++;
