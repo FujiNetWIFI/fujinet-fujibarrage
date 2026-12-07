@@ -26,6 +26,7 @@ XS_SEG  EQU     3               ; copying a segment
 XS_PLAY EQU     4               ; waiting for its D
 XS_DONE EQU     5
 XCHUNK  EQU     24              ; bytes copied a hop
+XCOPYT  EQU     22              ; ticks a copy and the hops after it take
 XPTR    EQU     BPTR            ; (the pool: a hop's pointer)
 
         ORG     $1000
@@ -228,8 +229,18 @@ XNEW:   lda     #PB_SCRIPT
         sta     XOFF
         rts
 ; XCOPY -- path buffer A gets the fixture's bytes XP+XOFF.. of X (0: 256),
-; XCHUNK a hop. Carry set: all of them are in.
-XCOPY:  sta     FNRSEL+FH_PATHO
+; XCHUNK a hop (none when the overscan is short). Carry set: all are in.
+XCOPY:  pha
+        bit     TIMINT
+        bmi     XCP0
+        lda     INTIM
+        cmp     #XCOPYT
+        bcs     XCP00
+XCP0:   pla                     ; (not this frame)
+        clc
+        rts
+XCP00:  pla
+        sta     FNRSEL+FH_PATHO
         stx     MTMP2
         lda     XPL
         sta     XPTR

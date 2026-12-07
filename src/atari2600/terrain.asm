@@ -56,7 +56,7 @@ TBACK:  lda     MRET            ; hand back: MRET = bank << 4 | entry
         jmp     MGOTO
 
 MARKT   EQU     $2D             ; unused TIA addresses: stores the harness taps
-PASSCOST EQU    48              ; ticks a pass may take (and the trip home)
+PASSCOST EQU    56              ; ticks a pass may take (and the trip home)
 
 ; VBHOP -- the vblank's hop: the request's columns while the time lasts
 ; (SPASS: a load's are the blank pictures'), keeping FSETUP's; then the
