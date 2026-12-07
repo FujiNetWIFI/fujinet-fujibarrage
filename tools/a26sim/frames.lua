@@ -87,7 +87,7 @@ _G._frames = sp:install_write_tap(0x00, 0x00, "vsync", function(off, data, mask)
                 for a = 0x1800, 0x1AFF do f:write(string.char(sp:read_u8(a))) end
                 f:close()
             end
-            if (lines > NLINES or lines < NLINES - 7) and t > 6 and _G._big < 8 then _G._big = _G._big + 1; print(string.format("BIG %d lines at %.2fs: prev[%s] this[%s]  [REQ=%X LEFT=%02X CROW=%02X CREG=%02X KT3=%02X LTMO=%02X LF=%02X]", lines, t, table.concat(lastsw2, " "), table.concat(lastsw, " "), z("LREQ"), z("RLEFT"), z("CROW"), z("CREG"), z("KT3"), z("LTMO"), z("LFLAGS"))) end
+            if (lines > NLINES or lines < NLINES - 7) and t > tonumber(os.getenv("BIGT") or 6) and _G._big < 8 then _G._big = _G._big + 1; print(string.format("BIG %d lines at %.2fs: prev[%s] this[%s]  [REQ=%X LEFT=%02X CROW=%02X CREG=%02X KT3=%02X LTMO=%02X LF=%02X]", lines, t, table.concat(lastsw2, " "), table.concat(lastsw, " "), z("LREQ"), z("RLEFT"), z("CROW"), z("CREG"), z("KT3"), z("LTMO"), z("LFLAGS"))) end
             if bad <= 60 then
                 print(string.format("BAD FRAME #%d: %d lines at %.2fs  reads=%d prev: REQ=%X LEFT=%02X DST=%X CROW=%02X CREG=%02X LF=%02X ACT=%X",
                                     bad, lines, t, last_reads, z("LREQ"), z("RLEFT"), z("DST"), z("CROW"), z("CREG"), z("LFLAGS"), z("LACT")))

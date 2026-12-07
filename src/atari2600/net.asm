@@ -24,6 +24,7 @@ TXPING  EQU     150             ; keepalive: 2-frame units (300 frames)
 CREDIT  EQU     48
 LTMOMAX EQU     240
 WGATE   EQU     14              ; ticks a WRITE post needs besides a tick a byte
+HELLOX  EQU     64              ; and a HELLO besides
 WDEFER  EQU     8               ; frames one may wait (the HELLO never fits)
 PROTOV  EQU     1
 
@@ -127,10 +128,17 @@ LKP0:   lda     LFLAGS
         jmp     POSTOPEN        ; (first time only)
 LKP1:   jsr     WANTW           ; anything to say? Z clear: yes
         beq     LKP2
-LKPC:   lda     KT2             ; its cost: a tick a byte and WGATE
-        clc
-        adc     #WGATE
+LKPC:   lda     KT2             ; its cost: a tick a byte and WGATE (the
+        clc                     ;   HELLO's generator more: ~85 ticks, past
+        adc     #WGATE          ;   PAL's overscan too)
         sta     MTMP
+        lda     KT3
+        and     #WM_H
+        beq     LKPC0
+        lda     MTMP
+        adc     #HELLOX         ; (carry clear: the sum above is small)
+        sta     MTMP
+LKPC0:
         bit     TIMINT          ; (the latch before INTIM)
         bmi     LKPD
         lda     INTIM
