@@ -149,8 +149,9 @@ def put_jobs(pl, lists, colours, var_addr, vk=None, hm=None):
             if j == 0:
                 pl[1 * 128 + 118 + li] = t["clk"]
                 continue
-            v = var_addr[vk[t["clk"]]]
+            c = t["clk"] if len(vk) == 160 else t["x"]
+            v = var_addr[vk[c]]
             pl[1 * 128 + JB + base + j] = t["top"] - SEAMH
-            pl[3 * 128 + JB + base + j] = hm[t["clk"]]
+            pl[3 * 128 + JB + base + j] = hm[c]
             pl[4 * 128 + JB + base + j] = v & 0xFF
             pl[5 * 128 + JB + base + j] = v >> 8

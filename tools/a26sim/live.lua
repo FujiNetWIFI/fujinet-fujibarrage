@@ -72,3 +72,5 @@ _G._live = emu.add_machine_frame_notifier(function()
         end
     end
 end)
+-- A26_EXTRA=file.lua: another harness script alongside (e.g. banks.lua)
+if os.getenv("A26_EXTRA") then dofile(os.getenv("A26_EXTRA")) end

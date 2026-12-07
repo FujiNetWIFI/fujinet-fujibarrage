@@ -51,21 +51,6 @@ TXTPOS: sta     WSYNC
         sta     VDELP1
         rts
 
-; POSOBJ -- one line: object X (0 = P0, 1 = P1) to colour clock A. The
-; classic divide-by-15 loop; the HMOVE that finishes it is the caller's.
-POSOBJ: sta     WSYNC           ; 0
-        sec                     ; 2
-POS1:   sbc     #15             ; 4
-        bcs     POS1            ; 6/7 per 15 clocks
-        eor     #7
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        sta     HMP0,x
-        sta     RESP0,x
-        rts
-
 ; ---------------------------------------------------------------------------
 ; TINK5 -- a text row from plane byte Y: five ink lines and a seam line
 ; that blanks the players. Y is left at the next row. (dispgame.inc's.)

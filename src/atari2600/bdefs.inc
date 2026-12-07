@@ -31,7 +31,9 @@ ENVB    EQU     4               ; the field: back from the vblank's hop
 ENTEST  EQU     5               ; the boot bank: the spike's per-frame scene step
 ENTALL  EQU     6               ; the terrain bank: every unit of a request, now
 ENBLANK EQU     7               ; a display bank: the blank first frame's set-up is done
-ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (jobs, units)
+ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (units, FSETUP)
+ENLOAD  EQU     9               ; the terrain bank: a blank picture's work (jobs, units)
+ENUNIT  EQU     10              ; the terrain bank: the overscan's units
 ; MRET = (bank << 4) | entry code: where a work bank hands back to
 
 ; ---------------- persistent zero page ----------------
@@ -88,6 +90,7 @@ ZPC     SET     ZPC+size
         VAR     AIMA,1
         VAR     AIMP,2
         VAR     WEAPON,1
+        VAR     AIMH,1          ; frames the stick has been held
         VAR     ZTERR,8         ; the terrain unit's request
 ; the decoder between frames, overlaid by the shot player while a segment
 ; plays (the link is held then: nothing arrives)
@@ -132,6 +135,7 @@ P0REF   EQU     POOL+13         ;   and REFP0 (8: facing left)
 M0X     EQU     POOL+14         ; the shells' colour clocks
 M1X     EQU     POOL+15
 KPOOLE  EQU     POOL+16
+P1ROW0  EQU     POOL+16         ; player 1's row 0 (the kernel's first X)
 ; The kernel skips nothing through a pointer, but keep P0PTR off the cart's
 ; write pages anyway: (P0PTR & $1F) must not be $1D/$1E.
         IF      ((P0PTR&$1F) = $1D) || ((P0PTR&$1F) = $1E)
@@ -218,6 +222,7 @@ LF_LOST EQU     $20             ; the link is dead
 LF_LIST EQU     $40             ; a T (list rooms) must go out
 LF_BYE  EQU     $80             ; a B must go out
 LF_DONE EQU     $01             ; (in LF2) a D must go out
+LF_AIM  EQU     $02             ; (in LF2) the aim changed: an AIM must go out
         IFNDEF  DEVROOMS
 DEVROOMS EQU    0
         ENDIF
@@ -248,6 +253,9 @@ RF_PHASE EQU    $02             ; the phase changed
 RF_SEATS EQU    $04             ; the seats (who sits, the host, the turn)
 RF_TIMER EQU    $08
 RF_ERROR EQU    $10             ; an E frame: EERR
+RF_LOAD EQU     $20             ; the field loads: its pictures are blank
+RF_JOBS EQU     $40             ; the tanks changed: player 1's jobs again
+RF_HUD  EQU     $80             ; the HUD's rows again
 
 IN_UP   EQU     $01
 IN_DOWN EQU     $02
@@ -305,6 +313,8 @@ TX      EQU     FNTEXT+TXB
 TY      EQU     FNTEXT+TYB
 TA      EQU     FNTEXT+TAB
 TX_ALIVE EQU    $80
+SWPNB   EQU     2*$80+116       ; the shooter's weapon (plane 2, 116)
+SWPN    EQU     FNTEXT+SWPNB
 
 ; ---------------- colours ----------------
 C_TEXT  EQU     $0E

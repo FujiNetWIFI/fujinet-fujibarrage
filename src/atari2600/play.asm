@@ -20,6 +20,7 @@ PENTRY: jsr     SOUND
         jmp     RESTART
 PE_A:   jsr     DIRECT
         jsr     ROSTER
+        jsr     FIELDUI
         lda     INCUR
         sta     INPREV
         lda     #ENWORK         ; on to the link
@@ -113,6 +114,8 @@ DRSET:  cmp     MSCR
 DR6:    sta     MSCR
         cmp     #SN_FIELD
         bne     DR7
+        ldx     #$FF            ; (the R below asks for the whole field)
+        stx     TV
         lda     #(BKFIELD<<4)|ENENTER
         bne     DR8
 DR7:    lda     #(BKSCR<<4)|ENENTER
@@ -125,7 +128,7 @@ DR8:    sta     MRET
         sta     LFLAGS
 DR9:    rts
 ; the phase's screen (M1: the field is a text stub, SN_FIELD's place later)
-PHSCR:  DB      SN_WAIT,SN_SHOP,SN_PLAY,SN_PLAY,SN_PLAY,SN_RESULT,SN_RESULT
+PHSCR:  DB      SN_WAIT,SN_SHOP,SN_FIELD,SN_FIELD,SN_FIELD,SN_RESULT,SN_RESULT
 
 ; ---------------------------------------------------------------- name wheel
 ; WHEEL -- up/down turn the letter, fire adds it, left deletes, right (with
@@ -335,9 +338,306 @@ RO1:    ldx     MYSEAT
         sta     LACT
 RO9:    rts
 
+; ---------------------------------------------------------------- the field
+; FIELDUI -- my aim on my turn; the HUD's rows when they changed.
+FIELDUI: lda    MSCR
+        cmp     #SN_FIELD
+        bne     FU9
+        lda     RFLAGS
+        and     #RF_LOAD|RF_JOBS
+        bne     FU9
+        jsr     AIM
+        lda     RFLAGS
+        and     #RF_HUD
+        beq     FU9
+        lda     RFLAGS
+        and     #(~RF_HUD)&$FF
+        sta     RFLAGS
+        jmp     HUD
+FU9:    rts
+
+; AIM -- left/right turn the barrel (up toward 180: left), up/down the
+; power by 5; held past 16 frames they step every other frame. FIRE fires;
+; the aim goes to the server every 8 frames while it changes.
+MYTURN: lda     PHASE           ; Z set: it is my turn to aim
+        cmp     #PH_AIM
+        bne     MT9
+        lda     TURN
+        cmp     MYSEAT
+MT9:    rts
+AIM:    jsr     MYTURN
+        beq     AM0
+        rts
+AM0:    lda     INCUR
+        and     #IN_UP|IN_DOWN|IN_LEFT|IN_RIGHT
+        bne     AM1
+        sta     AIMH
+        beq     AM8
+AM1:    inc     AIMH
+        bne     AM2
+        dec     AIMH
+AM2:    lda     AIMH
+        cmp     #1
+        beq     AM3
+        cmp     #16
+        bcc     AM8
+        lda     MFRAME
+        and     #1
+        bne     AM8
+AM3:    lda     INCUR
+        and     #IN_LEFT
+        beq     AM4
+        lda     AIMA
+        cmp     #180
+        bcs     AM4
+        inc     AIMA
+AM4:    lda     INCUR
+        and     #IN_RIGHT
+        beq     AM5
+        lda     AIMA
+        beq     AM5
+        dec     AIMA
+AM5:    lda     INCUR
+        and     #IN_UP
+        beq     AM6
+        lda     AIMP            ; +5, at most 1000
+        clc
+        adc     #5
+        tax
+        lda     AIMP+1
+        adc     #0
+        cmp     #1000>>8
+        bcc     AM5A
+        bne     AM6
+        cpx     #(1000&$FF)+1
+        bcs     AM6
+AM5A:   stx     AIMP
+        sta     AIMP+1
+AM6:    lda     INCUR
+        and     #IN_DOWN
+        beq     AM7
+        lda     AIMP            ; -5, at least 0
+        sec
+        sbc     #5
+        tax
+        lda     AIMP+1
+        sbc     #0
+        bcc     AM7
+        stx     AIMP
+        sta     AIMP+1
+AM7:    lda     LF2
+        ora     #LF_AIM
+        sta     LF2
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+AM8:    lda     LACT            ; one action at a time
+        bne     AM9
+        lda     #IN_FIRE
+        jsr     PRESS
+        beq     AM8A
+        lda     #ACT_FIRE
+        sta     LACT
+        lda     LF2
+        and     #(~LF_AIM)&$FF
+        sta     LF2
+        rts
+AM8A:   lda     LF2
+        and     #LF_AIM
+        beq     AM9
+        lda     MFRAME
+        and     #7
+        bne     AM9
+        lda     #ACT_AIM
+        sta     LACT
+        lda     LF2
+        and     #(~LF_AIM)&$FF
+        sta     LF2
+AM9:    rts
+
+; HUD -- the three rows, composed by the cart:
+;   14  the shooter's name (the names store, through the window), energy
+;   15  A angle  P power (power: mine only)
+;   16  the weapon's name
+HUD:    ldx     TURN
+        cpx     #10
+        bcc     HD1
+        ldx     #HUDROW         ; no shooter: blank rows
+HD0:    txa
+        jsr     FNROWA
+        lda     #0
+        sta     FNRSEL+FH_TEND
+        inx
+        cpx     #HUDROW+3
+        bne     HD0
+        rts
+HD1:    lda     #PB_NAMES       ; the name: PB_NAMES[turn * 8], 8 bytes
+        sta     FNRSEL+FH_PATHO
+        lda     #WINB
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        lda     #8
+        sta     CBC
+        lda     TURN
+        asl     a
+        asl     a
+        asl     a
+        ldx     #0
+        ldy     #FB_PPOKE
+        jsr     FBLIT
+        lda     #$FF            ; (the window is not the terrain's now)
+        sta     TWIN
+        lda     #HUDROW
+        jsr     FNROWA
+        ldx     #0
+HD2:    lda     WIN,x
+        bne     HD3
+        lda     #' '
+HD3:    jsr     FNCHR
+        inx
+        cpx     #8
+        bne     HD2
+        lda     #' '
+        jsr     FNCHR
+        ldx     TURN
+        lda     TEN,x
+        jsr     DEC3
+        lda     #0
+        sta     FNRSEL+FH_TEND
+; row 15
+        lda     #HUDROW+1
+        jsr     FNROWA
+        lda     #'A'
+        jsr     FNCHR
+        ldx     TURN
+        lda     TA,x
+        jsr     MYTURN
+        bne     HD4
+        lda     AIMA
+HD4:    jsr     DEC3
+        lda     #' '
+        jsr     FNCHR
+        jsr     FNCHR
+        lda     #'P'
+        jsr     FNCHR
+        jsr     MYTURN
+        bne     HD5
+        lda     AIMP
+        ldx     AIMP+1
+        jsr     DEC4
+        jmp     HD6
+HD5:    ldx     #4
+        lda     #'-'
+        jsr     FNSPC1
+HD6:    lda     #' '            ; the wind: which way
+        jsr     FNCHR
+        lda     WINDH
+        bmi     HD6A
+        ora     WINDL
+        beq     HD6B
+        lda     #'>'
+        bne     HD6C
+HD6A:   lda     #'<'
+        bne     HD6C
+HD6B:   lda     #' '
+HD6C:   jsr     FNCHR
+        lda     #0
+        sta     FNRSEL+FH_TEND
+; row 16: the weapon
+        lda     #HUDROW+2
+        jsr     FNROWA
+        lda     SWPN
+        jsr     MYTURN
+        bne     HD7
+        lda     WEAPON
+HD7:    cmp     #NITEMS
+        bcc     HD8
+        lda     #0
+HD8:    sta     MTMP            ; * 12
+        asl     a
+        adc     MTMP
+        asl     a
+        asl     a
+        tax
+        ldy     #12
+HD9:    lda     CNAMES,x
+        jsr     FNCHR
+        inx
+        dey
+        bne     HD9
+        lda     #0
+        sta     FNRSEL+FH_TEND
+        rts
+; FNSPC1 -- X copies of A (the tail's FNSPC appends spaces)
+FNSPC1: jsr     FNCHR
+        dex
+        bne     FNSPC1
+        rts
+
+; DEC3 -- A as three digits; DEC4 -- A (low), X (high) as four.
+DEC3:   ldy     #'0'-1
+D3A:    iny
+        sec
+        sbc     #100
+        bcs     D3A
+        adc     #100
+        pha
+        tya
+        jsr     FNCHR
+        pla
+        jmp     DEC2
+DEC4:   sta     MTMP            ; thousands, by 16-bit subtraction
+        stx     MTMP2
+        ldy     #'0'-1
+D4A:    iny
+        lda     MTMP
+        sec
+        sbc     #1000&$FF
+        tax
+        lda     MTMP2
+        sbc     #1000>>8
+        bcc     D4B
+        stx     MTMP
+        sta     MTMP2
+        bcs     D4A
+D4B:    tya
+        jsr     FNCHR
+        lda     MTMP            ; under 1000: hundreds
+        ldx     MTMP2
+        ldy     #'0'-1
+D4C:    iny
+        sec
+        sbc     #100
+        pha
+        txa
+        sbc     #0
+        tax
+        pla
+        bcs     D4C
+        adc     #100
+        pha
+        tya
+        jsr     FNCHR
+        pla
+DEC2:   ldy     #'0'-1
+D2A:    iny
+        sec
+        sbc     #10
+        bcs     D2A
+        adc     #10
+        pha
+        tya
+        jsr     FNCHR
+        pla
+        clc
+        adc     #'0'
+        jmp     FNCHR
+
         INCLUDE "blit.inc"
 
 DSTART:
+        INCLUDE "cat.inc"
 WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
         END

@@ -145,11 +145,11 @@ LKPC:   lda     KT2             ; its cost: a tick a byte and WGATE
         lda     LTMO            ; (idle: it counts the frames a WRITE waited)
         cmp     #WDEFER
         bcc     LKPD
-        lda     #(BKSCR<<4)|ENENTER ; waited long enough (the HELLO never fits
-        sta     MRET            ;   an overscan): a text screen's blank frame
-        lda     MSCR            ;   gives it a picture's time; in the field it
-        cmp     #SN_FIELD       ;   goes now, whatever it costs
-        beq     LKPW
+        lda     MSCR            ; waited long enough (the HELLO never fits an
+        cmp     #SN_FIELD       ;   overscan): in the field it goes now,
+        beq     LKPW            ;   whatever it costs; on a text screen, that
+        lda     #(BKSCR<<4)|ENENTER ; screen's blank frame gives it a
+        sta     MRET            ;   picture's time
         rts
 LKPD:   inc     LTMO            ; not in this overscan: next frame
         rts
@@ -363,6 +363,8 @@ PW1A:   lda     RTMPL,x
         lda     LCRED
         sta     RAW+1
         sta     LCRSNT
+        lda     TV              ; our version (FF: the whole field again)
+        sta     RAW+2
         ldx     #9
         jsr     ENCODE
         lda     LFLAGS

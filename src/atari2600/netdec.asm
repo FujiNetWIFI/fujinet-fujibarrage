@@ -188,6 +188,7 @@ EMIT:   tax
         lda     #0
         sta     DQLEN
         sta     DOFFL           ; (Q: the run's phase)
+        sta     GDROP
         rts
 EM1:    cpy     #255
         beq     EM2
@@ -224,7 +225,20 @@ FGOOD:  lda     DTYP
 FG2:    cmp     #CS_SCRIPT
         bne     FG3
         jmp     SDONE
-FG3:    rts
+FG3:    cmp     #CS_TERRAIN
+        bne     FG4
+        lda     MSCR
+        cmp     #SN_FIELD
+        bne     FG4
+        lda     GDROP
+        bne     FG4
+        lda     GFLG
+        and     #G_LAST
+        beq     FG4
+        lda     GNEW            ; the version is whole
+        sta     TV
+FG4:    rts
+GFLG    EQU     DHDR0+3
 
 ; ---------------------------------------------------------------------------
 ; Q -- runs of off16, len, bytes. DOFFL/DOFFH the offset, DQLEN the run's
@@ -296,7 +310,50 @@ SDTAIL: pla                     ; cash, fuel, inventory: the shop's (M4)
 
 ; SEATF -- seat MTMP's field Y is A.
 SEATF:  sta     SFV
-        cpy     #P_NAME+8
+        ldx     MTMP            ; my seat: my aim and weapon, as the server has them
+        cpx     MYSEAT
+        bne     SFA9
+        cpy     #P_ANGLE
+        bne     SFA1
+        sta     AIMA
+        beq     SFA8
+SFA1:   cpy     #P_POWER
+        bne     SFA2
+        sta     AIMP
+        beq     SFA8
+SFA2:   cpy     #P_POWER+1
+        bne     SFA3
+        sta     AIMP+1
+        beq     SFA8
+SFA3:   cpy     #P_WEAPON
+        bne     SFA9
+        sta     WEAPON
+SFA8:   pha
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+        pla
+SFA9:   cpx     TURN            ; the shooter's weapon: the HUD's
+        bne     SFB9
+        cpy     #P_WEAPON
+        bne     SFB9
+        pha
+        lda     #SWPNB&$FF
+        sta     CBD
+        lda     #SWPNB>>8
+        sta     CBD+1
+        pla
+        pha
+        ldx     #0
+        ldy     #FB_POKE
+        jsr     FBLIT
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+        pla
+        ldx     MTMP
+        ldy     #P_WEAPON
+SFB9:   cpy     #P_NAME+8
         bcs     SF1
         jmp     NAMEB1          ; a name byte
 SF1:    ldx     MTMP
@@ -312,7 +369,7 @@ SF1A:   sta     MTMP2
         ldy     #0              ; (table 0: TX)
         jsr     SFPUT
         lda     RFLAGS
-        ora     #RF_SEATS
+        ora     #RF_SEATS|RF_JOBS
         sta     RFLAGS
         rts
 SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept
@@ -322,9 +379,22 @@ SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept
         and     #TX_ALIVE
         ora     MTMP2
         ldy     #0
-        jmp     SFPUT
+        jsr     SFPUT
+        lda     RFLAGS
+        ora     #RF_JOBS
+        sta     RFLAGS
+        rts
 SF3:    lda     SFDST,y         ; another table, or nothing
         beq     SF9
+        pha                     ; what to redraw: the shooter's energy or
+        tay                     ;   angle, the HUD (player 0 follows TA
+        lda     #RF_HUD         ;   itself); anyone else's place or angle,
+        cpx     TURN            ;   player 1's jobs
+        beq     SF3A
+        lda     SFRF,y
+SF3A:   ora     RFLAGS
+        sta     RFLAGS
+        pla
         tay
         lda     SFV             ; (SEATF's A was saved there)
         jmp     SFPUT
@@ -344,9 +414,30 @@ SFPUT:  pha
         jmp     FBLIT
 SFV     EQU     DHDR0+5
 
-; NAMEB1 -- a name byte (Y = its index): the waiting room's seat row shows it
-; (a TCELL: row 3 + seat, column 2 + index). (M2: the name store too.)
-NAMEB1: ldx     MSCR
+; NAMEB1 -- a name byte (Y = its index): the names store (PB_NAMES, seat x
+; 8 + index) when it comes in order (a whole state: the length says), and the
+; waiting room's seat row (a TCELL: row 3 + seat, column 2 + index).
+NAMEB1: pha
+        sty     MTMP2
+        lda     MTMP            ; seat * 8 + index
+        asl     a
+        asl     a
+        asl     a
+        ora     MTMP2
+        bne     NM1
+        ldx     #PB_NAMES       ; seat 0's first byte: a new store
+        stx     FNRSEL+FH_PATHO
+        ldx     #FP_RST
+        stx     FNRSEL+FH_PATHO
+NM1:    ldx     #PB_NAMES
+        stx     FNRSEL+FH_PATHO
+        cmp     FNPLNL          ; in order?
+        bne     NM2
+        pla
+        pha
+        sta     FNRSEL+FH_PATHC
+NM2:    pla
+        ldx     MSCR
         cpx     #SN_WAIT
         bne     NB9
         cmp     #0
@@ -355,7 +446,6 @@ NAMEB1: ldx     MSCR
 NB1:    pha
         ldx     MTMP
         lda     ROW12+3,x
-        sty     MTMP2
         clc
         adc     MTMP2
         adc     #2
@@ -434,8 +524,94 @@ EBYTE:  sta     EERR
         rts
 EERR    EQU     DHDR0+3
 
-; G -- terrain: dropped until the field (M2).
-GBYTE:  rts
+; G -- terrain: base tv, new tv, flags, x16, column entries. In the field
+; (else dropped: the field is fetched whole on entering it) the entries go
+; into PB_TERR and the terrain request grows by each whole one (TEND); the
+; units land them. A base that is not our version (and not FF, the whole
+; field) asks for the whole field again.
+GBYTE:  ldx     MSCR
+        cpx     #SN_FIELD
+        beq     GB0
+        ldx     #$FF            ; off the field: what it shows is gone
+        stx     TV
+        rts
+GB0:    ldx     GDROP
+        bne     GB9
+        cpy     #1
+        bne     GB2
+        cmp     #$FF            ; the base
+        beq     GB9
+        cmp     TV
+        beq     GB9
+GBBAD:  lda     #1              ; not ours: the whole field again
+        sta     GDROP
+        lda     LFLAGS
+        ora     #LF_RESYNC
+        sta     LFLAGS
+        lda     #$FF
+        sta     TV
+GB9:    rts
+GB2:    cpy     #2
+        bne     GB3
+        sta     GNEW
+        rts
+GB3:    cpy     #3
+        bne     GB3A
+        sta     GFLG
+        rts
+GB3A:   cpy     #4
+        bne     GB4
+        sta     GX              ; (x's high byte: always 0 here)
+        rts
+GB4:    cpy     #6
+        bcs     GB6
+        cpy     #5
+        bne     GB9
+        lda     TCOL            ; the first column: a request waiting?
+        cmp     TEND
+        bcc     GB5
+        lda     #PB_TERR        ; none: a new one
+        sta     FNRSEL+FH_PATHO
+        lda     #FP_RST
+        sta     FNRSEL+FH_PATHO
+        lda     #0
+        sta     TCUR
+        sta     GENT
+        lda     #$FF
+        sta     TWIN
+        lda     #PB_TERR
+        sta     TBUF
+        lda     GX
+        sta     TCOL
+        sta     TEND
+        rts
+GB5:    lda     GX              ; one waits: this one must follow it
+        cmp     TEND
+        bne     GBBAD
+        rts
+GB6:    pha                     ; an entry byte: into PB_TERR (the window may
+        lda     #$FF            ;   hold what was there before it: stale)
+        sta     TWIN
+        lda     #PB_TERR
+        sta     FNRSEL+FH_PATHO
+        pla
+        sta     FNRSEL+FH_PATHC
+        ldx     GENT            ; the entry's bytes left (0: its first)
+        bne     GB7
+        cmp     #$F1
+        bcc     GB8             ; one byte: whole
+        and     #$0F
+        asl     a
+        sta     GENT
+        rts
+GB7:    dec     GENT
+        bne     GB9
+GB8:    inc     TEND            ; a whole column more
+        rts
+GDROP   EQU     DHDR0+4
+GNEW    EQU     DHDR0+5
+GX      EQU     DHDR0+6
+GENT    EQU     DHDR0+7
 
 ; S -- a segment's frame: sid, seg, flags, off16, data. M1 does not play
 ; scripts: a segment's last frame is acked at once (D).
@@ -469,7 +645,7 @@ HDST:   DB      PHASE,0,0,HOST,TURN,TIMER,0,0,WINDL,WINDH,0,SKY,0,0,0,0,0,RESULT
         REPT    72-19
         DB      0
         ENDM
-HDFL:   DB      RF_PHASE,0,0,RF_SEATS,RF_SEATS,RF_TIMER,0,0,0,0,0,0,0,0,0,0,0,0,RF_SEATS
+HDFL:   DB      RF_PHASE,0,0,RF_SEATS,RF_SEATS|RF_JOBS|RF_HUD,RF_TIMER,0,0,RF_HUD,RF_HUD,0,0,0,0,0,0,0,0,RF_SEATS
         REPT    72-19
         DB      0
         ENDM
@@ -477,6 +653,7 @@ HDFL:   DB      RF_PHASE,0,0,RF_SEATS,RF_SEATS,RF_TIMER,0,0,0,0,0,0,0,0,0,0,0,0,
 ; x and the flags are TX's, handled first)
 SFDST:  DB      0,0,0,0,0,0,0,0, 0,0,0, 1,0,0, 3,0,0, 0,0, 2, 0, 0, 0,0,0
 TBLL:   DB      TXB&$FF,TENB&$FF,TYB&$FF,TAB&$FF
+SFRF:   DB      RF_JOBS,0,RF_JOBS,RF_JOBS
 TBLH:   DB      TXB>>8,TENB>>8,TYB>>8,TAB>>8
 ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
         END
