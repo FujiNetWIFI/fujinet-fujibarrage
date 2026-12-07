@@ -53,14 +53,14 @@ JE1:    lda     #ENLOAD         ; on to the terrain bank's passes
 ; RF_JOBS sorts, marks and writes the sprite planes, then LF_JOBS2 sorts
 ; again and writes the job tables.
 JN      EQU     POOL+0
-JS      EQU     POOL+1          ; 9: the seats, by top: seat | lists << 4
-JT      EQU     POOL+10         ; 9: their tops
-JLA     EQU     $10             ; (list A's bit in JS, B's is $20)
-BJT     EQU     POOL+19         ; scratch
-BJK     EQU     POOL+20
-BJN     EQU     POOL+21
-BJY     EQU     POOL+22
-BJL     EQU     POOL+23         ; 2: the last top in A, in B (pass 1)
+JS      EQU     POOL+1          ; 10: the seats, by top: seat | lists << 4
+JT      EQU     POOL+11         ; 10: their tops (ten with no shooter: the
+JLA     EQU     $10             ;   defence window; nine overran into JT)
+BJT     EQU     POOL+21         ; scratch
+BJK     EQU     POOL+22
+BJN     EQU     POOL+23
+BJY     EQU     POOL+24
+BJL     EQU     POOL+27         ; 2: the last top in A, in B (pass 1)
 BJP     EQU     MKP             ; (the sprite plane's rows: after the marks)
 BJSORT: lda     #0
         sta     JN

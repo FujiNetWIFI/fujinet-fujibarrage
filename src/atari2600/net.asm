@@ -12,6 +12,9 @@
 ;     commits and TX bytes then, and the real cart runs a blit only after it.
 ;   * CAP_HOLD: after a segment's last S frame the server sends nothing until
 ;     D; the link holds (LF_HOLD) while the segment plays.
+;   * CAP_EXACT: LCRED counts every byte the stream delivers (a dropped one
+;     too), so the server keeps its own count across an R or a D: bytes still
+;     on their way when a screen asks for the whole state stay in flight.
         CPU     6502UNDOC
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
@@ -655,7 +658,7 @@ HTAIL:  DB      40,0,80,218
         ELSE
         DB      60
         ENDIF
-        DB      2,3,0,1,0,CAP_HOLD,PLAT_ATARI2600
+        DB      2,3,0,1,0,CAP_HOLD|CAP_EXACT,PLAT_ATARI2600
         IF      (*-HTAIL)+19 <> HELLO_LEN+1
         ERROR   "the HELLO is not HELLO_LEN bytes"
         ENDIF

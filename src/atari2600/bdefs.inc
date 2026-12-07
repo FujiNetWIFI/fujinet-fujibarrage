@@ -128,8 +128,8 @@ FBS     EQU     ZPLAY+32        ;   NUSIZ0,
 FBN     EQU     ZPLAY+33        ;   frames left (0: none)
 FLC     EQU     ZPLAY+34        ; a flash: its colour,
 FLN     EQU     ZPLAY+35        ;   frames left
-TKN     EQU     ZPLAY+36        ; the talk's frames left (then the HUD again)
-PSAVEN  EQU     37              ; saved: ZPLAY+0..36
+TKN     EQU     ZPLAY+36        ; the talk's clock (ui.asm), 2 frames a tick
+PSAVEN  EQU     36              ; saved: ZPLAY+0..35 (not TKN: it runs on)
 PL_MID  EQU     $01             ; a frame's ops are under way
 PL_SET  EQU     $02             ; a SETTLE's columns are being written
 ; the decoder's cells
@@ -372,6 +372,8 @@ OWNEDB  EQU     2*$80+114       ; what I own: a bit an item, 48 (plane 2, 114-11
 OWNED   EQU     FNTEXT+OWNEDB
 MYFLB   EQU     1*$80+117       ; my seat's P_FLAGS (plane 1, 117)
 ARMSB   EQU     1*$80+118       ; the room's arms level (plane 1, 118)
+PENDB   EQU     1*$80+119       ; the phase as decoded, PHASE from the commit
+PEND    EQU     FNTEXT+PENDB    ;   (a garbled frame switches no screen)
 ARMS    EQU     FNTEXT+ARMSB
 ; the shop's hidden rows (text rows 15-16, bytes 90-101, drawn black): my
 ; stock (item k: plane k/12, byte SHCNT + k%12), my cash (LE32) and the round
@@ -400,6 +402,18 @@ IM_DRIVE EQU    3               ; left/right: drive (fuel); FIRE: done
 ; the rows between its old and new tops (SPASS). (Bytes 80-83 are no field
 ; row, and the HUD's text rows start at 84.)
 SIMB    EQU     81
+; the talk (field only: bytes 82-83 are text row 13 on a text screen; set on
+; entering the field): its length in PB_NAMES from TKBASE ("NAME: text"; 0:
+; a short one drawn once), the bytes of it copied so far + 1 (OPTALK; 0:
+; none), and the window drawn (its first character)
+TKLB    EQU     0*$80+82
+TKCB    EQU     0*$80+83
+TKSB    EQU     1*$80+82
+TKL     EQU     FNTEXT+TKLB
+TKC     EQU     FNTEXT+TKCB
+TKS     EQU     FNTEXT+TKSB
+TKBASE  EQU     80              ; after the ten names
+TKSTART EQU     $FF             ; (TKN: a new phrase, its clock not set yet)
 ; the tracks' AX, AY (the ARC's, as sent: 16-bit, little-endian): planes 4
 ; and 5, bytes 124-127
 T0AB    EQU     4*$80+124

@@ -87,8 +87,9 @@ VB9:    jsr     FSETUP
 ; UNHOP -- the overscan's hop while a shot plays (after the player's): the
 ; settle's columns while the time lasts, then on to the link. (No JSR depth
 ; to spare: SPASS -> GETB -> PEEKB -> FBLIT is the stack's 8 bytes.)
-UNHOP:  lda     #0
-        sta     TRES
+UNHOP:  lda     #UNRES          ; (the link, the decoder and the trip home
+        sta     TRES            ;   after it: a weapon 21 on flat ground ran
+                                ;   the overscan a line long with none)
 UN1:    lda     TCOL
         cmp     TEND
         bcs     UN9
@@ -96,9 +97,23 @@ UN1:    lda     TCOL
         bmi     UN9
         jsr     SPASS
         bcc     UN1
-UN9:    lda     #ENWORK
+UN9:    bit     TIMINT          ; the units took the overscan to its end:
+        bmi     UNHOME          ;   home now (the link and the decoder
+        lda     INTIM           ;   would do nothing, and their hops cost
+        cmp     #UNSKIP         ;   two lines: a 263-line frame)
+        bcc     UNHOME
+        lda     #ENWORK
         sta     MENT
         lda     #BKNET
+        jmp     MGOTO
+UNHOME: lda     MRET            ; (as the decoder hands back)
+        and     #$0F
+        sta     MENT
+        lda     MRET
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
         jmp     MGOTO
 
 ; LDHOP -- a blank picture's work, after the jobs bank's (player 1's jobs if
@@ -384,6 +399,11 @@ AE6:    lda     NEXTR
 ; written. A slice is as many rows as the time left allows.
 ; Out: carry set = no time (TROW keeps what is known), clear = progress.
 SPFIX   EQU     18              ; ticks the entry, the scan and the rest need
+UNRES   EQU     0               ; ticks the overscan's hops after the units keep
+UNSKIP  EQU     3               ; ticks under which the link and decoder wait
+SPPMAX  EQU     6               ; span pairs a slice may parse in an overscan
+                                ;   (~25 ticks at its terrain hop: SPEND, a
+                                ;   tick a pair, a row)
 SPEND   EQU     17              ; ticks after the scan besides the rows
 SCANMAX EQU     40              ; rows a scan for the old top may take (more:
                                 ;   every row is written, in slices)
@@ -594,7 +614,16 @@ SPEM:   lda     SCUR0
         sta     TROW
         clc
         rts
-SPNO:   lda     YST             ; no time for a row: what is known stays
+SPNO:   lda     SE              ; no time for a row. A column of more pairs
+        cmp     #$F1            ;   than an overscan can parse with a row
+        bcc     SPNO1           ;   (SPPMAX): a blank picture writes it
+        and     #$0F            ;   whole (LDHOP's TPASS), or the settle
+        cmp     #SPPMAX+1       ;   would wait for ever
+        bcc     SPNO1
+        lda     RFLAGS
+        ora     #RF_LOAD
+        sta     RFLAGS
+SPNO1:  lda     YST             ; what is known stays
         ora     #$80
         sta     TROW
 SPNT:   sec
@@ -959,6 +988,9 @@ CL1:    cmp     #152
 CL2:    rts
 
         INCLUDE "blit.inc"
+        IF      ((*+3)&$FF) > $FC       ; (POSOBJ's loop on one page: its
+        ORG     (*+$100)&$FF00          ;   cycles are counted)
+        ENDIF
         INCLUDE "posobj.inc"
 ; MKTX -- TX for seat X = A (a POKE); X kept (mark.inc's, for MKFORGET)
 MKTX:   pha

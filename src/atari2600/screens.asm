@@ -70,7 +70,11 @@ SFR:    jsr     SVSYNC
         cmp     #SN_SHOP
         beq     SFH
         cmp     #SN_RESULT
+        beq     SFH
+        cmp     #SN_WAIT        ; the waiting room: its seats' marks
         bne     SFV
+        jsr     SMARKS
+        jmp     SFV
 SFH:    txa
         jmp     MGOTO
 SFV:    jsr     SFRAME
@@ -184,6 +188,42 @@ SVSYNC: bit     TIMINT
         inc     MFRAME
         rts
 
+; SMARKS -- the waiting room's marks when the seats or a state came ('>'
+; mine, '*' the host's): ten cells, ~26 ticks, in the vblank (not the
+; overscan: with the hops after them they ran it a line long), the cart idle
+SMARKT  EQU     30
+SMARKS: lda     RFLAGS
+        and     #RF_SEATS|RF_STATE
+        beq     SMK9
+        lda     #SMARKT
+        jsr     TXWAIT
+        bcs     SMK9
+        lda     RFLAGS
+        and     #(~(RF_SEATS|RF_STATE))&$FF
+        sta     RFLAGS
+        lda     #9
+        sta     KT2
+SMK1:   ldx     KT2
+        lda     #' '
+        cpx     MYSEAT
+        bne     SMK2
+        lda     #'>'
+SMK2:   cpx     HOST
+        bne     SMK3
+        lda     #'*'
+SMK3:   pha
+        lda     SMROW,x
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        pla
+        ldx     #0
+        ldy     #FB_TCELL
+        jsr     FBLIT
+        dec     KT2
+        bpl     SMK1
+SMK9:   rts
+
 ; ---------------------------------------------------------------- setup
 ; SETUP -- MSCR is the new screen: its row-colour table, every row composed.
 MTABL   EQU     POOL+18         ; 2: the screen's row colours (set each frame)
@@ -250,6 +290,7 @@ TW2:    sta     KT3
         INCLUDE "blit.inc"
 
 DSTART:
+SMROW:  DB      36,48,60,72,84,96,108,120,132,144     ; (text rows 3-12)
         INCLUDE "colors.inc"
         INCLUDE "scr.inc"
         END

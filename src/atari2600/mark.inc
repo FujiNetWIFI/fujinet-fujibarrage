@@ -6,7 +6,8 @@
 ; when the tank gets a sprite, is the shooter or is dead; a terrain pass that
 ; rewrites its column forgets it (the column's new entry replaced it), and so
 ; does the decoder when a STATE moves the tank (a fall: its column was just
-; settled). (M4: a tank driven on fuel must take its mark off first.)
+; settled); when a STATE moves its x (fuel), the decoder takes it off first
+; (netdec.asm SFGONE).
 TX_MARK EQU     $40
 
 ; MKOFF / MKON -- seat X's mark off / on. X kept; A, Y, MTMP, MTMP2, MKM,

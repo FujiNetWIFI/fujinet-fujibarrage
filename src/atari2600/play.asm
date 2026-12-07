@@ -21,7 +21,19 @@ PENTRY: jsr     INPUT
         and     #IN_RESET
         bne     PE_A
         jmp     RESTART
-PE_A:   lda     FNACKS          ; a transaction out: no screen logic now (its
+PE_A:   lda     TKN             ; the talk's clock: a tick every other
+        beq     PE_A0           ;   frame (TKSTART: ui.asm starts it); at
+        cmp     #TKSTART        ;   0 the HUD's row again
+        beq     PE_A0
+        lda     MFRAME
+        lsr     a
+        bcc     PE_A0
+        dec     TKN
+        bne     PE_A0
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+PE_A0:  lda     FNACKS          ; a transaction out: no screen logic now (its
         cmp     FNSEQ           ;   stores would be lost; the input's edges
         beq     PE_A1           ;   wait: INPREV kept)
         lda     #ENWORK
@@ -50,8 +62,13 @@ PE_A1:  jsr     DIRECT
         and     #RF_HUD
         bne     PE_H
         lda     MSEL
-        and     #$07            ; (rows still due: HUD_ROWS)
+        and     #$07            ; (rows still due: HUD_ROWS; or a phrase
+        bne     PE_H            ;   scrolls: every 4th frame, the overscan's
+        lda     TKN             ;   time is the settles' too)
         beq     PE_B
+        lda     MFRAME
+        and     #3
+        bne     PE_B
 PE_H:   lda     #BKUI
         jmp     MGOTO
 PE_S:   lda     #BKSHOP
@@ -163,9 +180,20 @@ DRSET:  cmp     MSCR
         rts
 DR6:    sta     MSCR
         jsr     SCRTUNE
+        lda     #0              ; (a phrase is the field's alone)
+        sta     TKN
         lda     MSCR
         cmp     #SN_FIELD
         bne     DR7
+        ldx     #0              ; (the field's UI bits: none -- a text
+        stx     MSEL            ;   screen left its cursor there; no
+        stx     TKN             ;   phrase, none being copied)
+        lda     #TKCB&$FF
+        sta     CBD
+        stx     CBD+1
+        txa
+        ldy     #FB_POKE
+        jsr     FBLIT
         ldx     #$FF            ; (the R below asks for the whole field)
         stx     TV
         lda     #(BKFIELD<<4)|ENENTER
@@ -381,34 +409,8 @@ RM9:    rts
 ROSTER: lda     MSCR
         cmp     #SN_WAIT
         bne     RO9
-        lda     RFLAGS
-        and     #RF_SEATS|RF_STATE
-        beq     RO1
-        lda     RFLAGS
-        and     #(~(RF_SEATS|RF_STATE))&$FF
-        sta     RFLAGS
-        lda     #9
-        sta     WI
-RO0:    ldx     WI
-        lda     #' '
-        cpx     MYSEAT
-        bne     RO0A
-        lda     #'>'
-RO0A:   cpx     HOST
-        bne     RO0B
-        lda     #'*'
-RO0B:   pha
-        lda     ROW12+3,x
-        sta     CBD
-        lda     #0
-        sta     CBD+1
-        pla
-        ldx     #0
-        ldy     #FB_TCELL
-        jsr     FBLIT
-        dec     WI
-        bpl     RO0
 RO1:    lda     #IN_SELECT      ; SELECT: the room's settings
+                                ; (the seats' marks: screens.asm SMARKS)
         jsr     PRESS
         beq     RO1A
         lda     #SN_SET
@@ -458,6 +460,7 @@ FU9:    rts
 UI_ARM  EQU     $80             ; the button is down: it fires when let go
 UI_TURN EQU     $40             ; my turn has begun (its set-up is done)
 UI_DEF  EQU     $20             ; the defence window is open
+UI_ISTOP EQU    $10             ; SELECT's ITEMS stop: the button opens the line
 TURNCUE EQU     120             ; frames YOUR TURN! shows
 IDONE   EQU     $FE             ; (the defence window's last entry: DONE)
 MYTURN: lda     PHASE           ; Z set: it is my turn to aim
@@ -479,10 +482,10 @@ AMQ0:   lda     MSEL            ; the window closed: its line too
 AMQ1:   jsr     MYTURN
         beq     AMT
         lda     MSEL            ; not my turn: the turn's state goes
-        and     #UI_TURN|UI_ARM
+        and     #UI_TURN|UI_ARM|UI_ISTOP
         beq     AMQ9
         lda     MSEL
-        and     #(~(UI_TURN|UI_ARM))&$FF
+        and     #(~(UI_TURN|UI_ARM|UI_ISTOP))&$FF
         sta     MSEL
         jsr     ICLOSE
 AMQ9:   rts
@@ -516,7 +519,14 @@ AMT1:   lda     MSHOW           ; (the cue's clock: then the name again)
 AMT1A:  lda     IMENU
         beq     AMT2
         jmp     ITEMS
-AMT2:   lda     INCUR           ; the button
+AMT2:   lda     MSEL            ; at SELECT's ITEMS stop the button opens
+        and     #UI_ISTOP       ;   the items line (no shot from here)
+        beq     AMT2W
+        lda     #IN_FIRE
+        jsr     PRESS
+        beq     AM0
+        jmp     IOPEN
+AMT2W:  lda     INCUR           ; the button
         and     #IN_FIRE
         beq     AMT4
         lda     #IN_FIRE
@@ -613,15 +623,32 @@ AM7:    lda     LF2
         ora     #RF_HUD
         sta     RFLAGS
 AM8:    lda     LACT            ; one action at a time
-        bne     AM9
-        lda     #IN_SELECT      ; SELECT: the next weapon I own
-        jsr     PRESS
-        beq     AM8S
+        beq     AM8B
+        rts
+AM8B:   lda     #IN_SELECT      ; SELECT: the next weapon I own; past the
+        jsr     PRESS           ;   last, the ITEMS stop (when the line
+        beq     AM8S            ;   has anything), then the first again
         ldx     WEAPON
-        ldy     #NWEAP
+        lda     MSEL
+        and     #UI_ISTOP
+        beq     AMS0
+        eor     MSEL            ; (from the stop: weapon 0 on)
+        sta     MSEL
+        ldx     #$FF
+AMS0:   ldy     #NWEAP
 AMS1:   inx
         cpx     #NWEAP
         bcc     AMS2
+        lda     #I_NONE         ; past the last: the stop, if items
+        ldx     #1
+        jsr     NEXTITEM
+        cmp     #I_NONE
+        beq     AMS1Z
+        lda     MSEL
+        ora     #UI_ISTOP
+        sta     MSEL
+        jmp     AMS4
+AMS1Z:  ldy     #NWEAP
         ldx     #0
 AMS2:   txa
         lsr     a
@@ -647,7 +674,7 @@ AMS3:   stx     LARG
         stx     WEAPON
         lda     #ACT_WEAPON
         sta     LACT
-        lda     #SFX_UI_TICK
+AMS4:   lda     #SFX_UI_TICK
         jsr     CUE
         lda     RFLAGS
         ora     #RF_HUD
@@ -721,8 +748,12 @@ IT1:    ldx     #$FF            ; left/right: the item before / after
         lda     #IN_RIGHT
         jsr     PRESS
         beq     IT5
-IT3:    lda     #SFX_UI_TICK
+IT3:    txa                     ; (CUE spends X: the way to step)
+        pha
+        lda     #SFX_UI_TICK
         jsr     CUE
+        pla
+        tax
         lda     IITEM
         jsr     NEXTITEM
         ldx     #IITEMB&$FF
@@ -817,7 +848,10 @@ IT32:   lda     #IN_FIRE
         beq     IT9
 ; ICLOSE / IOPEN / IMSET -- the items line closed; opened on the first item
 ; I own (if any); set to A. The HUD again.
-ICLOSE: lda     #0              ; (the drive's clock: not a cue's)
+ICLOSE: lda     MSEL            ; (back to the weapon from the ITEMS stop)
+        and     #(~UI_ISTOP)&$FF
+        sta     MSEL
+        lda     #0              ; (the drive's clock: not a cue's)
         sta     MSHOW
         lda     #IM_OFF
 IMSET:  ldx     #IMENUB&$FF
@@ -916,7 +950,6 @@ NT5:    txa
 
 DSTART:
 WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
 BIT8P:  DB      1,2,4,8,16,32,64,128
 ; NEXTITEM's: index 0-14 the items 33-47, 15 DONE: offered (1 the line, 2
 ; the defence window), OWNED's byte and bit, the item

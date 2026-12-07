@@ -28,7 +28,7 @@ FRCOST  EQU     8               ; ticks a frame's movement may take
 OPCOST  EQU     11              ; ticks an op may take (but ARC)
 ARCCOST EQU     11
 PSCOST  EQU     12              ; ticks a segment's start may take (PREST)
-TALKT   EQU     120             ; frames a phrase shows
+TALKT   EQU     60              ; a short phrase's clock (2 frames a tick)
 FW      EQU     40
 TX_MARK EQU     $40
 ; a hop's scratch (the pool)
@@ -336,12 +336,138 @@ OS2:    sta     TCOL
         jmp     PL1
 
 ; TALK seat, len, text: the phrase in the HUD's first row (12 characters)
-OPTALK: lda     SNDE            ; (a blip, unless a sound plays)
+; TALK seat, len, text: "NAME: text" copied after the names in PB_NAMES
+; (TKBASE on), a window of it a pass (TKC: 1 + the text's bytes in so far;
+; the op runs again until all is in), then ui.asm's TALKTK scrolls it across
+; the HUD's first row (TKN: its clock). With the names store not whole: the
+; first 12 characters, as they were.
+OPTALK: lda     #2
+        jsr     ARGS            ; (PPC: the text)
+        lda     TKC
+        beq     OTK0
+        jmp     OTK5
+OTK0:   lda     #0              ; (the last phrase stops: its text goes)
+        sta     TKN
+        lda     SNDE            ; (a blip, unless a sound plays)
         bne     OTK1
         lda     #SFX_UI_TALK
         sta     SNDE
-OTK1:   lda     #2
-        jsr     ARGS
+OTK1:   lda     #PB_NAMES
+        sta     FNRSEL+FH_PATHO
+        lda     FNPLNH
+        bne     OTKOLDJ
+        lda     FNPLNL          ; the names store whole: back to its end
+        sec
+        sbc     #TKBASE
+        bcs     OTK1B
+OTKOLDJ: jmp    OTKOLD
+OTK1B:
+        tax
+        beq     OTK2
+        lda     #FP_POPCH
+OTK1A:  sta     FNRSEL+FH_PATHO
+        dex
+        bne     OTK1A
+OTK2:   lda     #WINB           ; the name, into the window
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        lda     #8
+        sta     CBC
+        lda     #$FF            ; (the window holds no script now)
+        sta     TWIN
+        lda     RAW+0
+        and     #15
+        asl     a
+        asl     a
+        asl     a
+        ldx     #0
+        ldy     #FB_PPOKE
+        jsr     FBLIT
+        lda     #PB_NAMES
+        sta     FNRSEL+FH_PATHO
+        ldx     #0
+        stx     PN              ; (past its last letter: spaces trimmed)
+OTK3:   lda     WIN,x           ; its letters (a NUL ends it), then ": "
+        beq     OTK4
+        sta     FNRSEL+FH_PATHC
+        inx
+        cmp     #' '
+        beq     OTK3A
+        stx     PN
+OTK3A:  cpx     #8
+        bne     OTK3
+OTK4:   cpx     PN              ; (trailing spaces back off)
+        beq     OTK4A
+        lda     #FP_POPCH
+        sta     FNRSEL+FH_PATHO
+        dex
+        bne     OTK4
+OTK4A:  lda     #':'
+        sta     FNRSEL+FH_PATHC
+        lda     #' '
+        sta     FNRSEL+FH_PATHC
+        lda     PN
+        clc
+        adc     #2
+        ldx     #TKLB&$FF
+        jsr     TKPOKE
+        lda     #1
+        jmp     OTK9            ; (TKC 1: the text next pass)
+OTK5:   sec                     ; a window of the text: from PPC + TKC - 1
+        sbc     #1
+        sta     PAI
+        lda     PPC
+        pha
+        clc
+        adc     PAI
+        sta     PPC
+        jsr     WINAT
+        pla
+        sta     PPC
+        lda     #PB_NAMES
+        sta     FNRSEL+FH_PATHO
+        lda     RAW+1           ; n = the rest of it, at most WINLEN
+        sec
+        sbc     PAI
+        cmp     #WINLEN
+        bcc     OTK6
+        lda     #WINLEN
+OTK6:   sta     PN
+        ldx     #0
+OTK7:   lda     WIN,x
+        sta     FNRSEL+FH_PATHC
+        inx
+        cpx     PN
+        bne     OTK7
+        lda     TKL             ; the length so far
+        clc
+        adc     PN
+        ldx     #TKLB&$FF
+        jsr     TKPOKE
+        lda     PAI
+        clc
+        adc     PN
+        cmp     RAW+1
+        bcs     OTK8
+        adc     #1              ; (more: TKC on)
+OTK9:   ldx     #TKCB&$FF
+        jsr     TKPOKE
+        lda     PPC             ; the op again, next pass
+        sec
+        sbc     #3
+        sta     PPC
+        rts
+OTK8:   lda     #0              ; all in: the clock starts (ui.asm)
+        ldx     #TKCB&$FF
+        jsr     TKPOKE
+        lda     #TKSTART
+        sta     TKN
+        lda     RAW+1
+        jmp     SKIP
+OTKOLD: lda     #0              ; (the store not whole: 12 as they are)
+        ldx     #TKLB&$FF
+        jsr     TKPOKE
         lda     #PB_SCRIPT
         sta     FNRSEL+FH_PATHO
         lda     #HUDROW
@@ -350,9 +476,9 @@ OTK1:   lda     #2
         sta     CBD+1
         lda     RAW+1
         cmp     #FNTCOL
-        bcc     OT1
+        bcc     OTKO1
         lda     #FNTCOL
-OT1:    sta     CBC
+OTKO1:  sta     CBC
         lda     PPC
         ldx     #0
         ldy     #FB_PATH
@@ -361,6 +487,12 @@ OT1:    sta     CBC
         sta     TKN
         lda     RAW+1
         jmp     SKIP
+; TKPOKE -- the talk's cell X (plane 0) = A
+TKPOKE: stx     CBD
+        ldx     #0
+        stx     CBD+1
+        ldy     #FB_POKE
+        jmp     FBLIT
 
 ; SOUND id, size: its effect now (a boom by its size)
 OPSND:  lda     #2
@@ -473,14 +605,7 @@ ANIM:   ldx     #0
 AN1:    lda     FLN
         beq     AN2
         dec     FLN
-AN2:    lda     TKN
-        beq     AN3
-        dec     TKN
-        bne     AN3
-        lda     RFLAGS          ; the phrase is done: the HUD's row again
-        ora     #RF_HUD
-        sta     RFLAGS
-AN3:    rts
+AN2:    rts                     ; (the talk's clock: ui.asm's TALKTK)
 ; TSTEP -- the track at X (its AX/AY at T0AX + Y): X += VX, Y += VY,
 ; VX += AX, VY += AY (24-bit); off after its last step's frame.
 TSTEP:  lda     T0N,x
@@ -636,7 +761,17 @@ PSTART: lda     TCOL
         lda     LF2
         and     #(~LF_PNEW)&$FF
         sta     LF2
-        lda     MSCR
+        lda     RLEFT           ; reply bytes after the segment (none should
+        beq     PS0             ;   be: the server holds) go with the
+        clc                     ;   decoder's cells: counted all the same
+        adc     LCRED           ;   (CAP_EXACT: the server's count is ours),
+        sta     LCRED           ;   and the whole state asked for again
+        lda     LFLAGS
+        ora     #LF_RESYNC
+        sta     LFLAGS
+        lda     #0
+        sta     RLEFT
+PS0:    lda     MSCR
         cmp     #SN_FIELD
         beq     PS1
         jmp     PACK

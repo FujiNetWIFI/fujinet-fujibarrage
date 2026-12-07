@@ -222,7 +222,14 @@ EM7:    rts                     ; C, Z: nothing to act on before the sums
 FGOOD:  lda     DTYP
         cmp     #CS_COMMIT
         bne     FG2
-        lda     LFLAGS          ; a whole state: the screens may draw
+        lda     PEND            ; the phase it brought
+        cmp     PHASE
+        beq     FG1
+        sta     PHASE
+        lda     RFLAGS
+        ora     #RF_PHASE
+        sta     RFLAGS
+FG1:    lda     LFLAGS          ; a whole state: the screens may draw
         ora     #LF_GOT
         sta     LFLAGS
         lda     RFLAGS
@@ -307,7 +314,17 @@ SDH1:   cpx     #OFF_SETTINGS+SET_ARMS
         ldy     #ARMSB&$FF
         ldx     #ARMSB>>8
         jmp     PPUT
-SDH2:   ldy     HDST,x
+SDH2:   cpx     #0              ; the phase: pending until the commit (a
+        bne     SDH3            ;   frame's bytes land before its sums)
+        pha
+        lda     #PENDB&$FF
+        sta     CBD
+        lda     #PENDB>>8
+        sta     CBD+1
+        pla
+        ldy     #FB_POKE
+        jmp     FBLIT
+SDH3:   ldy     HDST,x
         beq     SD9
         sta     0,y
         lda     HDFL,x          ; and what to redraw
@@ -526,7 +543,11 @@ SF2:    cpy     #P_X            ; x: under 40, TX's bit 7 kept (bit 6, the
         cmp     MTMP2
         bne     SF2A
         rts
-SF2A:   lda     TX,x
+SF2A:   lda     TX,x            ; a mark at the old x goes first (or it
+        and     #GMARK          ;   would float there: a tank driven on
+        beq     SF2N            ;   fuel, an x a whole state corrects)
+        jmp     SFGONE
+SF2N:   lda     TX,x
         and     #TX_ALIVE
         ora     MTMP2
         ldy     #0
@@ -600,6 +621,71 @@ SFPUT:  pha
         ldy     #FB_POKE
         jmp     FBLIT
 SFV     EQU     DHDR0+5
+
+; SFGONE -- seat X's mark (TX bit 6: two rows over its surface, one column)
+; taken off at its old x, then SF2N writes the new x (MTMP2). The jobs bank's
+; MKOFF, inline: SEATF is three calls deep, so FBLIT's JSR fills the stack.
+GMARK   EQU     $40
+GMP     EQU     POOL+0          ; 2: the mark's plane
+GMY     EQU     POOL+2          ; its row
+GMN     EQU     POOL+3          ; rows left
+GMM     EQU     POOL+4          ; the column's bit, inverted
+GMS     EQU     POOL+5          ; the seat, the new x (FBLIT spends MTMP)
+GMX     EQU     POOL+6
+SFGONE: stx     GMS
+        lda     MTMP2
+        sta     GMX
+        lda     TY,x            ; its rows: the surface - 2 and - 1
+        cmp     #FROWS+1
+        bcs     SFG8
+        sbc     #1              ; (carry clear: TY - 2)
+        bcc     SFG8
+        sta     GMY
+        lda     TX,x            ; its column: the left half's plane and bit,
+        and     #$3F            ;   3 planes on for the right half
+        ldy     #0
+        cmp     #20
+        bcc     SFG0
+        sbc     #20
+        ldy     #3
+SFG0:   tax
+        tya
+        clc
+        adc     GMREG,x         ; the plane's address
+        lsr     a
+        ora     #FNTEXT>>8
+        sta     GMP+1
+        lda     #0
+        ror     a
+        sta     GMP
+        lda     GMMSK,x
+        eor     #$FF
+        sta     GMM
+        lda     #2
+        sta     GMN
+SFG1:   ldy     GMY
+        lda     (GMP),y
+        and     GMM
+        pha
+        tya
+        clc
+        adc     GMP
+        sta     CBD
+        lda     GMP+1
+        and     #$07            ; (the planes' high byte: $18-$1A -> 0-2)
+        sta     CBD+1
+        pla
+        ldx     #0
+        ldy     #FB_POKE
+        jsr     FBLIT
+        inc     GMY
+        dec     GMN
+        bne     SFG1
+SFG8:   ldx     GMS
+        stx     MTMP
+        lda     GMX
+        sta     MTMP2
+        jmp     SF2N
 
 ; NAMEB1 -- a name byte (Y = its index): the names store (PB_NAMES, seat x
 ; 8 + index) when it comes in order (a whole state: the length says), and the
@@ -737,6 +823,9 @@ GB0:    ldx     GDROP
         beq     GB9
         cmp     TV
         beq     GB9
+        ldx     TV              ; (the whole field asked for already: a diff
+        inx                     ;   still on its way from before the R --
+        beq     GBOLD           ;   dropped, no second R)
 GBBAD:  lda     #1              ; not ours: the whole field again
         sta     GDROP
         lda     LFLAGS
@@ -745,6 +834,9 @@ GBBAD:  lda     #1              ; not ours: the whole field again
         lda     #$FF
         sta     TV
 GB9:    rts
+GBOLD:  lda     #1
+        sta     GDROP
+        rts
 GB2:    cpy     #2
         bne     GB3
         sta     GNEW
@@ -912,6 +1004,9 @@ SDN1:   lda     LFLAGS
 SDN9:   rts
 
         INCLUDE "blit.inc"
+; a left-half column's plane and bit (the jobs bank's MKREG/MKMSK)
+GMREG:  db      0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2
+GMMSK:  db      $10,$20,$40,$80, $80,$40,$20,$10,$08,$04,$02,$01, $01,$02,$04,$08,$10,$20,$40,$80
 
 DSTART:
 ; the header offsets 0-71: the zero page cell each goes to (0: none), and

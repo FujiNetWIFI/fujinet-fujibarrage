@@ -509,6 +509,7 @@ What it took:
 - **Sound:** the TIA's two voices (`tools/a26/mksnd.py`): effects on voice 0, a step every other frame (the server's sounds, a boom by its size, the menus' ticks, the turn's fanfare), the tunes on voice 1 (music/*.txt's melody on the TIA's nearest pitches).
 - **PAL:** 311 lines, the HELLO says 50, and `tools/a26/mkcol.py` maps every colour's hue to PAL's nearest.
 - **Tests:** `tools/a26sim/refcheck.py -gate` (the 99 shots at 0 pixels, offline in MAME), `tools/a26rig/rig.sh` live (with the proxies, PAL, the hardware harnesses), `tools/a26/fieldcheck.py`, `tools/a26/sndwav.py`, and `tools/a26sim/stella/live.sh` on the FujiNet Go 2600 desktop's Stella core.
+- **What the first real game found (none of it showed on localhost with four tanks):** test with ten tanks over an internet (`RIG_NETEM`, the trickle proxy) and look at the picture (`kcheck.lua`), not just the frames. With no shooter (the defence window) all ten tanks are player 1's jobs: tables sized for nine overran. A store completing on cycle c lands at colour clock 3c+2, so the textbook last cycle for the right PF2 (65) draws its first block old. Each screen change asks for the whole state (`R`), and bytes still on their way then made the credit run ahead of what the server sent, which stopped sending: the 2600 counts every byte (`CAP_EXACT`). A slice of a settle that takes the overscan to its last tick leaves no time for the hops after it: they wait a frame.
 
 ## Testing a port
 

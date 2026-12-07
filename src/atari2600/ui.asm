@@ -9,7 +9,8 @@
         INCLUDE "proto.inc"
 
         ORG     $1000
-UENTRY: lda     RFLAGS          ; asked: all three rows due (MSEL's bits
+UENTRY: jsr     TALKTK          ; the talk's clock first (its window)
+        lda     RFLAGS          ; asked: all three rows due (MSEL's bits
         and     #RF_HUD         ;   0-2 on the field)
         beq     UE1
         eor     RFLAGS
@@ -32,6 +33,100 @@ UE1:    lda     LACT            ; (an action waits to go: the link first)
 UE9:    lda     #ENWORK
         sta     MENT
         INCLUDE "next.inc"
+
+; ---------------------------------------------------------------- talk
+; The phrase (player.asm OPTALK: "NAME: text" in PB_NAMES from TKBASE, TKL
+; long) scrolls across row 14: TLEAD ticks on its first 12 characters, then
+; one character every 4 ticks, TTAIL on its last 12. TKN is its clock (the
+; play bank ticks it every other frame; TKSTART: a new one, timed here); a
+; window is drawn when it moves (TKS: the one drawn).
+TLEAD   EQU     20
+TTAIL   EQU     15
+TSHORT  EQU     30              ; (12 or fewer: the lead and tail and this)
+TKTT    EQU     8               ; ticks a window's PATH blit and the hops after
+TALKTK: lda     TKN
+        beq     TK9
+        cmp     #TKSTART
+        bne     TK1
+        jsr     TKTOT           ; a new phrase: its clock, its first window
+        sta     TKN
+        jmp     TKDRAW
+TK1:    lda     TKL
+        beq     TK9             ; (a short one, drawn once by the op)
+        jsr     TKSPOS          ; its window moved?
+        cmp     TKS
+        beq     TK9
+        bit     TIMINT
+        bmi     TK9
+        lda     INTIM
+        cmp     #TKTT
+        bcs     TKDRAW
+TK9:    rts
+; TKDRAW -- the phrase's window as its clock has it, into row 14
+TKDRAW: jsr     TKSPOS
+        sta     MTMP2
+        lda     #PB_NAMES
+        sta     FNRSEL+FH_PATHO
+        lda     #HUDROW
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        lda     TKL
+        sec
+        sbc     MTMP2
+        cmp     #FNTCOL
+        bcc     TD1
+        lda     #FNTCOL
+TD1:    sta     CBC
+        lda     MTMP2
+        clc
+        adc     #TKBASE
+        ldx     #0
+        ldy     #FB_PATH
+        jsr     FBLIT
+        lda     #TKSB&$FF       ; (the window drawn: TKS)
+        sta     CBD
+        lda     #TKSB>>8
+        sta     CBD+1
+        lda     MTMP2
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     FBLIT
+; TKTOT -- A = the phrase's whole clock
+TKTOT:  lda     TKL
+        sec
+        sbc     #FNTCOL
+        bcc     TT0
+        beq     TT0
+        asl     a
+        asl     a
+        adc     #TLEAD+TTAIL
+        rts
+TT0:    lda     #TLEAD+TTAIL+TSHORT
+        rts
+; TKSPOS -- A = the window's first character now: 0 through the lead, then
+; one more each 4 ticks, at most TKL - 12
+TKSPOS: jsr     TKTOT
+        sec
+        sbc     TKN
+        sec
+        sbc     #TLEAD
+        bcc     TS0
+        lsr     a
+        lsr     a
+        clc
+        adc     #1
+        sta     MTMP
+        lda     TKL
+        sec
+        sbc     #FNTCOL
+        bcc     TS0
+        cmp     MTMP
+        bcc     TS9
+        lda     MTMP
+TS9:    rts
+TS0:    lda     #0
+        rts
 
 ; MYTURN -- Z set: it is my turn to aim. DEFENDING -- Z set: the defence
 ; window is mine. (The play bank's twins.)
@@ -60,6 +155,7 @@ NXN     EQU     POOL+22
 
 ; ---------------------------------------------------------------- HUD
 HUD_ROWS EQU    $07             ; (MSEL on the field: rows 14, 15, 16 due)
+UI_ISTOP EQU    $10             ; (play.asm's: SELECT's ITEMS stop)
 HUDT    EQU     22              ; ticks a row and the hops after it take
 ; HUD -- the first row due of the three, composed by the cart:
 ;   14  the shooter's name (the names store, through the window), energy
@@ -79,12 +175,13 @@ HUD15:  lda     MSEL
         and     #(~2)&$FF
         sta     MSEL
         jsr     DEFENDING       ; (no shooter, not defending: blank)
-        beq     HD15
+        beq     HD15J
         ldx     TURN
         cpx     #10
-        bcc     HD15
+        bcc     HD15J
         lda     #HUDROW+1
         jmp     BLANKROW
+HD15J:  jmp     HD15
 HUD14:  lda     MSEL
         and     #(~1)&$FF
         sta     MSEL
@@ -99,7 +196,13 @@ HUD14:  lda     MSEL
         lda     #0
         sta     FNRSEL+FH_TEND
         rts
-HD00:   ldx     TURN
+HD00:   lda     TKN             ; a phrase up: its window (a short one, drawn
+        beq     HD0N            ;   by the op: left alone)
+        lda     TKL
+        beq     HD0S
+        jmp     TKDRAW
+HD0S:   rts
+HD0N:   ldx     TURN
         cpx     #10
         bcc     HD1
         lda     #HUDROW         ; no shooter: a blank row
@@ -213,7 +316,15 @@ HD16B:  cmp     #IM_ITEM
         ldx     #DONETXT-HTXT
         jsr     HSTR
         jmp     HD16E
-HD16C:  jsr     MYTURN
+HD16C:  jsr     MYTURN          ; my turn at SELECT's ITEMS stop
+        bne     HD16W
+        lda     MSEL
+        and     #UI_ISTOP
+        beq     HD16W
+        ldx     #ISTXT-HTXT
+        jsr     HSTR
+        jmp     HD16E
+HD16W:  jsr     MYTURN
         php
         lda     SWPN
         plp
@@ -370,6 +481,7 @@ IT2TXT: DB      "TARGET <>",0
 IT3TXT: DB      "DRIVE <>",0
 FUELTXT: DB     "FUEL",0
 DONETXT: DB     "DONE",0
+ISTXT:  DB      "ITEMS: FIRE",0
 TURNTXT: DB     "YOUR TURN!",0
 IMTXT:  DB      IT1TXT-HTXT,IT2TXT-HTXT,IT3TXT-HTXT
         END
