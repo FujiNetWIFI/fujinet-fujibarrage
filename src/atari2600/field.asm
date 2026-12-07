@@ -27,7 +27,8 @@ FENTRY: lda     MENT
         cmp     #ENBLANK
         bne     FEN1
         jmp     FBLK1
-FEN1:
+FEN1:   cmp     #ENLINK
+        beq     FLINK
         cmp     #ENENTER
         bne     FFRAME
 ; ---- a new field: its planes cleared, then blank frames until it is in
@@ -45,11 +46,32 @@ FE1:    bit     TIMINT          ; (a blank picture, then the overscan's hops)
         sta     TIM64T
         jmp     FBLK1
 
+; ---- a blank picture for the link (a WRITE too big for an overscan)
+FLINK:  jsr     FSTART
+FL1:    bit     TIMINT
+        bpl     FL1
+        sta     WSYNC
+        lda     #VITIM          ; (VBLANK stays on)
+        sta     TIM64T
+        lda     #(BKFIELD<<4)|ENBLANK
+        sta     MRET
+        lda     #ENWORK
+        sta     MENT
+        lda     #BKNET
+        jmp     MGOTO
+
 ; ---------------------------------------------------------------- a frame
 FFRAME: jsr     FSTART
-        lda     #(BKFIELD<<4)|ENVB ; the vblank's hop, back to FVB
-        sta     MRET
-        lda     #ENJOBS
+        lda     #(BKFIELD<<4)|ENVB ; the vblank's hop, back to FVB (a segment
+        sta     MRET            ;   playing: the player's first, then the
+        lda     #ENVB           ;   terrain bank's)
+        sta     MENT
+        lda     LF2
+        and     #LF_PLAY
+        beq     FF1
+        lda     #BKPLYR
+        jmp     MGOTO
+FF1:    lda     #ENJOBS
         sta     MENT
         lda     #BKTERR
         jmp     MGOTO

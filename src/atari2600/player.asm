@@ -20,10 +20,12 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
 
-PLMIN   EQU     10              ; ticks the hops after the player need
+PLMIN   EQU     10              ; ticks the overscan's hops after it need
+VBRES   EQU     26              ; ticks the vblank keeps (FSETUP, home)
+PRES    EQU     POOL+16         ; (this hop's: one of them)
 FRCOST  EQU     8               ; ticks a frame's movement may take
 OPCOST  EQU     9               ; ticks an op may take (but ARC)
-ARCCOST EQU     16
+ARCCOST EQU     11
 PSCOST  EQU     14              ; ticks a segment's start may take (PREST)
 TALKT   EQU     120             ; frames a phrase shows
 FW      EQU     40
@@ -35,7 +37,22 @@ PSL     EQU     POOL+14         ;   and its slot (0, 1)
 PN      EQU     POOL+15         ; ARGS' count
 
         ORG     $1000
-YENTRY: lda     LF2
+YENTRY: lda     MENT            ; the vblank's hop: frames while its time
+        cmp     #ENVB           ;   lasts (FSETUP's kept), then the terrain
+        bne     YE0             ;   bank's (ENJOBS: the field's vblank)
+        lda     #VBRES
+        sta     PRES
+        lda     LF2
+        and     #LF_PLAY
+        beq     YV9
+        jsr     PLAYF
+YV9:    lda     #ENJOBS
+        sta     MENT
+        lda     #BKTERR
+        jmp     MGOTO
+YE0:    lda     #PLMIN
+        sta     PRES
+        lda     LF2
         and     #LF_PNEW
         beq     YE1
         bit     TIMINT          ; a segment to start: a hop of its own
@@ -50,21 +67,24 @@ YE1:    lda     LF2
         beq     YE9
         lda     PBEH            ; a picture went by: a frame more owed
         cmp     #$FF
-        beq     PL1
+        beq     YE2
         inc     PBEH
-        jmp     PL1
+YE2:    jsr     PLAYF
 YE9:    lda     #ENUNIT         ; the settles' columns, then the link
         sta     MENT
         lda     #BKTERR
         jmp     MGOTO
 
-; ---- frames while the script is behind the clock and the time lasts
+; ---- PLAYF: frames while the script is behind the clock and the time
+; lasts (PRES: the ticks to keep). It returns from PL9. (No JSR depth to
+; spare below it: a handler's GETP -> FBLIT.)
+PLAYF:
 PL1:    lda     PFL
         and     #PL_SET
         beq     PL2
         lda     TCOL            ; a settle's columns still being written
         cmp     TEND
-        bcc     YE9
+        bcc     PL9
         lda     TCUR            ; written: the ops after its entries
         sta     PPC
         lda     PFL
@@ -75,12 +95,10 @@ PL2:    lda     PFL
         and     #PL_MID
         bne     PL4
         lda     PBEH
-        beq     YE9
-        bit     TIMINT
-        bmi     YE9
-        lda     INTIM
-        cmp     #PLMIN+FRCOST
-        bcc     YE9
+        beq     PL9
+        lda     #FRCOST
+        jsr     TIMEOK
+        bcc     PL9
         dec     PBEH            ; a frame: everything moves, then its ops
         jsr     ANIM
         dec     PWAIT
@@ -88,19 +106,17 @@ PL2:    lda     PFL
         lda     PFL
         ora     #PL_MID
         sta     PFL
-PL4:    bit     TIMINT
-        bmi     YE9
-        lda     INTIM
-        cmp     #PLMIN+OPCOST
-        bcc     YE9
+PL4:    lda     #OPCOST
+        jsr     TIMEOK
+        bcc     PL9
         jsr     GETP            ; the op
         cmp     #OP_ARC
         bne     PL5
-        lda     INTIM
-        cmp     #PLMIN+ARCCOST
+        lda     #ARCCOST
+        jsr     TIMEOK
         bcs     PL4A
         dec     PPC             ; (not now: next time)
-        jmp     YE9
+PL9:    rts
 PL4A:   lda     #OP_ARC
 PL5:    cmp     #OPN
         bcc     PL6
@@ -112,6 +128,18 @@ PL6:    tax
         sta     MTMP2
         jmp     (MTMP)
 PL1J:   jmp     PL1
+; TIMEOK -- carry set: A ticks are left besides PRES
+TIMEOK: sta     MTMP2
+        bit     TIMINT
+        bmi     TO8
+        lda     INTIM
+        sec
+        sbc     PRES
+        bcc     TO9
+        cmp     MTMP2
+        rts
+TO8:    clc
+TO9:    rts
 
 ; ---------------------------------------------------------------- the ops
 OPEND:  lda     LF2             ; the segment is over: the next waits in
@@ -121,8 +149,7 @@ OPEND:  lda     LF2             ; the segment is over: the next waits in
 OE9:    lda     LF2
         and     #(~LF_PLAY)&$FF
         sta     LF2
-        jsr     PACK
-        jmp     YE9
+        jmp     PACK
 OPWAIT: jsr     GETP
         sta     PWAIT
         lda     PFL
@@ -166,53 +193,55 @@ SKIPN:  clc
 OPSTOP: jsr     GETP            ; slot: a track of ours ends
         and     #$0F
         cmp     #2
-        bcs     PL1J
+        bcs     OSTOP9
         tax
         ldy     TOFF,x
         lda     #0
         sta     T0N,y
-        jmp     PL1
+OSTOP9: jmp     PL1
 
 ; ARC slot, style, x16, y16, vx24, vy24, ax16, ay16, n16: a track (slots
 ; 0-1; the server sends no more to this client). X and Y are 12.12 (x16 << 8);
 ; AX/AY go to the planes, straight from the script.
-OPARC:  jsr     GETP
+OPARC:  jsr     WINAT           ; its first 16 bytes in the window, at 0
+        lda     WIN+0           ; the slot
         and     #$0F
         cmp     #2
         bcc     OA1
-        lda     #17
+        lda     #18
         jmp     SKIP
 OA1:    sta     PSL
         tax
         lda     TOFF,x
         sta     PTK
-        jsr     GETP            ; (the style: every track looks the same)
-        jsr     GETP
-        ldx     PTK
-        sta     T0X+1,x
-        jsr     GETP
-        ldx     PTK
-        sta     T0X+2,x
+        tax                     ; (X: the track's cells)
         lda     #0
         sta     T0X,x
-        jsr     GETP
-        ldx     PTK
-        sta     T0Y+1,x
-        jsr     GETP
-        ldx     PTK
-        sta     T0Y+2,x
-        lda     #0
         sta     T0Y,x
-        lda     #6              ; VX, VY (cells 6-11)
-        sta     PN
-        lda     PTK
-        sta     PAI
-OA2:    jsr     GETP
-        ldx     PAI
+        lda     WIN+2           ; x16, y16: X, Y = them << 8
+        sta     T0X+1,x
+        lda     WIN+3
+        sta     T0X+2,x
+        lda     WIN+4
+        sta     T0Y+1,x
+        lda     WIN+5
+        sta     T0Y+2,x
+        lda     WIN+6           ; vx24, vy24
         sta     T0VX,x
-        inc     PAI
-        dec     PN
-        bne     OA2
+        lda     WIN+7
+        sta     T0VX+1,x
+        lda     WIN+8
+        sta     T0VX+2,x
+        lda     WIN+9
+        sta     T0VY,x
+        lda     WIN+10
+        sta     T0VY+1,x
+        lda     WIN+11
+        sta     T0VY+2,x
+        lda     PPC             ; (past slot, style, x, y, vx, vy)
+        clc
+        adc     #12
+        sta     PPC
         lda     #PB_SCRIPT      ; AX, AY
         sta     FNRSEL+FH_PATHO
         lda     #4
@@ -534,6 +563,21 @@ GP3:    sta     TWIN
         sec
         sbc     TWIN
         jmp     GP1
+; WINAT -- the window refilled at PPC (TWIN = PPC: a segment's op never
+; starts past WINMAX with 16 bytes after it)
+WINAT:  lda     TBUF
+        sta     FNRSEL+FH_PATHO
+        lda     #WINB
+        sta     CBD
+        lda     #0
+        sta     CBD+1
+        lda     #WINLEN
+        sta     CBC
+        lda     PPC
+        sta     TWIN
+        ldx     #0
+        ldy     #FB_PPOKE
+        jmp     FBLIT
 ; ARGS -- A bytes of the script into RAW
 ARGS:   sta     PN
         ldy     #0

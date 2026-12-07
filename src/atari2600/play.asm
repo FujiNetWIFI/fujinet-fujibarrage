@@ -406,6 +406,7 @@ FU9:    rts
 UI_ARM  EQU     $80             ; the button is down: it fires when let go
 UI_TURN EQU     $40             ; my turn has begun (its set-up is done)
 UI_DEF  EQU     $20             ; the defence window is open
+TURNCUE EQU     120             ; frames YOUR TURN! shows
 IDONE   EQU     $FE             ; (the defence window's last entry: DONE)
 MYTURN: lda     PHASE           ; Z set: it is my turn to aim
         cmp     #PH_AIM
@@ -447,7 +448,18 @@ AMT:    lda     MSEL            ; my turn begins: no guidance yet
         ldx     #ITARGB&$FF
         jsr     IPOKE
         jsr     ICLOSE
-AMT1:   lda     IMENU
+        lda     #TURNCUE        ; YOUR TURN! in the HUD's first row a while
+        sta     MSHOW
+AMT1:   lda     MSHOW           ; (the cue's clock: then the name again)
+        beq     AMT1A
+        lda     IMENU
+        bne     AMT1A
+        dec     MSHOW
+        bne     AMT1A
+        lda     RFLAGS
+        ora     #RF_HUD
+        sta     RFLAGS
+AMT1A:  lda     IMENU
         beq     AMT2
         jmp     ITEMS
 AMT2:   lda     INCUR           ; the button
@@ -740,7 +752,9 @@ IT32:   lda     #IN_FIRE
         beq     IT9
 ; ICLOSE / IOPEN / IMSET -- the items line closed; opened on the first item
 ; I own (if any); set to A. The HUD again.
-ICLOSE: lda     #IM_OFF
+ICLOSE: lda     #0              ; (the drive's clock: not a cue's)
+        sta     MSHOW
+        lda     #IM_OFF
 IMSET:  ldx     #IMENUB&$FF
         jsr     IPOKE
 IHUD:   lda     RFLAGS

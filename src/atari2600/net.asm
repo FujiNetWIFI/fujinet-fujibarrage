@@ -146,10 +146,12 @@ LKPC:   lda     KT2             ; its cost: a tick a byte and WGATE
         cmp     #WDEFER
         bcc     LKPD
         lda     MSCR            ; waited long enough (the HELLO never fits an
-        cmp     #SN_FIELD       ;   overscan): in the field it goes now,
-        beq     LKPW            ;   whatever it costs; on a text screen, that
-        lda     #(BKSCR<<4)|ENLINK ; screen's blank frame gives it a
-        sta     MRET            ;   picture's time
+        cmp     #SN_FIELD       ;   overscan): a blank picture gives it the
+        bne     LKPB            ;   picture's time (the field's, or the text
+        lda     #(BKFIELD<<4)|ENLINK ; screen's)
+        bne     LKPC1
+LKPB:   lda     #(BKSCR<<4)|ENLINK
+LKPC1:  sta     MRET
         rts
 LKPD:   inc     LTMO            ; not in this overscan: next frame
         rts

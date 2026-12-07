@@ -17,7 +17,9 @@ UENTRY: lda     RFLAGS          ; asked: all three rows due (MSEL's bits
         lda     MSEL
         ora     #HUD_ROWS
         sta     MSEL
-UE1:    bit     TIMINT          ; a row while there is time for one (the
+UE1:    lda     LACT            ; (an action waits to go: the link first)
+        bne     UE9
+        bit     TIMINT          ; a row while there is time for one (the
         bmi     UE9             ;   cart composes it: a frame's overscan
         lda     INTIM           ;   holds one or two)
         cmp     #HUDT
@@ -105,7 +107,20 @@ BLANKROW: jsr   FNROWA
         lda     #0
         sta     FNRSEL+FH_TEND
         rts
-HD1:    lda     TURN            ; the name: PB_NAMES[turn * 8], 8 bytes
+HD1:    jsr     MYTURN          ; my turn's first frames: YOUR TURN!
+        bne     HD1A
+        lda     MSHOW
+        beq     HD1A
+        lda     IMENU
+        bne     HD1A
+        lda     #HUDROW
+        jsr     FNROWA
+        ldx     #TURNTXT-HTXT
+        jsr     HSTR
+        lda     #0
+        sta     FNRSEL+FH_TEND
+        rts
+HD1A:   lda     TURN            ; the name: PB_NAMES[turn * 8], 8 bytes
         jsr     NAMEWIN
         lda     #HUDROW
         jsr     FNROWA
@@ -355,5 +370,6 @@ IT2TXT: DB      "TARGET <>",0
 IT3TXT: DB      "DRIVE <>",0
 FUELTXT: DB     "FUEL",0
 DONETXT: DB     "DONE",0
+TURNTXT: DB     "YOUR TURN!",0
 IMTXT:  DB      IT1TXT-HTXT,IT2TXT-HTXT,IT3TXT-HTXT
         END
