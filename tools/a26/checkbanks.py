@@ -31,6 +31,11 @@ import sys
 LINE = re.compile(r"^\s*(?:\(\d+\)\s*)?\d+/([0-9A-Fa-f]{4})\s*:\s*"
                   r"((?:[0-9A-Fa-f]{2} )*)")
 
+# A long DB goes on in continuation lines: an address, bytes and nothing else
+# (`         17B0 : 29 2A 2B`). Those bytes are the bank's too; missing them
+# hid the last 8 bytes of a table in the play bank's count.
+MORE = re.compile(r"^\s+([0-9A-Fa-f]{4}) :((?: [0-9A-Fa-f]{2})+)\s*$")
+
 ORG = re.compile(r"^\s*(?:\(\d+\)\s*)?\d+/([0-9A-Fa-f]{4})\s*:\s+ORG\b")
 
 
@@ -55,7 +60,7 @@ def main():
         if o:
             deliberate = int(o.group(1), 16) >= limit
             continue
-        m = LINE.match(line)
+        m = LINE.match(line) or MORE.match(line)
         if not m or not m.group(2).strip() or deliberate:
             continue
         addr = int(m.group(1), 16)
