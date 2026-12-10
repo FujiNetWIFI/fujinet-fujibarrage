@@ -2,7 +2,8 @@
 # build.sh -- assemble the Atari 2600 FujiBarrage client: build/a26/barrage.bin
 # (32K: fifteen 2K banks at $1000, then the fixed half).
 # Env: FUJI_FIRMWARE (default ~/Workspace/fujinet-firmware: master's mailbox
-# header is the one checkdefs compares against), PAL=1, OUT, SCENE (a refview
+# header is the one checkdefs compares against; the text screens need the
+# 36-column kernel, fw >= bddc0aa42), PAL=1, OUT, SCENE (a refview
 # directory for the spike's canned scene: made with refview if missing).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,7 +16,7 @@ SRC=src/atari2600
 mkdir -p "$OUT"
 
 python3 "$VCS/tools/checkdefs.py" "$VCS/firmware/include/fuji_mailbox.h" "$SRC/fujinet.inc" \
-  --extra "FB_TCELL=FN_BLIT_TCELL,FB_PATH=FN_BLIT_PATH,FB_TEXT=FN_BLIT_TEXT,FNBGEN=FN_B_BLITGEN,FH_BSL=FN_HOT_BLIT_SL,FH_BSH=FN_HOT_BLIT_SH,FH_BDL=FN_HOT_BLIT_DL,FH_BDH=FN_HOT_BLIT_DH,FH_BCNT=FN_HOT_BLIT_CNT,FH_BGO=FN_HOT_BLIT_GO,FP_POPCH=FN_PATH_POPCH,FP_SEL0=FN_PATH_SEL0,FP_SEL1=FN_PATH_SEL1,FP_SEL2=FN_PATH_SEL2,FP_SEL3=FN_PATH_SEL3,FP_SEED=FN_PATH_SEED,FP_COMMIT=FN_PATH_COMMIT,FNTROW=FN_T_ROWS,FNTCLH=FN_T_CELL_H,FB_POKE=FN_BLIT_POKE,FB_PPOKE=FN_BLIT_PATHPOKE"
+  --extra "FB_TCELL=FN_BLIT_TCELL,FB_PATH=FN_BLIT_PATH,FB_TEXT=FN_BLIT_TEXT,FNBGEN=FN_B_BLITGEN,FH_BSL=FN_HOT_BLIT_SL,FH_BSH=FN_HOT_BLIT_SH,FH_BDL=FN_HOT_BLIT_DL,FH_BDH=FN_HOT_BLIT_DH,FH_BCNT=FN_HOT_BLIT_CNT,FH_BGO=FN_HOT_BLIT_GO,FP_POPCH=FN_PATH_POPCH,FP_SEL0=FN_PATH_SEL0,FP_SEL1=FN_PATH_SEL1,FP_SEL2=FN_PATH_SEL2,FP_SEL3=FN_PATH_SEL3,FP_SEED=FN_PATH_SEED,FP_COMMIT=FN_PATH_COMMIT,FNTROW=FN_T_ROWS,FNTCLH=FN_T_CELL_H,FB_POKE=FN_BLIT_POKE,FB_PPOKE=FN_BLIT_PATHPOKE,FB_K36=FN_BLIT_K36,FB_K36BG=FN_BLIT_K36BG,K36COL=FN_K36_COLS,K36ROW=FN_K36_ROWS,K36BK0=FN_K36_BANK0,K36NBK=FN_K36_NBANK,K36BACK=FN_K36_BACK,K36BAR=FN_K36_BAR"
 
 python3 tools/a26/mkfield.py "$OUT"
 python3 tools/a26/mkscr.py "$OUT" "${PAL:-0}"
@@ -76,12 +77,13 @@ if [ -n "${TEST:-}" ]; then
         python3 tools/a26/mkfix.py "$OUT/fixture.raw" "$OUT/fixture.inc"
     fi
 fi
-BANKS="$BOOT field terrain net netdec screens play jobs player ui shop settings sound - $TESTBANK"
+BANKS="$BOOT field terrain net netdec screens play jobs player ui shop settings sound keys $TESTBANK"
 parts=(); lsts=()
 for b in $BANKS; do
     [ "$b" = "-" ] && b=stub
     [ "$b" = field ] || assemble "$b"
-    python3 tools/a26/checkbanks.py "$OUT/$b.lst" $((0x1800)) "$b"
+    lim=$((0x1800)); [ "$b" = screens ] && lim=$((0x17FD))   # (the 36-column kernel comes back at $17FD)
+    python3 tools/a26/checkbanks.py "$OUT/$b.lst" $lim "$b"
     "$P2BIN" "$OUT/$b.p" "$OUT/$b.bin" -r '$1000-$17FF' -l 0 >/dev/null
     parts+=("$OUT/$b.bin"); lsts+=("$OUT/$b.lst")
 done

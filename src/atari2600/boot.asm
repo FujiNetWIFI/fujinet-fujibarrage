@@ -72,6 +72,15 @@ COLD2:  txa
         inx
         cpx     #FP_SEL3+1
         bne     COLD2
+; the 36-column kernel off: RESET, or a restart, on a text screen (or CONFIG,
+; which is on it too) leaves the cartridge sending text to it, not the planes
+        lda     #0
+        sta     CBD
+        sta     CBD+1
+        sta     CBC
+        ldx     #$FF            ; (no band)
+        ldy     #FB_K36
+        jsr     FBLIT
 ; NAME and ROOM (the planes) empty
         lda     #0
         sta     CBD+1

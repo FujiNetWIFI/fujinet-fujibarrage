@@ -1,46 +1,80 @@
 #!/usr/bin/env python3
-"""mkscr.py OUTDIR -- the text screens: OUTDIR/scr.inc.
+"""mkscr.py OUTDIR [PAL] -- the text screens: OUTDIR/scr.inc, OUTDIR/scrpos.inc.
 
-A screen is SNROWS (17) rows of 12 characters the cart composes: a colour
-byte a row (bit 7 set: a seat row, the low four bits the seat; else an NTSC
-colour) and the strings the rows start with. Live cells (names, the cursor,
-values) are blitted over them later. The order is the screens' SN_* ids
-(src/atari2600/bdefs.inc).
+The text screens are the cartridge's 36-column kernel: 14 rows of 36, one
+ink a row. A screen is a list of rows to compose when it is set up (the
+kernel starts blank): row, column, ink (bit 7 set: a seat row, the low four
+bits the seat), the string, 0; $FF ends it. A seat row with no string only
+sets its ink, for the names the decoder writes into it later. Rows nobody
+lists stay blank, in the default ink (white).
+
+What changes is drawn over them later: names and wins (the decoder), the
+cursor's bar, the keyboard, the shop's and the settings' rows, the results'
+lines. The places all of them agree on are scrpos.inc's equates.
+
+The cartridge draws its bar on the lowest row from 2 down with a '>' in
+column 0: the cursor's, written as a cell. No static text may start so.
 """
 import os
 import sys
 
-WHITE, GOLD, GREY, RED, CYAN, GREEN = 0x0E, 0x1E, 0x08, 0x36, 0x9E, 0xCC
-ROWS = 17
-TITLE = (WHITE, "FUJIBARRAGE")
+WHITE, GOLD, GREY, RED = 0x0E, 0x1E, 0x08, 0x36
+COLS, ROWS = 36, 14
+SEAT = 0x80
+
+# the places the code shares (scrpos.inc)
+POS = {
+    "SEATRW": 2,    # the waiting room's seat rows: 2-11
+    "SEATRR": 3,    # the results' seat rows: 3-12
+    "NAMEC": 2,     # a seat row's name (8 characters)
+    "MEC": 0,       # the waiting room: '>' on my seat (the bar)
+    "HOSTMC": 1,    #   '*' on the host's
+    "WINSC": 14,    # the results: wins (2 digits)
+    "RESR1": 1,     # the results: ROUND OVER / GAME OVER
+    "RESR2": 2,     #   the winner
+    "ROOMR0": 2,    # the room list: rows 2-11, the name at column 2
+    "ROOMN": 10,
+    "KNAMER": 3,    # the keyboard: the name's row and column,
+    "KNAMEC": 14,
+    "KROWR0": 5,    #   the key rows 5, 7, 9, 11
+    "SETR0": 2,     # the settings: rows 2-12, the value at column 16
+    "SETN": 11,
+    "SETVC": 16,
+    "SHOPR0": 2,    # the shop: rows 2-11
+    "SHOPN": 10,
+}
+
+
+def centre(s):
+    return (COLS - len(s)) // 2
+
+
+TITLE = (0, centre("FUJIBARRAGE"), WHITE, "FUJIBARRAGE")
+
+
+def line(row, ink, s, col=None):
+    return (row, centre(s) if col is None else col, ink, s)
+
 
 SCREENS = {
-    "TITLE": {0: TITLE, 4: (GOLD, "ARTILLERY"), 5: (GOLD, "FOR 2-10"), 12: (GREY, "FIRE: PLAY"),
-              15: (GREY, "FUJINET")},
-    "NAME": {0: TITLE, 3: (GOLD, "WHO ARE YOU?"), 12: (GREY, "UP DOWN: ABC"),
-             13: (GREY, "FIRE: ADD"), 14: (GREY, "LEFT: DELETE"), 15: (GREY, "RIGHT: DONE")},
-    "ROOMS": {0: TITLE, 1: (GOLD, "PICK A ROOM"), 14: (GREY, "UP DOWN PICK"), 15: (GREY, "FIRE: JOIN")},
-    "CONN": {0: TITLE, 7: (GREY, "CONNECTING"), 9: (GREY, "TO THE"), 10: (GREY, "SERVER")},
-    "WAIT": dict([(0, TITLE), (1, (GOLD, "WAITING ROOM"))] +
-                 [(3 + s, (0x80 | s, "")) for s in range(10)] +
-                 [(14, (GREY, "HOST: FIRE")), (15, (GREY, "SELECT: SETS"))]),
-    "LOST": {0: TITLE, 7: (RED, "LINK LOST"), 10: (GREY, "PRESS RESET"), 11: (GREY, "TO RETRY")},
-    # the shop: 0 round and clock, 1 cash, 3-10 the list (DONE first), 11-12
-    # the cursor's price and stock (all live); 15-16 hidden (black): my
-    # stock, cash and the round, kept there by the decoder
-    "SHOP": dict([(0, (GOLD, "")), (1, (WHITE, "")), (11, (CYAN, "")), (12, (CYAN, "")),
-                  (13, (GREY, "FIRE: BUY")), (14, (GREY, "LEFT: SELL")), (15, (0, "")), (16, (0, ""))] +
-                 [(3 + k, (WHITE, "")) for k in range(8)]),
-    # the results: 1 ROUND OVER / GAME OVER, 3 the winner (live), 6-15 the
-    # seats' names and wins (the decoder's)
-    "RESULT": dict([(0, TITLE), (1, (GOLD, "")), (3, (WHITE, "")), (4, (GOLD, "WINS!"))] +
-                   [(6 + s, (0x80 | s, "")) for s in range(10)]),
-    "PLAY": {0: TITLE, 3: (GOLD, "THE FIELD"), 6: (GREY, "(M2)")},
-    # the settings: 2-13 six of them (label, value; live), 15-16 hidden
-    # (black): their values, kept there by the decoder
-    "SET": dict([(0, TITLE), (1, (GOLD, "SETTINGS")), (14, (GREY, "SELECT: BACK")), (15, (0, "")),
-                 (16, (0, ""))] + [(2 + 2 * k, (WHITE, "")) for k in range(6)] +
-                [(3 + 2 * k, (CYAN, "")) for k in range(6)]),
+    "TITLE": [TITLE],
+    "NAME": [TITLE, line(1, GOLD, "YOUR NAME"), line(13, GREY, "STICK: MOVE   FIRE: PICK")],
+    "ROOMS": [TITLE, line(1, GOLD, "PICK A ROOM"), line(13, GREY, "UP/DOWN: PICK   FIRE: JOIN")],
+    "CONN": [TITLE, line(6, GREY, "CONNECTING TO THE SERVER")],
+    "WAIT": [TITLE, line(1, GOLD, "WAITING ROOM")] +
+            [(POS["SEATRW"] + s, 0, SEAT | s, "") for s in range(10)] +
+            [line(12, GREY, "HOST: FIRE STARTS   SELECT: SETTINGS"), line(13, GREY, "RESET: START OVER")],
+    "LOST": [TITLE, line(6, RED, "LINK LOST"), line(8, GREY, "PRESS RESET TO RETRY")],
+    # the shop: 0 the round and the clock, 1 my cash (the shop bank's); 2-11
+    # the list, an item a row
+    "SHOP": [(0, 0, GOLD, ""), (1, 0, WHITE, ""), line(13, GREY, "FIRE: BUY   LEFT: SELL")],
+    # the results: 1 ROUND OVER / GAME OVER, 2 the winner (the screens
+    # bank's); 3-12 the seats' names and wins (the decoder's)
+    "RESULT": [TITLE, (POS["RESR1"], 0, GOLD, ""), (POS["RESR2"], 0, WHITE, "")] +
+              [(POS["SEATRR"] + s, 0, SEAT | s, "") for s in range(10)],
+    "PLAY": [TITLE],
+    # the settings: 2-12 a setting a row (label, value: the settings bank's)
+    "SET": [TITLE, line(1, GOLD, "SETTINGS"), line(13, GREY, "STICK: PICK, CHANGE   SELECT: BACK")],
 }
 ORDER = ["TITLE", "NAME", "ROOMS", "CONN", "WAIT", "LOST", "SHOP", "RESULT", "PLAY", "SET"]
 
@@ -50,32 +84,27 @@ def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from mkcol import ntsc2pal
     pal = len(sys.argv) > 2 and sys.argv[2] == "1"
-    col = lambda c: c if (c & 0x80) or not pal else ntsc2pal(c)   # (bit 7: a seat row)
+    col = lambda c: c if (c & SEAT) or not pal else ntsc2pal(c)
     L = ["; GENERATED by tools/a26/mkscr.py -- do not edit."]
-    strs = []
     for n in ORDER:
         rows = SCREENS[n]
-        assert all(k < ROWS for k in rows), n
-        L.append("SCC_%s:" % n)
-        L.append("        db      " + ",".join("$%02X" % col(rows[k][0] if k in rows else GREY) for k in range(ROWS)))
-    for n in ORDER:
-        rows = SCREENS[n]
+        seen = set()
         L.append("SCR_%s:" % n)
-        for k in range(ROWS):
-            if k in rows and rows[k][1]:
-                assert len(rows[k][1]) <= 12, rows[k][1]
-                lab = "S_%s_%d" % (n, k)
-                L.append("        db      %d" % k)
-                L.append("        dw      %s" % lab)
-                strs.append((lab, rows[k][1]))
+        for row, c, ink, s in rows:
+            assert 0 <= row < ROWS and row not in seen, (n, row)
+            seen.add(row)
+            assert c + len(s) <= COLS, (n, s)
+            assert not (c == 0 and s.startswith(">")), "a static '>' in column 0 is the bar: " + s
+            assert '"' not in s
+            body = ',"%s"' % s if s else ""
+            L.append("        db      %d,%d,$%02X%s,0" % (row, c, col(ink), body))
         L.append("        db      $FF")
-    for lab, t in strs:
-        L.append('%s: db "%s",0' % (lab, t))
-    L.append("SCCL:   db      " + ",".join("SCC_%s&$FF" % n for n in ORDER))
-    L.append("SCCH:   db      " + ",".join("SCC_%s>>8" % n for n in ORDER))
     L.append("SCRL:   db      " + ",".join("SCR_%s&$FF" % n for n in ORDER))
     L.append("SCRH:   db      " + ",".join("SCR_%s>>8" % n for n in ORDER))
     open(os.path.join(out, "scr.inc"), "w").write("\n".join(L) + "\n")
+    P = ["; GENERATED by tools/a26/mkscr.py -- do not edit."]
+    P += ["%-8sEQU     %d" % (k, v) for k, v in POS.items()]
+    open(os.path.join(out, "scrpos.inc"), "w").write("\n".join(P) + "\n")
 
 
 if __name__ == "__main__":

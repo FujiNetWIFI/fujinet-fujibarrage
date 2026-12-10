@@ -5,15 +5,18 @@
         ORG     MGOTO
 
 ; ---------------------------------------------------------------------------
-; MGOTO -- select bank A and enter it at $1000, with a fresh stack.
+; MGOTO -- select bank A and enter it at $1000, with a fresh stack (a switch
+; is a jump: nothing returns through one, so the stack starts again here).
+; KGO (MGOTO+3) is the same switch with the stack left alone: the 36-column
+; kernel's way in (screens.asm), whose S points at ENAM1 for its pushes.
 ; `sta FNRSEL,x`: the base's low byte is $00, so the index never carries and
 ; the dummy read lands on the written address.
+        ldx     #$FF
+        txs
         clc
         adc     #FH_BANK
         tax
         sta     FNRSEL,x
-        ldx     #$FF            ; a switch is a jump: nothing returns through
-        txs                     ;   one, so the stack starts again here
         jmp     $1000
 
 ; ---------------------------------------------------------------------------

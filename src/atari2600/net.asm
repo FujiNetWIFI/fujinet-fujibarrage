@@ -156,6 +156,11 @@ LKPC0:
         lda     LTMO            ; (idle: it counts the frames a WRITE waited)
         cmp     #WDEFER
         bcc     LKPD
+        lda     MRET            ; (from a frame's overscan only: a new screen,
+        and     #$0F            ;   the 36 columns going on or off, or a blank
+        cmp     #ENFRAME        ;   frame's own hop must come back as it was:
+        bne     LKPD            ;   a text frame with the kernel off jumps
+                                ;   into banks that are not there)
         lda     MSCR            ; waited long enough (the HELLO never fits an
         cmp     #SN_FIELD       ;   overscan): a blank picture gives it the
         bne     LKPB            ;   picture's time (the field's, or the text

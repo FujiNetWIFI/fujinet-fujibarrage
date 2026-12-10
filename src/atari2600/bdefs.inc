@@ -24,10 +24,12 @@ BKUI    EQU     9               ; the field's HUD
 BKSHOP  EQU     10              ; the shop and the results
 BKSET   EQU     11              ; the settings
 BKSND   EQU     12              ; the sound
+BKKEYS  EQU     13              ; the name keyboard
 BKTEST  EQU     14              ; (TEST builds) the offline scenes
 NBANKS  EQU     15
 
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
+KGO     EQU     MGOTO+3         ; the same switch, the stack left alone
 
 ; A bank switch is a jump; where the bank entered carries on is data in MENT.
 ENCOLD  EQU     0               ; power-on: boot
@@ -42,6 +44,10 @@ ENJOBS  EQU     8               ; the terrain bank: the vblank's hop (units, FSE
 ENLOAD  EQU     9               ; the terrain bank: a blank picture's work (jobs, units)
 ENUNIT  EQU     10              ; the terrain bank: the overscan's units (a shot)
 ENLINK  EQU     11              ; a text screen: a blank picture for the link
+ENLEAVE EQU     12              ; the screens bank: the 36 columns off, then the field
+ENREDO  EQU     13              ;   (a blank frame's next: ENENTER again,
+ENRELV  EQU     14              ;   ENLEAVE again,
+ENGONE  EQU     15              ;   the field's ENENTER)
 ; MRET = (bank << 4) | entry code: where a work bank hands back to
 
 ; ---------------- persistent zero page ----------------
@@ -281,7 +287,7 @@ DEVROOMS EQU    0
 CATLEN  EQU     1612            ; the catalog's length (tools/a26/mkcat.py checks)
 
 ; ---------------- the screens ----------------
-SN_TITLE EQU    1
+SN_TITLE EQU    1               ; (never shown)
 SN_NAME EQU     2
 SN_ROOMS EQU    3
 SN_CONN EQU     4
@@ -289,10 +295,11 @@ SN_WAIT EQU     5
 SN_LOST EQU     6
 SN_SHOP EQU     7
 SN_RESULT EQU   8
-SN_PLAY EQU     9               ; (M1: the field's phases, as text)
+SN_PLAY EQU     9               ; (never shown: M1's stand-in for the field)
 SN_SET  EQU     10              ; the room's settings (SELECT in the room)
 SN_FIELD EQU    $10
-SNROWS  EQU     17              ; text screens: rows 0-16 (17-20 hold tables)
+SNROWS  EQU     14              ; text screens: the 36-column kernel's 14 rows
+KDONE   EQU     $FE             ; MSEL on SN_NAME: the keyboard's name is done
 
 ; NAME and ROOM (HELLO's): the planes, bytes 120-127 of planes 1 and 2
 NAMEP   EQU     FNTEXT+1*$80+120
@@ -340,7 +347,8 @@ MT3     EQU     FNTEXT+3*$80    ; PF0 right (its low nibble: player 1, odd frame
 MT4     EQU     FNTEXT+4*$80    ; PF1 right
 MT5     EQU     FNTEXT+5*$80    ; PF2 right
 HUDROW  EQU     14              ; the HUD's three text rows: 14-16
-; The tables above the HUD (text screens use rows 0-16, so all survive them):
+; The tables above the HUD (the text screens are the 36-column kernel's own
+; text, so the planes keep everything through them):
 ;   plane 0, 102-117  the window (a path buffer read back through a PATHPOKE)
 ;   plane 0, 118-127  TEN: each seat's energy
 ;   planes 1-5, 102-113  player 1's jobs: two lists (even frames from 0, odd
@@ -375,8 +383,9 @@ ARMSB   EQU     1*$80+118       ; the room's arms level (plane 1, 118)
 PENDB   EQU     1*$80+119       ; the phase as decoded, PHASE from the commit
 PEND    EQU     FNTEXT+PENDB    ;   (a garbled frame switches no screen)
 ARMS    EQU     FNTEXT+ARMSB
-; the shop's hidden rows (text rows 15-16, bytes 90-101, drawn black): my
-; stock (item k: plane k/12, byte SHCNT + k%12), my cash (LE32) and the round
+; the shop's and the settings' values (bytes 90-101: the HUD's last rows on
+; the field, the screens bank zeroes them for a text screen): my stock (item
+; k: plane k/12, byte SHCNT + k%12), my cash (LE32) and the round
 SHCNT   EQU     90
 SHCASHB EQU     4*$80+90
 SHRNDB  EQU     4*$80+94

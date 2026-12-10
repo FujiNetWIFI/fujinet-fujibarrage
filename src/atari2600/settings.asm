@@ -1,10 +1,11 @@
 ; settings.asm -- bank 11: the room's settings (SN_SET, SELECT from the
-; waiting room): six at a time, a label row and a value row each; up/down
-; pick, left/right change it (the host: ACT_SET), SELECT back, the button
-; starts the game (the host). Two hops a frame, as the shop's: the overscan's
-; (input; this bank keeps INPREV) and the vblank's (rows, as time allows).
-; The values are the decoder's, in the screen's hidden rows 15-16 (setting k:
-; plane k/12, byte SHCNT + k%12).
+; waiting room), on the 36-column kernel: SETN at a time, a row each (the
+; label, then the value at column SETVC; the cursor's row has the
+; cartridge's bar, a '>' in column 0); up/down pick, left/right change it
+; (the host: ACT_SET), SELECT back, the button starts the game (the host).
+; Two hops a frame, as the shop's: the overscan's (input; this bank keeps
+; INPREV) and the vblank's (rows, as time allows). The values are the
+; decoder's, in the planes (setting k: plane k/12, byte SHCNT + k%12).
         CPU     6502UNDOC
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
@@ -12,19 +13,28 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
         INCLUDE "snddefs.inc"
+        INCLUDE "scrpos.inc"
 
-SHOWN   EQU     6               ; settings on the screen
-PARTT   EQU     30              ; ticks a setting's two rows take (and home)
+SHOWN   EQU     SETN            ; settings on the screen
+PARTT   EQU     23              ; ticks a setting's row takes (21.7 measured) and home
 DIG     EQU     POOL+0          ; 7: a number's digits
 WI      EQU     POOL+8
-DN      EQU     POOL+9          ; 3: a number
-DW      EQU     POOL+12
-NXN     EQU     POOL+13
+DN      EQU     POOL+9          ; 2: the value's plane (SREC)
+TB      EQU     POOL+9          ; 4: a number's step, doubled (BCD)
+DW      EQU     POOL+13
 RP      EQU     POOL+14         ; 2: the setting's record
 SK      EQU     POOL+16         ; the setting
 SV      EQU     POOL+17         ; its value
 SD      EQU     POOL+20         ; a number's decimals
-; AIMH (on this screen): the next setting slot to draw (SHOWN: none)
+AC      EQU     POOL+21         ; 4: the number (BCD)
+; AIMH (on this screen): the next setting slot to draw (SHOWN: none); bit 7
+; ST_BAR: the bar's column (the cursor moved in the window)
+ST_BAR  EQU     $80
+BART    EQU     9               ; ticks the bar may take (3 blits)
+; the bar's row as drawn (plane 4, zeroed with the values by SETUP, as the
+; first paint draws it on row 0): a move redraws two cells
+BARDRB  EQU     4*$80+100
+BARDR   EQU     FNTEXT+BARDRB
 
         ORG     $1000
 SENTRY: lda     MENT
@@ -99,12 +109,16 @@ SI2:    lda     #IN_UP
         lda     MSEL
         bne     SI2A
 SI2R:   rts
-SI2A:   dec     MSEL
-        lda     MSEL
-        cmp     MSHOW
-        bcs     SI2R
-        sta     MSHOW           ; (the list moves: all of it)
-        lda     #0
+SI2A:   cmp     MSHOW
+        beq     SIUS
+        dec     MSEL            ; in the window: the bar moves (the vblank's:
+STBARN: lda     #ST_BAR         ;   AIMH's bit 7)
+        ora     AIMH
+        sta     AIMH
+        rts
+SIUS:   dec     MSEL            ; at its top: the list moves (all of it,
+        dec     MSHOW           ;   which draws the bar)
+SIALL:  lda     #0
         sta     AIMH
         rts
 SI3:    lda     #IN_DOWN
@@ -114,16 +128,16 @@ SI3:    lda     #IN_DOWN
         inx
         cpx     #NSETS
         bcs     SI9
-        stx     MSEL
         txa
         sec
         sbc     MSHOW
         cmp     #SHOWN
-        bcc     SI9
+        bcs     SIDS
+        inc     MSEL            ; in the window: the bar moves
+        bne     STBARN
+SIDS:   inc     MSEL            ; past its bottom: the list moves
         inc     MSHOW
-        lda     #0
-        sta     AIMH
-        rts
+        jmp     SIALL
 SI4:    ldx     MYSEAT          ; the host's alone
         cpx     HOST
         bne     SI9
@@ -169,6 +183,46 @@ SI8:    sta     LARG2
         sta     SNDE
 SI9:    rts
 
+; STBARS -- the bar to the cursor's row (MSEL - MSHOW): column 0's '>' off
+; the row it is on (BARDR) and on the cursor's, then BARDR. Carry set: out
+; of time (ST_BAR stays: the next frame does it again, the same way).
+STBARS: lda     MSEL
+        sec
+        sbc     MSHOW
+        sta     SK              ; (the cursor's row)
+        cmp     BARDR
+        beq     STB8
+        lda     BARDR
+        ldx     #' '
+        jsr     STCELL
+        bcs     STB9
+        lda     SK
+        ldx     #'>'
+        jsr     STCELL
+        bcs     STB9
+        lda     #BARDRB&$FF
+        sta     CBD
+        lda     #BARDRB>>8
+        sta     CBD+1
+        lda     SK
+        ldx     #0
+        ldy     #FB_POKE
+        jmp     TBLIT
+STB8:   clc
+STB9:   rts
+; STCELL -- row A's column 0 = X
+STCELL: tay
+        lda     STBL,y
+        sta     CBD
+        lda     #0
+        cpy     #6              ; (rows 8 up: 288 up)
+        rol     a
+        sta     CBD+1
+        txa
+        ldx     #0
+        ldy     #FB_TCELL
+        jmp     TBLIT
+
 ; SREC -- setting A: SK = it, SV = its value, RP = its record past the
 ; label (at its type); A = its count, Y = 1 (the count's offset)
 SREC:   sta     SK
@@ -210,46 +264,61 @@ SR5:    adc     #SHCNT
 
 ; ---------------------------------------------------------------- rows
 ; SDRAW -- the due settings' rows while the time lasts
-SDRAW:  bit     TIMINT
-        bmi     SD9
-        lda     INTIM
+SDRAW:  bit     AIMH            ; the bar first (a move)
+        bpl     SD0
+        jsr     VTLEFT
+        cmp     #BART
+        bcc     SD9
+        jsr     STBARS
+        bcs     SD9
+        lda     AIMH
+        and     #(~ST_BAR)&$FF
+        sta     AIMH
+SD0:    jsr     VTLEFT
         cmp     #PARTT
         bcc     SD9
         lda     AIMH
+        and     #$7F
         cmp     #SHOWN
         bcs     SD9
         inc     AIMH
         jsr     SSLOT
         jmp     SDRAW
 SD9:    rts
-; SSLOT -- slot A (0-5): rows 2+2A (the label) and 3+2A (the value)
+; SSLOT -- slot A (0 to SHOWN-1): row SETR0 + A, the bar if it is the
+; cursor's, the label, the value at column SETVC (past the last: blank)
 SSLOT:  sta     WI
-        asl     a
         clc
-        adc     #2
-        sta     NXN             ; (the label's row)
+        adc     #SETR0
         jsr     FNROWA
         lda     WI
         clc
         adc     MSHOW
         cmp     #NSETS
-        bcs     SS8             ; (past the last: blank rows)
+        bcs     SS9
+        ldx     #' '            ; the bar's column
+        cmp     MSEL
+        bne     SS0
+        ldx     #'>'
+SS0:    stx     FNRSEL+FH_TCHR
+        ldx     #' '
+        stx     FNRSEL+FH_TCHR
         tax
-        lda     SRECL,x
+        lda     SRECL,x         ; the label
         sta     RP
         lda     SRECH,x
         sta     RP+1
         ldy     #0
 SS1:    lda     (RP),y
         beq     SS2
-        jsr     FNCHR
+        sta     FNRSEL+FH_TCHR
         iny
         bne     SS1
-SS2:    lda     #0
-        sta     FNRSEL+FH_TEND
-        inc     NXN
-        lda     NXN
-        jsr     FNROWA
+SS2:    sty     DW              ; padded to the value's column
+        lda     #SETVC-2
+        sec
+        sbc     DW
+        jsr     FNSPC
         lda     WI
         clc
         adc     MSHOW
@@ -268,77 +337,88 @@ SC2:    lda     (RP),y
         beq     SC1
 SC3:    lda     (RP),y
         beq     SS9
-        jsr     FNCHR
+        sta     FNRSEL+FH_TCHR
         iny
         bne     SC3
-SS8:    lda     #0
-        sta     FNRSEL+FH_TEND
-        inc     NXN
-        lda     NXN
-        jsr     FNROWA
+; SS9 -- the row composed (its ink as set up), then the cart's render
+; waited for (vbwait.inc)
 SS9:    lda     #0
-        sta     FNRSEL+FH_TEND
-        rts
-; SNUM -- a number: min + value x step, with its decimals
+        jmp     VENDR
+; SNUM -- a number: min + value x step, in decimal mode (the record's min
+; and step are BCD: shift and add, a bit of the value at a time), with its
+; decimals
 SNUM:   ldy     #2
         lda     (RP),y
-        sta     DN
+        sta     AC
         iny
         lda     (RP),y
-        sta     DN+1
-        lda     #0
-        sta     DN+2
-        iny
-        lda     (RP),y
-        sta     DW              ; (the step: DW low, SD high)
-        iny
-        lda     (RP),y
-        sta     SD
-        iny
-        lda     (RP),y
-        pha                     ; the decimals
-        ldx     SV
-SN1:    dex
-        bmi     SN2
-        lda     DN
-        clc
-        adc     DW
-        sta     DN
-        lda     DN+1
-        adc     SD
-        sta     DN+1
-        bcc     SN1
-        inc     DN+2
-        bne     SN1
-SN2:    pla
-        sta     SD              ; (now the decimals)
-; the digits, 7 of them, then printed: no leading zeros before the point
+        sta     AC+1
         ldx     #0
-DG1:    lda     #'0'
-        sta     DIG,x
-DG2:    lda     DN              ; DN - 10^(6-y), kept if not under 0
-        sec
-        sbc     PWRL,x
-        sta     MTMP2
-        lda     DN+1
-        sbc     PWRH,x
-        sta     MTMP
-        lda     DN+2
-        sbc     PWRU,x
-        bcc     DG3
-        sta     DN+2
-        lda     MTMP
-        sta     DN+1
-        lda     MTMP2
-        sta     DN
-        inc     DIG,x
-        bne     DG2
-DG3:    inx
-        cpx     #6
-        bcc     DG1
-        lda     DN
+        stx     AC+2
+        stx     AC+3
+        stx     TB+3
+        iny
+        lda     (RP),y
+        sta     TB
+        iny
+        lda     (RP),y
+        sta     TB+1
+        iny
+        lda     (RP),y
+        sta     TB+2
+        iny
+        lda     (RP),y
+        sta     SD              ; the decimals
+        lda     SV
+        sta     WI
+        sed
+SN1:    lsr     WI
+        bcc     SN2
+        clc
+        ldx     #0
+SN1A:   lda     AC,x            ; AC += TB
+        adc     TB,x
+        sta     AC,x
+        inx
+        txa                     ; (keeps the carry)
+        eor     #4
+        bne     SN1A
+SN2:    lda     WI
+        beq     SN3
+        clc
+        ldx     #0
+SN2A:   lda     TB,x            ; TB *= 2
+        adc     TB,x
+        sta     TB,x
+        inx
+        txa
+        eor     #4
+        bne     SN2A
+        beq     SN1
+SN3:    cld
+; the digits, 7 of them (AC+3's low nibble the millions), then printed: no
+; leading zeros before the point
+        lda     AC+3
+        and     #$0F
         ora     #'0'
-        sta     DIG+6
+        sta     DIG
+        ldy     #1
+        ldx     #2
+UN1:    lda     AC,x
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        ora     #'0'
+        sta     DIG,y
+        iny
+        lda     AC,x
+        and     #$0F
+        ora     #'0'
+        sta     DIG,y
+        iny
+        dex
+        bpl     UN1
         ldy     #0              ; the first digit shown: the first not 0,
 DG4:    cpy     #6              ;   or the units' place less the decimals
         bcs     DG5
@@ -361,22 +441,26 @@ DG6:    cpy     WI
         lda     SD
         beq     DG7
         lda     #'.'
-        jsr     FNCHR
+        sta     FNRSEL+FH_TCHR
 DG7:    lda     DIG,y
-        jsr     FNCHR
+        sta     FNRSEL+FH_TCHR
         iny
         cpy     #7
         bcc     DG6
         jmp     SS9
 
         INCLUDE "blit.inc"
+        INCLUDE "vbwait.inc"
 
 DSTART:
         INCLUDE "catset.inc"
-; powers of ten, 1000000 ... 10 (24-bit)
-PWRL:   DB      1000000&$FF,100000&$FF,10000&$FF,1000&$FF,100&$FF,10
-PWRH:   DB      (1000000>>8)&$FF,(100000>>8)&$FF,(10000>>8)&$FF,(1000>>8)&$FF,0,0
-PWRU:   DB      1000000>>16,100000>>16,0,0,0,0
+; the rows' column 0, low (rows SETR0.. x 36)
+STBL:   DB      (((SETR0+0)*36)&$FF),(((SETR0+1)*36)&$FF),(((SETR0+2)*36)&$FF),(((SETR0+3)*36)&$FF),(((SETR0+4)*36)&$FF)
+        DB      (((SETR0+5)*36)&$FF),(((SETR0+6)*36)&$FF),(((SETR0+7)*36)&$FF),(((SETR0+8)*36)&$FF),(((SETR0+9)*36)&$FF)
+        DB      (((SETR0+10)*36)&$FF)
+        IF      ((SETR0+5)*36 > 255) || ((SETR0+6)*36 < 256)
+        ERROR   "STBAR's high byte is (row index >= 6)"
+        ENDIF
 ; the hidden rows' planes 0-3
 SHPLO:  DB      (FNTEXT+0*$80)&$FF,(FNTEXT+1*$80)&$FF,(FNTEXT+2*$80)&$FF,(FNTEXT+3*$80)&$FF
 SHPHI:  DB      (FNTEXT+0*$80)>>8,(FNTEXT+1*$80)>>8,(FNTEXT+2*$80)>>8,(FNTEXT+3*$80)>>8

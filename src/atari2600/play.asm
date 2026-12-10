@@ -8,6 +8,7 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
         INCLUDE "snddefs.inc"
+        INCLUDE "scrpos.inc"
 
 NWEAP   EQU     N_WEAPONS
 NITEMS  EQU     N_ITEMS
@@ -42,15 +43,14 @@ PE_A0:  lda     FNACKS          ; a transaction out: no screen logic now (its
 PE_A1:  jsr     DIRECT
         jsr     ROSTER
         jsr     FIELDUI
+        jsr     SHOPIN
         lda     #ENWORK
         sta     MENT
-        lda     MSCR            ; the shop and the results, every frame (that
-        cmp     #SN_SET         ;   bank reads the input: it keeps INPREV);
-        beq     PE_T            ;   the settings; the field's HUD, when it
-        cmp     #SN_SHOP        ;   changed
-        beq     PE_S
-        cmp     #SN_RESULT
-        beq     PE_S
+        lda     MSCR            ; the settings, the name keyboard, every
+        cmp     #SN_SET         ;   frame (those banks read the input: they
+        beq     PE_T            ;   keep INPREV); the field's HUD, when it
+        cmp     #SN_NAME        ;   changed
+        beq     PE_K
         ldx     INCUR
         stx     INPREV
         cmp     #SN_FIELD
@@ -71,9 +71,9 @@ PE_A1:  jsr     DIRECT
         bne     PE_B
 PE_H:   lda     #BKUI
         jmp     MGOTO
-PE_S:   lda     #BKSHOP
-        jmp     MGOTO
 PE_T:   lda     #BKSET
+        jmp     MGOTO
+PE_K:   lda     #BKKEYS
         jmp     MGOTO
 PE_B:
         INCLUDE "next.inc"
@@ -137,7 +137,11 @@ PR0:    lda     #0
 DIRECT: lda     MSCR
         cmp     #SN_NAME
         bne     DRA
-        jmp     WHEEL
+        lda     MSEL            ; the keyboard (keys.asm): done?
+        cmp     #KDONE
+        bne     DRA9
+        jmp     WHDONE
+DRA9:   rts
 DRA:    cmp     #SN_ROOMS
         bne     DRB
         jmp     ROOMS
@@ -196,17 +200,11 @@ DR6:    sta     MSCR
         jsr     FBLIT
         ldx     #$FF            ; (the R below asks for the whole field)
         stx     TV
-        lda     #(BKFIELD<<4)|ENENTER
-        bne     DR8
+        lda     #(BKSCR<<4)|ENLEAVE ; the 36 columns off first: the screens
+        bne     DR8             ;   bank's blank frame hands on to the field's
 DR7:    lda     #(BKSCR<<4)|ENENTER
-DR8:    sta     MRET
-        lda     LFLAGS          ; the new screen needs the whole state
-        and     #LF_GOT
-        beq     DR9
-        lda     LFLAGS
-        ora     #LF_RESYNC
-        sta     LFLAGS
-DR9:    rts
+DR8:    sta     MRET            ; (the new screen asks for the whole state as
+        rts                     ;   it is set up: screens.asm SETUP, SRST)
 ; SCRTUNE -- a new screen's tune: the room's, the shop's, the results' (won
 ; or over); the field's: none
 SCRTUNE: lda    MSCR
@@ -233,121 +231,10 @@ ST9:    rts
 ; the phase's screen (M1: the field is a text stub, SN_FIELD's place later)
 PHSCR:  DB      SN_WAIT,SN_SHOP,SN_FIELD,SN_FIELD,SN_FIELD,SN_RESULT,SN_RESULT
 
-; ---------------------------------------------------------------- name wheel
-; WHEEL -- up/down turn the letter, fire adds it, left deletes, right (with
-; at least two letters) is done. The name is in the planes (NAMEP: POKEs).
-; MSEL = the wheel's letter; MSHOW = $FF: draw the row again.
-WLEN    EQU     POOL+20
-WI      EQU     POOL+21
-WHEEL:  ldx     #0              ; the length
-WH0:    lda     NAMEP,x
-        beq     WH1
-        inx
-        cpx     #8
-        bne     WH0
-WH1:    stx     WLEN
-        lda     #IN_UP
-        jsr     PRESS
-        beq     WH2
-        inc     MSEL
-        lda     MSEL
-        cmp     #36
-        bcc     WHR
-        lda     #0
-        sta     MSEL
-        beq     WHR
-WH2:    lda     #IN_DOWN
-        jsr     PRESS
-        beq     WH3
-        dec     MSEL
-        bpl     WHR
-        lda     #35
-        sta     MSEL
-        bne     WHR
-WH3:    lda     #IN_FIRE
-        jsr     PRESS
-        beq     WH4
-        ldx     WLEN
-        cpx     #8
-        bcs     WHR
-        ldy     MSEL
-        lda     WHEELCH,y
-        jsr     NPOKE
-        jmp     WHR
-WH4:    lda     #IN_LEFT
-        jsr     PRESS
-        beq     WH5
-        ldx     WLEN
-        beq     WHR
-        dex
-        lda     #0
-        jsr     NPOKE
-        jmp     WHR
-WH5:    lda     #IN_RIGHT
-        jsr     PRESS
-        beq     WHD
-        lda     WLEN
-        cmp     #2
-        bcc     WHD
-        jmp     WHDONE
-WHR:    lda     #SFX_UI_TICK
-        jsr     CUE
-        lda     #$FF            ; something changed: draw the name again
-        sta     MSHOW
-WHD:    lda     MSHOW
-        cmp     #$FF
-        bne     WHX
-        ldx     #0              ; (the length again: a press changed it)
-WHD0:   lda     NAMEP,x
-        beq     WHD1
-        inx
-        cpx     #8
-        bne     WHD0
-WHD1:   stx     WLEN
-        lda     #0              ; the 8 cells of row 8, cols 2-9
-        sta     WI
-WHL:    ldx     WI
-        cpx     WLEN
-        bcs     WHL1
-        lda     NAMEP,x         ; typed
-        jmp     WHC
-WHL1:   bne     WHL2            ; the candidate sits at the length
-        ldy     MSEL
-        lda     WHEELCH,y
-        jmp     WHC
-WHL2:   lda     #'.'
-WHC:    pha
-        lda     WI
-        clc
-        adc     #8*12+2
-        sta     CBD
-        lda     #0
-        sta     CBD+1
-        pla
-        ldx     #0
-        ldy     #FB_TCELL
-        jsr     FBLIT
-        inc     WI
-        lda     WI
-        cmp     #8
-        bne     WHL
-        lda     #0
-        sta     MSHOW
-WHX:    rts
-; NPOKE -- NAME byte X = A
-NPOKE:  pha
-        txa
-        clc
-        adc     #NAMEB&$FF
-        sta     CBD
-        lda     #NAMEB>>8
-        sta     CBD+1
-        pla
-        ldx     #0
-        ldy     #FB_POKE
-        jmp     FBLIT
+WI      EQU     POOL+21         ; (the items line's and the targets' scratch)
 
-; WHDONE -- the name is set: the room, or the list of them.
+; WHDONE -- the name is set (the keyboard's OK: keys.asm): the room, or the
+; list of them.
 WHDONE: lda     #SFX_UI_GO
         jsr     FX
         lda     #0
@@ -362,7 +249,8 @@ WD4:    lda     #SN_CONN
 
 ; ---------------------------------------------------------------- room list
 ; ROOMS -- up/down move the cursor (the decoder keeps the cursor's room id
-; in ROOM: ask for the list again), fire joins it.
+; in ROOM: emptied, then the list asked for again), fire joins it. The bar
+; on the cursor's row is the screens bank's.
 ROOMS:  lda     #IN_UP
         jsr     PRESS
         beq     RM1
@@ -375,7 +263,7 @@ RM1:    lda     #IN_DOWN
         beq     RM2
         ldx     MSEL
         inx
-        cpx     #9
+        cpx     #ROOMN
         bcs     RM2
         stx     MSEL
 RMR:    lda     #SFX_UI_TICK
@@ -383,9 +271,14 @@ RMR:    lda     #SFX_UI_TICK
         lda     LFLAGS
         ora     #LF_LIST
         sta     LFLAGS
-        lda     #$FF
-        sta     MSHOW
-        rts
+        lda     #ROOMB&$FF      ; (no room under the cursor until the list
+        sta     CBD             ;   says: fire waits for its id)
+        lda     #ROOMB>>8
+        sta     CBD+1
+        lda     #0
+        tax
+        ldy     #FB_POKE
+        jmp     FBLIT
 RM2:    lda     #IN_FIRE
         jsr     PRESS
         beq     RM9
@@ -402,6 +295,109 @@ RM2:    lda     #IN_FIRE
         lda     #SN_CONN
         jmp     DRSET
 RM9:    rts
+
+; ---------------------------------------------------------------- the shop
+; SHOPIN -- the shop's input (its rows are the shop bank's, in the vblank:
+; AIMH says which are due, shopcom.inc)
+SHOPIN: lda     MSCR
+        cmp     #SN_SHOP
+        beq     SHI0
+        rts
+SHI0:   jsr     SHNEW
+SHIN:   lda     RFLAGS          ; a state: its rows; the clock: row 0
+        and     #RF_STATE
+        beq     SI1
+        lda     AIMH
+        ora     #SH_RS|SH_R1
+        sta     AIMH
+SI1:    lda     RFLAGS
+        and     #RF_TIMER
+        beq     SI2
+        lda     AIMH
+        ora     #SH_RS
+        sta     AIMH
+SI2:    lda     RFLAGS
+        and     #(~(RF_STATE|RF_TIMER|RF_SEATS|RF_PHASE))&$FF
+        sta     RFLAGS
+        lda     MYFL            ; done: nothing more to choose
+        and     #PF_DONE
+        bne     SI0R
+        lda     #IN_UP
+        jsr     PRESS
+        beq     SI4
+        lda     MSEL
+        bne     SI0A
+SI0R:   rts
+SI0A:   cmp     MSHOW
+        beq     SIUS
+        dec     MSEL            ; in the window: the bar moves (the vblank's)
+SIBAR:  lda     AIMH
+        ora     #SH_BAR
+        sta     AIMH
+        bne     SI3
+SIUS:   dec     MSEL            ; at its top: the list moves (all its rows,
+        dec     MSHOW           ;   which draw the bar)
+SI3L:   lda     AIMH
+        and     #$F0
+        sta     AIMH
+SI3:    lda     AIMH            ; (the pick's row)
+        ora     #SH_RS
+        sta     AIMH
+        lda     #SFX_UI_TICK
+        ldx     SNDE
+        bne     SI3A
+        sta     SNDE
+SI3A:   rts
+SI4:    lda     #IN_DOWN
+        jsr     PRESS
+        beq     SI5
+        jsr     SHLEN
+        ldx     MSEL
+        inx
+        cpx     WI
+        bcs     SI9
+        txa
+        sec
+        sbc     MSHOW
+        cmp     #SHOPN
+        bcs     SIDS
+        inc     MSEL            ; in the window: the bar moves
+        bne     SIBAR
+SIDS:   inc     MSEL            ; past its bottom: the list moves
+        inc     MSHOW
+        jmp     SI3L
+SI5:    lda     LACT            ; one action at a time
+        bne     SI9
+        lda     #IN_FIRE
+        jsr     PRESS
+        beq     SI6
+        lda     MSEL
+        bne     SI5A
+        lda     #ACT_DONE       ; DONE
+        sta     LACT
+        lda     #SFX_UI_GO
+        sta     SNDE
+        rts
+SI5A:   jsr     SHAT            ; buy a bundle
+        lda     #ACT_BUY
+        bne     SI7
+SI6:    lda     #IN_LEFT
+        jsr     PRESS
+        beq     SI9
+        lda     MSEL
+        beq     SI9
+        jsr     SHAT            ; sell one
+        lda     #ACT_SELL
+SI7:    cpx     #$FF
+        beq     SI9
+        stx     LARG
+        ldx     #1
+        stx     LARG2
+        sta     LACT
+        lda     #SFX_UI_SELECT
+        sta     SNDE
+SI9:    rts
+        INCLUDE "shopcom.inc"
 
 ; ---------------------------------------------------------------- the room
 ; ROSTER -- the waiting room: the seats' marks when they change (host '*',
@@ -949,7 +945,6 @@ NT5:    txa
         INCLUDE "blit.inc"
 
 DSTART:
-WHEELCH: DB     "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 BIT8P:  DB      1,2,4,8,16,32,64,128
 ; NEXTITEM's: index 0-14 the items 33-47, 15 DONE: offered (1 the line, 2
 ; the defence window), OWNED's byte and bit, the item
@@ -957,5 +952,6 @@ IOFF:   DB      1,1,1,1,1,1,3,3,3,3,3,3,3,0,3,2
 IOBY:   DB      4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,0
 IOBI:   DB      2,4,8,16,32,64,128,1,2,4,8,16,32,64,128,0
 IOIT:   DB      33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,254
+        INCLUDE "catsort.inc"   ; (the shop's list: SHLEN, SHAT)
 
         END

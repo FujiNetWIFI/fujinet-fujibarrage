@@ -18,6 +18,7 @@
         INCLUDE "bdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
+        INCLUDE "scrpos.inc"
 
 UMIN    EQU     12              ; ticks a step needs (a 32-byte run and home)
 RUNMAX  EQU     32
@@ -412,8 +413,8 @@ SDT2:   cmp     OWNED,x
         ldy     #FB_POKE
         jmp     FBLIT
 SDT9:   rts
-; HIDPUT -- a text screen's hidden rows (15-16): byte k = A (plane k/12,
-; byte SHCNT + k%12) is MTMP2; and its rows again
+; HIDPUT -- the values' bytes (the settings', the shop's: plane k/12, byte
+; SHCNT + k%12): byte k = A is MTMP2; and its rows again
 HIDPUT: ldx     #0
 HP1:    cmp     #12
         bcc     HP2
@@ -567,23 +568,22 @@ SFW1:   iny
         sbc     #10
         bcs     SFW1
         adc     #'0'+10
-        pha
+        sta     MTMP2           ; the units
         tya
-        ldy     #10
+        pha                     ; the tens
+        lda     MTMP            ; seat MTMP's row, column WINSC (the stack
+        clc                     ;   is at its deepest here: one byte past
+        adc     #SEATRR         ;   its 8, as deep as names go; FBLIT
+        tax                     ;   spends MTMP, so the place is found once)
+        lda     #WINSC
+        jsr     K36AT
+        pla
         jsr     WCELL
-        pla
-        ldy     #11
-WCELL:  pha                     ; seat MTMP's results row, column Y = A
-        sty     MTMP2
-        ldx     MTMP
-        lda     ROW12+6,x
-        clc
-        adc     MTMP2
-        sta     CBD
-        lda     #0
-        sta     CBD+1
-        pla
-        ldx     #0
+        inc     CBD             ; the next column (FBLIT keeps CBD)
+        bne     SFW2
+        inc     CBD+1
+SFW2:   lda     MTMP2
+WCELL:  ldx     #0
         ldy     #FB_TCELL
         jmp     FBLIT
 SF9B:   rts
@@ -689,7 +689,8 @@ SFG8:   ldx     GMS
 
 ; NAMEB1 -- a name byte (Y = its index): the names store (PB_NAMES, seat x
 ; 8 + index) when it comes in order (a whole state: the length says), and the
-; waiting room's seat row (a TCELL: row 3 + seat, column 2 + index).
+; waiting room's or the results' seat row (a TCELL: row SEATRW / SEATRR +
+; seat, column NAMEC + index).
 NAMEB1: pha
         sty     MTMP2
         lda     MTMP            ; seat * 8 + index
@@ -710,11 +711,11 @@ NM1:    ldx     #PB_NAMES
         pha
         sta     FNRSEL+FH_PATHC
 NM2:    pla
-        ldy     #3              ; the waiting room's seat rows: 3 on; the
-        ldx     MSCR            ;   results': 6 on
+        ldy     #SEATRW         ; the waiting room's seat rows, the results'
+        ldx     MSCR
         cpx     #SN_WAIT
         beq     NB0
-        ldy     #6
+        ldy     #SEATRR
         cpx     #SN_RESULT
         bne     NB9
 NB0:    cmp     #0
@@ -725,13 +726,10 @@ NB1:    pha
         clc
         adc     MTMP
         tax
-        lda     ROW12,x
+        lda     MTMP2
         clc
-        adc     MTMP2
-        adc     #2
-        sta     CBD
-        lda     #0
-        sta     CBD+1
+        adc     #NAMEC
+        jsr     K36AT
         pla
         ldx     #0
         ldy     #FB_TCELL
@@ -740,8 +738,8 @@ NB9:    rts
 
 ; ---------------------------------------------------------------------------
 ; T -- a room: index, count, record (id 8, name 12, seated, seats, playing,
-; round). The room list's row 3 + index shows its name; the cursor's row
-; leaves its id in ROOM (the planes, the HELLO's).
+; round). The room list's row ROOMR0 + index shows its name; the cursor's
+; row leaves its id in ROOM (the planes, the HELLO's).
 TBYTE:  cpy     #1
         bne     TB1
         sta     TIDX            ; (DHN was 1: the index)
@@ -774,15 +772,13 @@ TB2:    ldx     MSCR
 TB3:    cmp     #20
         bcs     TB8
         sec
-        sbc     #8              ; a name byte: row 3 + index, column 0 + byte
-        ldx     TIDX
-        cpx     #ROOMROWS
+        sbc     #8-NAMEC        ; a name byte: row ROOMR0 + index, column
+        ldx     TIDX            ;   NAMEC + byte
+        cpx     #ROOMN
         bcs     TB8
-        clc
-        adc     ROW12+3,x
-        sta     CBD
-        lda     #0
-        sta     CBD+1
+        inx                     ; (ROOMR0)
+        inx
+        jsr     K36AT
         pla
         bne     TB4
         lda     #' '
@@ -791,7 +787,22 @@ TB4:    ldx     #0
         jmp     FBLIT
 TB8:    pla
 TB9:    rts
-ROOMROWS EQU    10
+; K36AT -- CBD = row X x 36 + column A: a cell of the 36-column kernel (rows
+; 8 up are past 255). Uses Y.
+K36AT:  ldy     #0
+        cpx     #8
+        bcc     KA1
+        iny
+KA1:    clc
+        adc     ROW36,x
+        bcc     KA2
+        iny
+KA2:    sta     CBD
+        sty     CBD+1
+        rts
+        IF      ROOMR0 <> 2
+        ERROR   "TB3 steps two rows down for ROOMR0"
+        ENDIF
 TIDX    EQU     DHDR0+1
 TCNT    EQU     DHDR0+2
 
@@ -1025,6 +1036,6 @@ SFDST:  DB      0,0,0,0,0,0,0,0, 0,0,0, 1,0,0, 3,0,0, 0,0, 2, 0, 0, 0,0,0
 TBLL:   DB      TXB&$FF,TENB&$FF,TYB&$FF,TAB&$FF
 SFRF:   DB      RF_JOBS,0,RF_JOBS,RF_JOBS
 TBLH:   DB      TXB>>8,TENB>>8,TYB>>8,TAB>>8
-ROW12:  DB      0,12,24,36,48,60,72,84,96,108,120,132,144,156,168,180,192
+ROW36:  DB      0,36,72,108,144,180,216,252,32,68,104,140,176,212
 BIT8:   DB      1,2,4,8,16,32,64,128
         END
