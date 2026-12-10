@@ -27,3 +27,4 @@ src/coleco/*.o
 src/**/*.o
 src/**/*.lis
 tools/a26sim/stella/stprobe
+tools/a26sim/stella/kprobe
