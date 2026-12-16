@@ -20,7 +20,7 @@
 
         PUBLIC  _chain_run, _chain_table, _art_load
         EXTERN  _va_addr, _va_src, _va_len, _va_writef
-        EXTERN  _vdp_busy
+        EXTERN  _vdp_busy, sn_quiet
 
         defc    CURRENT_DEV = $FD6F     ; EOS: the device we booted from
         defc    READ_BLOCK  = $FCF3     ; A dev, HL to, BCDE block: Z ok
@@ -54,6 +54,9 @@ _chain_run:
         ld      a,$81
         out     (VDP_CTRL),a
         in      a,(VDP_CTRL)
+        ; the sound off here: snd_stop leaves it to the NMI, which no longer
+        ; comes, and the chip would hold its notes through the load
+        call    sn_quiet
         ; the loader to D200h
         ld      hl,stub
         ld      de,STUB

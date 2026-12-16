@@ -223,11 +223,10 @@ uint8_t plat_hz(void)
 
 /* ---- the menu and the game: two programs (chain.asm) ------------------ */
 
-/* the menu (main.c): it doesn't come back */
+/* the menu (main.c): it doesn't come back (chain_run turns the sound off) */
 uint8_t xload(void)
 {
     nst_close();
-    snd_stop();
     chain_run(CH_MENU);
     return 0;
 }
@@ -237,7 +236,6 @@ uint8_t xload(void)
 void plat_reboot(void)
 {
     nst_close();
-    snd_stop();
 #ifdef MENU
     chain_run(CH_GAME);
 #else
