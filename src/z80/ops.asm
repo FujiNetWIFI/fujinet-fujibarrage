@@ -9,7 +9,11 @@
 ; ops_reset                      all off (a new shot)
 ; C: ops_beams_off()             beams gone (the script's end)
 
+IFDEF PLY_FAR                           ; (the ZX Spectrum: a FAR page of card RAM, src/zxspectrum)
+        SECTION FARP
+ELSE
         SECTION code_user
+ENDIF
 
         INCLUDE "proto.inc"
 

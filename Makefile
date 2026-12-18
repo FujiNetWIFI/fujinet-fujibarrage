@@ -32,6 +32,9 @@
 #   make channelf                  r2r/channelf/barrage.bin (Fairchild Channel F, FujiNet
 #                                  cartridge: F8 asm, src/channelf/build.sh; SETTLE=)
 #   make fixture-channelf          src/channelf/test/fixture.inc: its test scenes' field and shot
+#   make zxspectrum                r2r/zxspectrum/barrage.tap (ZX Spectrum 48K-+3, the FujiNet
+#                                  card; NIRVANA+: tools/zx/build.mk, z88dk in defoogi;
+#                                  TEST=1, TEST_SCENE=n)
 #   make msdos                     r2r/msdos/barrage.img (an IBM PC: CGA, 128K, PCjr; or VGA
 #                                  and MCGA: tools/msdos/build.mk, Watcom in defoogi;
 #                                  TEST=1, TEST_SCENE=n, STATS=1, VIDEO_CARD=1, FIXDIR=)
@@ -509,3 +512,25 @@ sms: gen/config.h build/fnlib-sms/fujinet-sms.lib
 build/fnlib-sms/fujinet-sms.lib: tools/z80/mkfnlib.sh $(wildcard $(FNLIB_SMS)/common/*.c $(FNLIB_SMS)/bus/sms/* $(FNLIB_SMS)/include/*.h)
 	ZOPT=-SO2 tools/z80/mkfnlib.sh $(FNLIB_SMS) build/fnlib-sms sms
 .PHONY: sms
+
+# ---- ZX Spectrum (48K, 128K, +2, +2A, +3) with the FujiNet card ---------------
+# z88dk in defoogi (tools/zx/build.mk, the whole make there): one program (the
+# menu and the game) on a tape the card's CONFIG boots, the NIRVANA+ engine
+# (src/zxspectrum/nirvana.asm.m4, made with m4) for the field's 8x2 colour, the
+# field's store and the FAR code in the card's RAM (src/zxspectrum/). fujinet-lib
+# is upstream's zxspectrum target at FNLIB_ZX_REV (archived from FNLIB_ZX_REPO),
+# built with zsdcc -SO2 (tools/z80/mkfnlib.sh).
+FNLIB_ZX_REPO ?= $(HOME)/Workspace/fujinet-lib
+FNLIB_ZX_REV ?= 9da0f05
+ZX_ARGS = $(if $(TEST),TEST=$(TEST)) $(if $(TEST_SCENE),TEST_SCENE=$(TEST_SCENE) TEST_ARG=$(TEST_ARG)) \
+    $(if $(VIDEO_CARD),VIDEO_CARD=$(VIDEO_CARD)) $(if $(TESTX),TESTX="$(TESTX)") $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+zxspectrum: gen/config.h build/fnlib-zx/fujinet-zxspectrum.lib
+	m4 -I src/zxspectrum src/zxspectrum/nirvana.asm.m4 > gen/zxspectrum/nirvana.asm.new
+	cmp -s gen/zxspectrum/nirvana.asm.new gen/zxspectrum/nirvana.asm || cp gen/zxspectrum/nirvana.asm.new gen/zxspectrum/nirvana.asm
+	tools/z80/z88dk $(MAKE) -f tools/zx/build.mk $(ZX_ARGS)
+build/fnlib-zx/fujinet-zxspectrum.lib: tools/z80/mkfnlib.sh
+	rm -rf build/fnlib-zx-src && mkdir -p build/fnlib-zx-src gen/zxspectrum
+	git -C $(FNLIB_ZX_REPO) archive $(FNLIB_ZX_REV) | tar -x -C build/fnlib-zx-src
+	ZOPT=-SO2 tools/z80/mkfnlib.sh build/fnlib-zx-src build/fnlib-zx zxspectrum
+	echo $(FNLIB_ZX_REV) > build/fnlib-zx/VERSION
+.PHONY: zxspectrum

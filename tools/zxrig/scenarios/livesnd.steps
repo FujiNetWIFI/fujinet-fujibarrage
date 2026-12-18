@@ -1,0 +1,14 @@
+; M5: a live round's sound (effects, whistle, talk blips), recorded
+; timeout 300
+; realtime
+; wav
+; server tanks=4,order=robin,timer=10
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+sleep 3
+key ENTER 0.2
+wait "ANG" 90
+sleep 40
+pass

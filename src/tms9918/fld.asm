@@ -17,6 +17,17 @@
 ; marks its 8x8 cell dirty (fld_dirty: a flag byte a cell, bit 0; per row
 ; the count, fld_rowd); render.asm draws dirty cells into the VRAM.
 ;
+; FLD_PAGED (the ZX Spectrum): the store is three 4K pages of the FujiNet
+; card's RAM (FLD_PG0 on: rows 0-7, 8-15, 16-20), one at a time in the card's
+; window slot 2 at 2000h (FLD_SH_HI 20h): row r's D page is at 20h + 2(r & 7)
+; in page FLD_PG0 + (r >> 3). A routine that reaches a row puts its page in
+; (pgy: only when zx_slot2, the page last put there, differs); whoever pages
+; the mailbox in sets zx_slot2 so. FLD_BLOCKS: a mark also sets the cell's
+; flag bits 4-7, which of its 2-line blocks changed (a column's run marks all
+; four). FLD_FASTMARK (with FLD_BLOCKS): a span marks its bytes' cells
+; through its line's row of flags and block bit, set up once (sm_line,
+; smark), a few instructions a byte.
+;
 ; The arguments are variables (fld.h; the player's names are the same):
 ; fx, fy, fx1 signed words, fv, fold, emode bytes, fent a pointer, ex, ey
 ; words, erx, ery bytes. A result is in A and L. No routine here touches
@@ -34,7 +45,15 @@
 IFDEF FLD_SH_HI                         ; (the SMS: in the cart's RAM, src/sms/map.asm)
         defc    _fld_shadow = FLD_SH_HI * 256
         defc    SH_HI   = FLD_SH_HI
+IFDEF FLD_PAGED                         ; (the ZX Spectrum: 8 rows a page)
+        defc    ROWMASK = $0E
+        defc    PORT_PAGE_B = $293B
+        EXTERN  _zx_slot2
 ELSE
+        defc    ROWMASK = $3E
+ENDIF
+ELSE
+        defc    ROWMASK = $3E
         defc    _fld_shadow = $A700     ; (tools/adam/mkimage.py's SHADOW_ORG)
         defc    SH_HI   = $A7
 ENDIF
@@ -65,6 +84,10 @@ q32:    defb    64,64,64,63,63,62,62,61,60,59,57,56,54,53,51,49
 mark:   ld      a,(_fld_live)
         or      a
         ret     z
+IFDEF FLD_BLOCKS
+        ld      a,l
+        ld      (mk_l),a
+ENDIF
         push    hl
         push    de
         ld      a,l
@@ -75,6 +98,16 @@ mark:   ld      a,(_fld_live)
         ld      e,a             ; the cell's column
         ld      a,h
         sub     SH_HI           ; 2r
+IFDEF FLD_PAGED
+        ld      d,a             ; (2r in the page)
+        ld      a,(_zx_slot2)
+        sub     FLD_PG0
+        rlca
+        rlca
+        rlca
+        rlca                    ; 16 a page: its 8 rows' 2r
+        add     a,d
+ENDIF
         ld      d,a
         rrca                    ; r
         push    af
@@ -90,6 +123,26 @@ mark:   ld      a,(_fld_live)
         ld      de,_fld_dirty
         add     hl,de
         pop     af
+IFDEF FLD_BLOCKS
+        push    af              ; (A the row)
+        ld      a,(mk_all)
+        or      a
+        ld      a,$F0
+        jr      nz,mk_b2        ; (a column's run: all four blocks)
+        ld      a,(mk_l)
+        and     7               ; the block's bit: (y & 7) >> 1
+        push    hl
+        ld      hl,blkbit
+        add     a,l
+        ld      l,a
+        jr      nc,mk_b1
+        inc     h
+mk_b1:  ld      a,(hl)
+        pop     hl
+mk_b2:  or      (hl)
+        ld      (hl),a
+        pop     af
+ENDIF
         bit     0,(hl)
         jr      nz,mk_x
         set     0,(hl)
@@ -110,7 +163,13 @@ _fld_mark_all:
         ld      hl,_fld_dirty
         ld      b,FROWS * 32 / 8
 ma_l:   ld      c,8
+IFDEF FLD_BLOCKS
+ma_c:   ld      a,(hl)
+        or      $F1
+        ld      (hl),a
+ELSE
 ma_c:   set     0,(hl)
+ENDIF
         inc     hl
         dec     c
         jr      nz,ma_c
@@ -124,19 +183,159 @@ ma_r:   ld      (hl),32
         ld      (_fld_nd),hl
         ret
 
+IFDEF FLD_PAGED
+; pgy: line A's page of the store in slot 2 (keeps BC, DE, HL)
+pgy:    rlca
+        rlca
+        and     3               ; y >> 6: 8 rows a page
+        add     a,FLD_PG0
+; pg_a: page A in slot 2, if it isn't (keeps BC, DE, HL)
+pg_a:   push    hl
+        ld      hl,_zx_slot2
+        cp      (hl)
+        jr      z,pg_x
+        ld      (hl),a
+        push    bc
+        ld      bc,PORT_PAGE_B
+        out     (c),a
+        pop     bc
+pg_x:   pop     hl
+        ret
+
+; pgnext: a column's walk off the page's last row: the next page, H its
+; first row's (keeps BC, DE, L)
+pgnext: ld      h,SH_HI
+        ld      a,(_zx_slot2)
+        inc     a
+        jr      pg_a
+ENDIF
+
+IFDEF FLD_FASTMARK
+; sm_line: a span's line set up for smark (H its D page, C its line's low
+; bits): the row's flags and count, the block's bit (keeps BC, DE, HL)
+sm_line:
+        push    hl
+        push    de
+        ld      a,h
+        sub     SH_HI           ; 2r
+IFDEF FLD_PAGED
+        ld      d,a
+        ld      a,(_zx_slot2)
+        sub     FLD_PG0
+        rlca
+        rlca
+        rlca
+        rlca
+        add     a,d
+ENDIF
+        rrca                    ; r
+        ld      e,a
+        ld      d,0
+        ld      hl,_fld_rowd
+        add     hl,de
+        ld      (sm_rowd),hl
+        ld      l,e
+        ld      h,d
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      de,_fld_dirty
+        add     hl,de
+        ld      (sm_row),hl
+        ld      a,c             ; the block: 10h << ((y & 6) >> 1), and dirty
+        and     6
+        ld      e,a
+        ld      a,$10
+        jr      z,sl_b
+sl_l:   add     a,a
+        dec     e
+        dec     e
+        jr      nz,sl_l
+sl_b:   or      1
+        ld      (sm_mask),a
+        pop     de
+        pop     hl
+        ret
+
+; smark: span byte HL's cell dirty, sm_line's row and block (keeps BC, DE, HL)
+smark:  ld      a,(_fld_live)
+        or      a
+        ret     z
+        push    hl
+        ld      a,l
+        rrca
+        rrca
+        rrca
+        and     31
+        ld      hl,(sm_row)
+        add     a,l
+        ld      l,a
+        jr      nc,smk_1
+        inc     h
+smk_1:  ld      a,(sm_mask)
+        bit     0,(hl)
+        jr      nz,smk_2
+        or      (hl)
+        ld      (hl),a
+        ld      hl,(sm_rowd)
+        inc     (hl)
+        ld      hl,(_fld_nd)
+        inc     hl
+        ld      (_fld_nd),hl
+        pop     hl
+        ret
+smk_2:  or      (hl)
+        ld      (hl),a
+        pop     hl
+        ret
+ENDIF
+
+IFDEF FLD_BLOCKS
+; a line's block's bit in a cell's flags (4-7), by y & 7
+blkbit: defb    $10, $10, $20, $20, $40, $40, $80, $80
+ENDIF
+
 ; ---- the whole field ---------------------------------------------------------
 
 ; void fld_clear(void): all sky (drawn again, if shown)
 _fld_clear:
+IFDEF FLD_PAGED
+        ld      a,FLD_PG0
+fc_p:   push    af
+        call    pg_a
+        ld      hl,_fld_shadow
+        ld      de,_fld_shadow+1
+        ld      bc,8 * 512 - 1
+        ld      (hl),0
+        ldir
+        pop     af
+        inc     a
+        cp      FLD_PG0 + (FROWS + 7) / 8
+        jr      nz,fc_p
+ELSE
         ld      hl,_fld_shadow
         ld      de,_fld_shadow+1
         ld      bc,FROWS * 512 - 1
         ld      (hl),0
         ldir
+ENDIF
+IFDEF FLD_FASTROWS
+        ld      hl,gf_evt               ; (group's lines: none toggled)
+        ld      de,gf_evt+1
+        ld      bc,FLINES - 1
+        ld      (hl),0
+        ldir
+ENDIF
         ld      a,(_fld_live)
         or      a
         ret     z
+IFDEF FLD_FASTMARK
+        jp      _fld_mark_all   ; (sm_line and smark between: too far for jr)
+ELSE
         jr      _fld_mark_all
+ENDIF
 
 ; ---- a pixel -----------------------------------------------------------------
 
@@ -159,9 +358,13 @@ at:     ld      a,(_fx+1)
         or      l
         ld      l,a             ; (x & F8h) | (y & 7)
         ld      a,c
+IFDEF FLD_PAGED
+        call    pgy
+        ld      a,c
+ENDIF
         rrca
         rrca
-        and     $3E             ; (y >> 3) * 2
+        and     ROWMASK         ; (y >> 3) * 2
         add     a,SH_HI
         ld      h,a
         ld      a,b
@@ -280,9 +483,13 @@ cl_b:   ld      d,l
         jr      c,cl_no         ; x1 < x0
         ld      a,(_fy)
         ld      c,a
+IFDEF FLD_PAGED
+        call    pgy
+        ld      a,c
+ENDIF
         rrca
         rrca
-        and     $3E
+        and     ROWMASK
         add     a,SH_HI
         ld      h,a
         ld      a,c
@@ -315,7 +522,11 @@ hs_2:   ld      a,b
         ld      (sp_eq),a       ; (all the span's pixels)
 ; span: E x0, D x1, H the D page, C the line's low bits: the pixels the
 ; mode takes (sp_eq 0: all; else those equal to sp_eq's value) = sp_d, sp_f
-span:   ld      a,d
+span:
+IFDEF FLD_FASTMARK
+        call    sm_line
+ENDIF
+        ld      a,d
         and     7
         push    de
         ld      de,rmask
@@ -387,7 +598,11 @@ sn_put: ld      a,(sp_d)        ; D = D ^ ((D ^ d) & m)
         jr      z,sn_f
         xor     (hl)
         ld      (hl),a
+IFDEF FLD_FASTMARK
+        call    smark
+ELSE
         call    mark
+ENDIF
 sn_f:   inc     h
         ld      a,(sp_f)
         xor     (hl)
@@ -396,7 +611,11 @@ sn_f:   inc     h
         xor     (hl)
         ld      (hl),a
         dec     h
+IFDEF FLD_FASTMARK
+        call    smark
+ELSE
         call    mark
+ENDIF
         inc     h
 sn_fx:  dec     h
 sn_next:
@@ -464,6 +683,223 @@ cs_3:   ld      a,(de)
         ld      (sp_bit),a
         ret
 
+IFDEF FLD_FASTROWS
+; rows: rows cur..cnt-1 of column fx get (sp_d, sp_f) in bit sp_bit, a cell
+; at a time (the Spectrum's: a settle writes whole columns): a whole cell's
+; 8 lines unrolled, its F page only read through when there's fire to write
+; or some of the column's to clear
+rows:   ld      a,(r_cnt)
+        ld      b,a
+        ld      a,(r_cur)
+        cp      b
+        ret     nc
+        ld      c,a             ; y
+IFDEF FLD_PAGED
+        call    pgy
+ENDIF
+IFDEF FLD_BLOCKS
+        ld      a,1
+        ld      (mk_all),a
+ENDIF
+        ld      a,c
+        rrca
+        rrca
+        and     ROWMASK
+        add     a,SH_HI
+        ld      h,a
+        ld      a,(_fx)
+        and     $F8
+        ld      (fr_base),a
+        ld      l,a
+        ld      a,c
+        and     7
+        or      l
+        ld      l,a
+        ld      a,b
+        sub     c
+        ld      (fr_left),a     ; the lines left
+        ld      a,(sp_bit)
+        ld      e,a
+fr_cell:
+        ld      c,0             ; (C: the cell changed)
+        ld      a,l
+        and     7
+        jr      nz,fr_part
+        ld      a,(fr_left)
+        sub     8
+        jr      c,fr_part
+        ld      (fr_left),a     ; a whole cell
+        ld      a,(sp_d)
+        ld      d,a
+        call    fr_un
+        ld      a,(fr_base)
+        ld      l,a
+        inc     h
+        ld      a,(sp_f)
+        ld      d,a
+        or      a
+        jr      nz,fr_ff
+        call    fr_o0           ; (no fire to write: any to clear?)
+        ld      a,(fr_base)
+        ld      l,a
+        jr      z,fr_fx
+fr_ff:  call    fr_un
+        ld      a,(fr_base)
+        ld      l,a
+        jr      fr_fx
+fr_part:                        ; lines s to the cell's end, or fewer
+        ld      a,l
+        and     7
+        sub     8
+        neg                     ; 8 - s
+        ld      b,a
+        ld      a,(fr_left)
+        cp      b
+        jr      nc,fr_p1
+        ld      b,a
+fr_p1:  sub     b
+        ld      (fr_left),a
+        ld      a,b
+        ld      (fr_n),a
+        ld      a,(sp_d)
+        ld      d,a
+        push    hl
+        call    fr_lp
+        pop     hl
+        inc     h
+        ld      a,(fr_n)
+        ld      b,a
+        ld      a,(sp_f)
+        ld      d,a
+        push    hl
+        call    fr_lp
+        pop     hl
+fr_fx:  dec     h
+        ld      a,c             ; the cell's end: marked if it changed
+        or      a
+        call    nz,mark
+        ld      a,(fr_left)
+        or      a
+        jr      z,fr_done
+        ld      a,(fr_base)     ; the next cell, from its first line
+        ld      l,a
+        inc     h
+        inc     h
+IFDEF FLD_PAGED
+        ld      a,h
+        cp      SH_HI + 16
+        call    z,pgnext
+ENDIF
+        jr      fr_cell
+fr_done:
+IFDEF FLD_BLOCKS
+        xor     a
+        ld      (mk_all),a
+ENDIF
+        ret
+
+; fr_lp: B lines from L get bits D in mask E (C = E if any changed)
+fr_lp:  ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,fl_n
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+fl_n:   inc     l
+        djnz    fr_lp
+        ret
+
+; fr_o0: NZ if the 8 lines from L have any of mask E
+fr_o0:  xor     a
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        or      (hl)
+        inc     l
+        and     e
+        ret
+
+; fr_un: the 8 lines from L get bits D in mask E (C = E if any changed)
+fr_un:
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ld      a,(hl)
+        xor     d
+        and     e
+        jr      z,ASMPC+5
+        xor     (hl)
+        ld      (hl),a
+        ld      c,e
+        inc     l
+        ret
+
+ELSE
 ; rows: rows cur..cnt-1 of column fx get (sp_d, sp_f) in bit sp_bit
 rows:   ld      a,(r_cnt)
         ld      b,a
@@ -471,9 +907,18 @@ rows:   ld      a,(r_cnt)
         cp      b
         ret     nc
         ld      c,a             ; y
+IFDEF FLD_PAGED
+        call    pgy
+        ld      a,c
+ENDIF
+IFDEF FLD_BLOCKS
+        ld      a,1
+        ld      (mk_all),a
+        ld      a,c
+ENDIF
         rrca
         rrca
-        and     $3E
+        and     ROWMASK
         add     a,SH_HI
         ld      h,a
         ld      a,(_fx)
@@ -529,12 +974,28 @@ rw_c:   ld      a,l
         ld      l,a
         inc     h
         inc     h
+IFDEF FLD_PAGED
+        ld      a,h
+        cp      SH_HI + 16
+        call    z,pgnext
+ENDIF
 rw_n:   djnz    rw_l
         ld      a,(sp_chg)
         or      a
+IFDEF FLD_BLOCKS
+        jr      z,rw_x
+        dec     l
+        call    mark
+rw_x:   xor     a
+        ld      (mk_all),a
+        ret
+ELSE
         ret     z
         dec     l
         jp      mark
+ENDIF
+
+ENDIF
 
 ; void fld_vrun(void): column fx, rows fy to fx1-1 = fv (all on the field)
 _fld_vrun:
@@ -680,6 +1141,118 @@ cs_adv: ld      a,(g_k)
         jr      nz,cs_next
         ret
 
+IFDEF FLD_FASTROWS
+; group: the g_k columns from fx on, in one byte (the Spectrum's): each
+; column's ends below the field's last line toggle its bit in gf_evt at
+; their lines (runs alternate, sky first), then one walk from the first to
+; the last writes the byte's runs between them (rows), and clears gf_evt
+group:  ld      a,(_fx)         ; the first column's bit
+        and     7
+        ld      hl,bit8
+        call    add_hl_a8
+        ld      c,(hl)
+        xor     a
+        ld      (g_mask),a
+        ld      (gf_hi),a
+        ld      a,FLINES
+        ld      (gf_lo),a
+        ld      a,(g_k)
+        ld      b,a
+        ld      hl,(_fent)
+gf_col: ld      a,(g_mask)
+        or      c
+        ld      (g_mask),a
+        ld      a,(hl)
+        inc     hl
+        cp      $F0
+        jr      z,gf_nx         ; no dirt: no ends
+        jr      c,gf_one        ; plain: its top (dirt to the bottom)
+        and     $0F
+        add     a,a             ; spans: 2n ends
+        ld      d,a
+gf_e:   ld      a,(hl)
+        inc     hl
+        call    gf_end
+        dec     d
+        jr      nz,gf_e
+        jr      gf_nx
+gf_one: call    gf_end
+gf_nx:  srl     c
+        djnz    gf_col
+        ld      (_fent),hl
+        xor     a               ; sky to the first end
+        ld      (sp_f),a
+        ld      (sp_d),a
+        ld      (r_cur),a
+        ld      a,(g_mask)
+        ld      (sp_bit),a
+        ld      a,(gf_lo)
+        ld      (r_cnt),a
+        call    rows
+        ld      a,(gf_lo)
+        cp      FLINES
+        ret     nc              ; (no ends: all sky)
+        ld      (r_cur),a
+        ld      c,a             ; y
+        ld      hl,gf_evt
+        call    add_hl_a8
+        ld      a,(gf_hi)
+        sub     c
+        inc     a
+        ld      b,a             ; the lines first to last
+        ld      e,0             ; the dirt's bits so far
+gs_l:   ld      a,(hl)
+        or      a
+        jr      z,gs_n
+        ld      (hl),0
+        ld      d,a             ; (this line's toggles)
+        ld      a,c             ; the run so far: to this line
+        ld      (r_cnt),a
+        ld      a,e
+        ld      (sp_d),a
+        push    bc
+        push    de
+        push    hl
+        call    rows
+        pop     hl
+        pop     de
+        pop     bc
+        ld      a,c
+        ld      (r_cur),a
+        ld      a,e
+        xor     d
+        ld      e,a
+gs_n:   inc     hl
+        inc     c
+        djnz    gs_l
+        ld      a,FLINES        ; the last run, to the bottom
+        ld      (r_cnt),a
+        ld      a,e
+        ld      (sp_d),a
+        jp      rows
+
+; gf_end: end A of a column (bit C): its line's toggle, the first and last
+; noted (keeps BC, D, HL)
+gf_end: cp      FLINES
+        ret     nc
+        push    hl
+        ld      hl,gf_lo
+        cp      (hl)
+        jr      nc,ge_1
+        ld      (hl),a
+ge_1:   inc     hl              ; (gf_hi)
+        cp      (hl)
+        jr      c,ge_2
+        ld      (hl),a
+ge_2:   ld      hl,gf_evt
+        call    add_hl_a8
+        ld      a,(hl)
+        xor     c
+        ld      (hl),a
+        pop     hl
+        ret
+
+ELSE
 ; group: the g_k columns from fx on, in one byte
 group:  ld      a,(_fx)         ; the first column's bit
         and     7
@@ -782,6 +1355,8 @@ ga_n:   ld      de,I_SIZE
         add     hl,de
         djnz    ga_l
         jr      gl_m
+
+ENDIF
 
 ; iinit: iterator HL reads the entry at fent; A its length (keeps HL, B)
 iinit:  push    hl
@@ -1003,6 +1578,23 @@ sp_rm:  defs    1
 sp_last: defs   1
 sp_bit: defs    1
 sp_chg: defs    1
+IFDEF FLD_FASTMARK
+sm_row: defs    2               ; (sm_line's: the line's row of flags, its count, its block's bit)
+sm_rowd: defs   2
+sm_mask: defs   1
+ENDIF
+IFDEF FLD_BLOCKS
+mk_l:   defs    1               ; mark's L: its line in the cell
+mk_all: defs    1               ; rows is marking: all four blocks
+ENDIF
+IFDEF FLD_FASTROWS
+gf_lo:  defs    1               ; (group: the first end, the last: in this order)
+gf_hi:  defs    1
+gf_evt: defs    FLINES          ; (each line's toggles)
+fr_base: defs   1               ; (rows: the column's byte, line 0)
+fr_left: defs   1               ; (the lines left)
+fr_n:   defs    1
+ENDIF
 r_cur:  defs    1
 r_cnt:  defs    1
 co_n:   defs    1

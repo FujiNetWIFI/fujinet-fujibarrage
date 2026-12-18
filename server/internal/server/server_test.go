@@ -227,6 +227,13 @@ func TestAtari2600GameAgainstBots(t *testing.T) {
 	botGame(t, client.Atari2600Pal, 0)
 }
 
+// The ZX Spectrum's shape: the Adam's field at 50 Hz, tanks in the field.
+func TestZxSpectrumGameAgainstBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		botGame(t, client.ZxSpectrum, mode)
+	}
+}
+
 func TestAtari5200GameAgainstBots(t *testing.T) {
 	for mode := 0; mode < 3; mode++ {
 		botGame(t, client.Atari5200, mode)

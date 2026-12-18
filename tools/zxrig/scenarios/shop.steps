@@ -1,0 +1,74 @@
+; M4: the shop: the cursor down past the screen's end (the rows scroll), a
+; buy (SPACE), a sell (O: left), back up, ENTER: done
+; timeout 300
+; realtime
+; server tanks=3,order=robin,timer=20
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+sleep 1
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key SPACE 0.1
+sleep 1
+dump
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 0.2
+key A 0.1
+sleep 1
+dump
+key Q 0.1
+sleep 0.2
+key Q 0.1
+sleep 1
+dump
+key ENTER 0.2
+wait "ANG" 90
+pass

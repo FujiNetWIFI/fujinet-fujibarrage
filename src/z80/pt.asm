@@ -11,7 +11,11 @@
 ;           in the fire colours)
 ; pt_clear  all gone (a segment's end, a shot's start)
 
+IFDEF PLY_FAR                           ; (the ZX Spectrum: a FAR page of card RAM, src/zxspectrum)
+        SECTION FARP
+ELSE
         SECTION code_user
+ENDIF
 
         PUBLIC  _field_sparks, pt_step, pt_clear
 IFDEF PT_SPRITES                        ; (the SMS: the sparks are sprites, src/sms/field.asm)
@@ -220,6 +224,16 @@ v16:    ld      l,a
         ret
 
 pt_step:
+IFDEF PT_LATE                           ; (the ZX Spectrum: none while the client is far behind)
+        EXTERN  _ply_late
+        ld      a,(_ply_late)
+        or      a
+        jr      z,ps_go
+        call    pt_clear
+        xor     a
+        ret
+ps_go:
+ENDIF
         xor     a
         ld      (plive),a
         ld      ix,sparks_+(NP-1)*SP_SIZE

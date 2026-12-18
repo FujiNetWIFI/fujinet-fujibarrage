@@ -1,0 +1,16 @@
+; M4: one byte of the server's flipped 70 s on (tools/rigs/garbleproxy.py): a
+; bad frame, RESYNC, on
+; timeout 400
+; realtime
+; server tanks=3,order=robin,timer=10
+; proxy garble 70
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+key ENTER 0.2
+wait "ANG" 90
+sleep 50
+dump
+wait "ANG" 60
+pass

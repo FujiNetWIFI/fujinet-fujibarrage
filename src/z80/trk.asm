@@ -12,7 +12,11 @@
 ; trk_load (HL: an OP_ARC's arguments), trk_step, trk_stop (A: the slot),
 ; trk_reset: the player's. C: trk_stop(slot), trk_fall().
 
+IFDEF PLY_FAR                           ; (the ZX Spectrum: a FAR page of card RAM, src/zxspectrum)
+        SECTION FARP
+ELSE
         SECTION code_user
+ENDIF
 
         INCLUDE "proto.inc"
 

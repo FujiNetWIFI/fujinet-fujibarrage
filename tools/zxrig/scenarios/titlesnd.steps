@@ -1,0 +1,9 @@
+; M5: the title's tune (the AY: a 128K), recorded
+; timeout 200
+; model spec128
+; wav
+; noname
+boot
+wait "PRESS FIRE" 60
+sleep 25
+pass

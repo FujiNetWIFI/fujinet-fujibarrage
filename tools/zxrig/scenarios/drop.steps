@@ -1,0 +1,9 @@
+; M4: our first frame lost (tools/rigs/dropproxy.py): HELLO again, in
+; timeout 200
+; realtime
+; server tanks=3,order=robin,timer=20
+; proxy drop
+boot
+wait "WAITING ROOM" 90
+dump
+pass

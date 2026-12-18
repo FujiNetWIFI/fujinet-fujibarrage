@@ -1,0 +1,31 @@
+; M1: the menus on a fresh card against the private server: the name typed,
+; a room picked from the server's list (the first), BREAK out of the room,
+; BREAK out of the list (the title), BREAK on the title: CONFIG
+; timeout 240
+; realtime
+; server
+; noname
+; rooms
+boot
+wait "PRESS FIRE" 50
+type " "
+wait "NAME" 30
+type "ZX9"
+key ENTER 0.2
+wait "PICK A ROOM" 30
+sleep 2
+dump
+type " "
+wait "WAITING ROOM" 30
+sleep 2
+dump
+key BREAK 0.3
+wait "PICK A ROOM" 60
+sleep 2
+key BREAK 0.3
+wait "PRESS FIRE" 30
+sleep 1
+key BREAK 0.3
+wait "Host Slots||HOST SLOTS" 60
+dump
+pass

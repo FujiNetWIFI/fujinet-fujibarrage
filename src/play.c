@@ -170,6 +170,13 @@ enum { FL_NONE, FL_BANNER, FL_DEFENCE };
 static uint8_t fl_kind, fl_lit, def_open;
 static uint16_t turn_at, idle_at;
 
+#ifdef RING_LATE
+/* more than RING_LATE frames behind: no rings, no sparks (src/z80/pt.asm
+ * reads ply_late), the damage's HUD put off to the segment's end */
+uint8_t ply_late;
+#define late ply_late
+static uint8_t hud_owed;
+#endif
 static void hud(void);
 static void flash_frame(void)
 {
@@ -768,6 +775,12 @@ void __fastcall__ c_op(uint8_t o)
         n = rd8();
         if (s != NONE)
             energy[s] = n;
+#ifdef RING_LATE
+        if (late) {
+            hud_owed = 1;
+            break;
+        }
+#endif
         hud();
         break;
     case OP_FALL:
@@ -832,7 +845,13 @@ static void draw(void)
 #elif defined(RING_READY)
     /* (the SMS, the Adam: a blast grows once its last size is on the screen, or
      * every RING_MAX frames; drawn every frame, its cells were always behind) */
+#ifdef RING_LATE
+    /* (the Spectrum: none at all while far behind: the store's rings cost more
+     * than its frames) */
+    if (!late && (RING_READY() || (uint16_t)(frame_count - ring_at) >= RING_MAX)) {
+#else
     if (RING_READY() || (uint16_t)(frame_count - ring_at) >= RING_MAX) {
+#endif
         ring_at = frame_count;
         ply_draw();
     }
@@ -895,6 +914,8 @@ void play_segment(void)
             ;
 #ifdef __H89__
         late = behind > 1;
+#elif defined(RING_LATE)
+        late = behind > RING_LATE;
 #endif
         if (behind > PLY_CATCHUP)
             behind = PLY_CATCHUP;
@@ -902,13 +923,24 @@ void play_segment(void)
 #ifdef H89_STATS
         h89_seg_frames += behind;
 #endif
+#ifdef PLY_STEPS
+        ply_steps(behind);              /* (the Spectrum: the player is FAR, one call a pass) */
+#else
         while (behind--) {
             ply_step();
             if (ply_done)
                 break;
         }
+#endif
         draw();
     }
+#ifdef RING_LATE
+    late = 0;
+    if (hud_owed) {
+        hud_owed = 0;
+        hud();
+    }
+#endif
     ply_end();
 #ifdef H89_STATS
     h89_seg_real += (uint16_t)(frame_count - t0);

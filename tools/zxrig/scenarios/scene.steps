@@ -1,0 +1,7 @@
+; a TEST_SCENE build's scene, recorded (make zxspectrum TEST=1 TEST_SCENE=n
+; TEST_ARG=a): its sound for ZX_SECS seconds (the steps' sleep: 80)
+; timeout 300
+; wav
+boot
+sleep 80
+pass

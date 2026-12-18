@@ -1,0 +1,16 @@
+; M4: what we send held up 10 s from 75 s on (tools/rigs/stallproxy.py) over a
+; shot: the server goes on without our D; we resync and play on
+; timeout 400
+; realtime
+; server tanks=3,order=robin,timer=10
+; proxy stall 75 10
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+key ENTER 0.2
+wait "ANG" 90
+sleep 60
+dump
+wait "ANG" 60
+pass

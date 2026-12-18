@@ -201,6 +201,43 @@ extern uint16_t fld_nd;
 #define RING_READY() (fld_nd <= RING_GATE)
 #endif
 
+#ifdef __SPECTRUM__
+/* the ZX Spectrum on the FujiNet card: the Adam's field, 256x168 (row 0 in
+ * plain attributes, rows 1-20 in NIRVANA+'s 8x2 multicolour) over a 3-row
+ * HUD; the tanks are drawn into the field (src/zxspectrum/) */
+#define FIELD_W 256
+#define FIELD_H 168
+#define TANK_W  7
+#define TANK_H  5
+#define PAR     67              /* pixel aspect, 64ths (a 7 MHz pixel on PAL) */
+#ifndef SCRIPT_BUF
+#define SCRIPT_BUF 1536
+#endif
+#define BANDS   0               /* the tanks are in the bitmap */
+#define FIELD_COLUMNS           /* field_columns: a frame's columns at once */
+#define PLAT_ID   PLAT_ZX_SPECTRUM
+#define PLAT_CAPS CAP_HOLD
+#define ITEMS_ROW 2
+#define PLY_CATCHUP 8
+#define MARK_UP (TANK_H + 7)     /* the turn's arrow, its top: over the barrel */
+#define TXT_ITEMS "I: ITEMS"
+/* a blast is drawn at a new size once the last one is on the screen (the
+ * SMS's: at most RING_GATE cells still to go, or RING_MAX frames on), and
+ * not at all while the client is more than RING_LATE frames behind */
+extern uint16_t fld_nd;
+#ifndef RING_GATE
+#define RING_GATE 4
+#endif
+#ifndef RING_MAX
+#define RING_MAX 12
+#endif
+#ifndef RING_LATE
+#define RING_LATE 12
+#endif
+#define PLY_STEPS               /* ply_steps(n): a pass's steps in one call */
+#define RING_READY() (fld_nd <= RING_GATE)
+#endif
+
 #ifdef __MSDOS__
 /* an IBM PC: CGA's 320x200 in 4 colours (src/msdos/cga) or VGA's and
  * MCGA's 256 (DOS_VGA: src/msdos/vga), the field 320x176 over a 3-row HUD;

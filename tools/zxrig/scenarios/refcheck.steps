@@ -1,0 +1,6 @@
+; tools/zxrig/refcheck.py's run: the TEST tape boots from CONFIG; refcheck.lua
+; drives scene 1 and stops MAME when the shot is over
+; timeout 240
+boot
+sleep 600
+pass

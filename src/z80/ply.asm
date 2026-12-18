@@ -17,11 +17,18 @@
 ; and IY. The records are walked with IX; the C entries keep IX and IY
 ; for zsdcc, and so does each call back into C.
 
+IFDEF PLY_FAR                           ; (the ZX Spectrum: a FAR page of card RAM, src/zxspectrum)
+        SECTION FARP
+ELSE
         SECTION code_user
+ENDIF
 
         INCLUDE "proto.inc"
 
         PUBLIC  _ply_reset, _ply_step, _ply_draw, _ply_end
+IFDEF PLY_FAR
+        PUBLIC  _ply_steps
+ENDIF
         PUBLIC  _ply_pc, _ply_wait, _ply_done
         EXTERN  _script, _seg_len, _st, _c_op, _c_anim, _field_fire, _shake_n
         IFDEF   SCRIPT_VRAM
@@ -72,6 +79,31 @@ _ply_step:
 _ply_draw:
         ld      hl,ply_draw
         jr      centry
+IFDEF PLY_FAR
+; void ply_steps(uint8_t n): n steps, or till it is done (the ZX Spectrum's
+; play_segment, PLY_STEPS: one call to the FAR page for a pass's steps)
+_ply_steps:
+        ld      hl,2
+        add     hl,sp
+        ld      a,(hl)
+        or      a
+        ret     z
+        push    ix
+        push    iy
+pss_l:  push    af
+        call    ply_step
+        pop     af
+        ld      b,a
+        ld      a,(_ply_done)
+        or      a
+        jr      nz,pss_x
+        ld      a,b
+        dec     a
+        jr      nz,pss_l
+pss_x:  pop     iy
+        pop     ix
+        ret
+ENDIF
 _ply_end:
         ld      hl,ply_end
 ; centry: a C entry: IX and IY kept around HL's routine

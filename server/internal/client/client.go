@@ -197,6 +197,12 @@ var Atari2600 = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 60, TankW: 2,
 var Atari2600Pal = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 50, TankW: 2, TankH: 3, Buf: 256,
 	Bands: 0, Slots: project.PlatSlots(proto.PlatAtari2600), Flags: proto.CapHold | proto.CapExact, Plat: proto.PlatAtari2600}
 
+// ZxSpectrum is the ZX Spectrum client's shape: the Adam's field (256x168
+// over a 3-row HUD) in NIRVANA+'s 8x2 multicolour on a 50 Hz PAL machine (a
+// 7 MHz pixel: 67/64 as wide as tall); the tanks are drawn into the field.
+var ZxSpectrum = project.Caps{FieldW: 256, FieldH: 168, Par: 67, Hz: 50, TankW: 7, TankH: 5, Buf: 1536,
+	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatZxSpectrum}
+
 // Hello sits down in room as name, with these capabilities.
 func (c *Client) Hello(room, name string, caps project.Caps, flags byte) error {
 	c.Caps = caps

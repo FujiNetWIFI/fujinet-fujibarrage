@@ -73,17 +73,18 @@ const (
 	PlatCoco3 // the CoCo 3 (GIME)
 	PlatAdam  // the Coleco Adam (TMS9918)
 	PlatAtari5200
-	PlatMsdos     // an IBM PC: CGA (320x200, 4 colours)
-	PlatMsdosVga  // an IBM PC: VGA or MCGA (mode 13h)
-	PlatArcadia   // the Emerson Arcadia 2001 (2637 block graphics)
-	PlatH89       // the Heathkit H89 (the H19 terminal's graphics characters)
-	PlatSms       // the Sega Master System (Mode 4 tiles)
-	PlatNes       // the NES (the FujiNet cartridge: MMC3, CHR-RAM tiles)
-	PlatChannelF  // the Fairchild Channel F (the FujiNet cartridge: VRAM a pixel at a time)
-	PlatAtari7800 // the Atari 7800 (the FujiNet cartridge: a MARIA 160A bitmap)
-	PlatStudio2   // the RCA Studio II (the FujiNet cartridge composes its 1-bit raster)
-	PlatColeco    // the stock ColecoVision (the FujiNet cartridge: TMS9918 Graphics II, 1K of RAM)
-	PlatAtari2600 // the Atari 2600 (the FujiNet cartridge: the playfield from the cart's planes)
+	PlatMsdos      // an IBM PC: CGA (320x200, 4 colours)
+	PlatMsdosVga   // an IBM PC: VGA or MCGA (mode 13h)
+	PlatArcadia    // the Emerson Arcadia 2001 (2637 block graphics)
+	PlatH89        // the Heathkit H89 (the H19 terminal's graphics characters)
+	PlatSms        // the Sega Master System (Mode 4 tiles)
+	PlatNes        // the NES (the FujiNet cartridge: MMC3, CHR-RAM tiles)
+	PlatChannelF   // the Fairchild Channel F (the FujiNet cartridge: VRAM a pixel at a time)
+	PlatAtari7800  // the Atari 7800 (the FujiNet cartridge: a MARIA 160A bitmap)
+	PlatStudio2    // the RCA Studio II (the FujiNet cartridge composes its 1-bit raster)
+	PlatColeco     // the stock ColecoVision (the FujiNet cartridge: TMS9918 Graphics II, 1K of RAM)
+	PlatAtari2600  // the Atari 2600 (the FujiNet cartridge: the playfield from the cart's planes)
+	PlatZxSpectrum // the ZX Spectrum (the FujiNet card: NIRVANA+ 8x2 multicolour, the store in card RAM)
 )
 
 // Client -> server frame types.
@@ -493,7 +494,7 @@ var cdefs = []struct {
 	{"MAX_TALK", MaxTalk},
 	{"HELLO_WATCH", HelloWatch}, {"CAP_HOLD", CapHold}, {"CAP_EXACT", CapExact}, {"PLAT_ATARI", PlatAtari}, {"PLAT_INTV", PlatIntv}, {"PLAT_ASTROCADE", PlatAstrocade},
 	{"PLAT_APPLE2", PlatApple2}, {"PLAT_COCO", PlatCoco}, {"PLAT_COCO3", PlatCoco3}, {"PLAT_ADAM", PlatAdam}, {"PLAT_ATARI5200", PlatAtari5200},
-	{"PLAT_MSDOS", PlatMsdos}, {"PLAT_MSDOS_VGA", PlatMsdosVga}, {"PLAT_ARCADIA", PlatArcadia}, {"PLAT_H89", PlatH89}, {"PLAT_SMS", PlatSms}, {"PLAT_NES", PlatNes}, {"PLAT_CHANNELF", PlatChannelF}, {"PLAT_ATARI7800", PlatAtari7800}, {"PLAT_STUDIO2", PlatStudio2}, {"PLAT_COLECO", PlatColeco}, {"PLAT_ATARI2600", PlatAtari2600},
+	{"PLAT_MSDOS", PlatMsdos}, {"PLAT_MSDOS_VGA", PlatMsdosVga}, {"PLAT_ARCADIA", PlatArcadia}, {"PLAT_H89", PlatH89}, {"PLAT_SMS", PlatSms}, {"PLAT_NES", PlatNes}, {"PLAT_CHANNELF", PlatChannelF}, {"PLAT_ATARI7800", PlatAtari7800}, {"PLAT_STUDIO2", PlatStudio2}, {"PLAT_COLECO", PlatColeco}, {"PLAT_ATARI2600", PlatAtari2600}, {"PLAT_ZX_SPECTRUM", PlatZxSpectrum},
 	{"SC_HELLO", SCHello}, {"SC_ROOMS", SCRooms}, {"SC_ACT", SCAct}, {"SC_DONE", SCDone},
 	{"SC_WANT", SCWant}, {"SC_RESYNC", SCResync}, {"SC_CREDIT", SCCredit}, {"SC_PING", SCPing},
 	{"SC_BYE", SCBye},

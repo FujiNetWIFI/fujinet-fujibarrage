@@ -10,6 +10,10 @@ makes the CoCo's, in z80asm.
 
 --ca65 SEG (anywhere): the same data for ca65 (the NES's src/nes/snd.s), in
 segment SEG.
+--section NAME (anywhere): the z80asm section (default rodata_user; the ZX
+Spectrum's: a FAR page of the card's RAM).
+--clock HZ (anywhere): the tunes' periods for a chip clocked otherwise (HZ
+its period's unit: the ZX Spectrum 128's AY, 1773400 / 16 = 110838).
 
 The units are the chips' own and the same on both: a tone's period P is
 111861 / Hz (the SN76489's N at 3.58 MHz, the AY's period at 1.79 MHz, the
@@ -154,6 +158,13 @@ def tunes(dst, specs):
     print("%s: %d bytes, %d pitches" % (dst, total + 2 * len(per) + 16, len(per)))
 
 
+def section(path, name):
+    """the z80asm text in section NAME"""
+    out = [("        SECTION " + name) if line.strip().startswith("SECTION ") else line
+           for line in open(path).read().splitlines()]
+    open(path, "w").write("\n".join(out) + "\n")
+
+
 def ca65(path, seg):
     """the z80asm text written as ca65's"""
     out = []
@@ -170,7 +181,17 @@ def ca65(path, seg):
 
 
 def main():
+    global CLOCK
     seg = None
+    sec = None
+    if "--section" in sys.argv:
+        i = sys.argv.index("--section")
+        sec = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
+    if "--clock" in sys.argv:
+        i = sys.argv.index("--clock")
+        CLOCK = float(sys.argv[i + 1])
+        del sys.argv[i:i + 2]
     if "--ca65" in sys.argv:
         i = sys.argv.index("--ca65")
         seg = sys.argv[i + 1]
@@ -185,6 +206,8 @@ def main():
         tunes(out, [a.split("=", 1) for a in sys.argv[3:]])
     else:
         sys.exit(__doc__)
+    if sec:
+        section(out, sec)
     if seg:
         ca65(out, seg)
 

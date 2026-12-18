@@ -266,7 +266,7 @@
 #endif
 #endif
 
-#if defined(_COCO_BASIC_) || defined(__MSDOS__)
+#if defined(_COCO_BASIC_) || defined(__MSDOS__) || defined(__SPECTRUM__)
 #define TXT_DEFENCES "SET UP DEFENCES, ENTER: DONE"
 #elif defined(__ADAM__)
 #define TXT_DEFENCES "SET UP DEFENCES, RETURN DONE"   /* (28: the timer at 29) */
@@ -284,6 +284,9 @@
 #define QUIT_HINT "BREAK: LOBBY"
 #define QUIT_ROOMS
 #define BACK_ROOMS                      /* leaving a room: the rooms, not the title */
+#endif
+#ifdef __SPECTRUM__                     /* BREAK on the title: back to CONFIG (in the rooms: the title) */
+#define QUIT_HINT "BREAK: CONFIG"
 #endif
 #ifdef __MSDOS__
 #define QUIT_HINT "ESC: LOBBY"          /* the title: ESC goes back to the lobby (menus.c) */

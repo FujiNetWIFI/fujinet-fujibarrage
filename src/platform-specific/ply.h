@@ -14,6 +14,9 @@ extern uint16_t ply_pc, ply_wait;
 extern uint8_t ply_done;
 void ply_reset(void);
 void ply_step(void);
+#ifdef PLY_STEPS
+void ply_steps(uint8_t n);      /* n steps, or till it is done */
+#endif
 void ply_draw(void);
 void ply_end(void);
 void ops_beams_off(void);

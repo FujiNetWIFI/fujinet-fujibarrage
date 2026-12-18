@@ -1,0 +1,14 @@
+; M0: the engine test (tools/zx/enginetest): the test card, still for 6 s (the
+; pictures tools/zx/enginetest/check.py compares), the FAR call, the free time
+; (T, a 35-T loop's passes), the engine off for a second (O) and on again
+; timeout 180
+boot
+wait "M0 MODEL" 90
+wait "FAR OK" 20
+wait "STILL" 10
+sleep 6
+wait "T0" 10
+sleep 3
+dump
+peek @_et_hist@ 100
+pass

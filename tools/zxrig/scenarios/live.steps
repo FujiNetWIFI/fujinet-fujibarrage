@@ -1,0 +1,19 @@
+; M2: a live round on the private server against the dev bots: dev1's
+; waiting room as host, FIRE starts it, the shop (ENTER: done), the field
+; timeout 300
+; realtime
+; server
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+sleep 1
+key ENTER 0.2
+wait "ANG" 60
+sleep 6
+dump
+peek @_st_band@ 252
+peek @_st@ 24
+sleep 20
+dump
+pass
