@@ -1,0 +1,27 @@
+; the waiting room's settings: S shows them, W turns their pages (FIELD, WALLS,
+; GAME, then FIELD again), S back to the seats
+; timeout 240
+; realtime
+; server
+boot
+wait "WAITING ROOM" 60
+sleep 2
+type "S"
+wait "SETTINGS: FIELD" 20
+sleep 1
+dump
+type "W"
+wait "SETTINGS: WALLS" 10
+sleep 1
+dump
+type "W"
+wait "SETTINGS: GAME" 10
+sleep 1
+dump
+type "W"
+wait "SETTINGS: FIELD" 10
+sleep 1
+type "S"
+wait "FIRE STARTS" 10
+dump
+pass

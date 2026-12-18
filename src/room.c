@@ -170,7 +170,11 @@ void wait_frame(void)
         return;
     }
     if (set_on && set_n) {
-        if (ev_key == 9) {                  /* TAB: the next page */
+        if (ev_key == 9                     /* TAB: the next page */
+#ifdef __SPECTRUM__
+            || ev_key == 'W'                /* (the ZX: no TAB; W stays a letter for the name) */
+#endif
+           ) {
             set_page = set_page < 2 ? set_page + 1 : 0;
             set_sel = 0;
             wait_draw();
