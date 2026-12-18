@@ -1,0 +1,24 @@
+; the shop's list held down and up (the user's "so slow it's not possible to
+; buy what's needed in the time limit", 2026-12-18): every arms level (the
+; full list), A held 2.5 s, then Q 2.5 s. Each PEEK is shop_n, shop_sel,
+; shop_top; tools/zxrig/shoprate.py reads the rate (items a second) from them
+; timeout 300
+; realtime
+; server tanks=3,order=robin,timer=60,arms=4
+boot
+wait "WAITING ROOM" 60
+type " "
+wait "PRICE" 60
+sleep 1
+peek @_shop_n@ 3
+key A 2.5
+peek @_shop_n@ 3
+sleep 1
+peek @_shop_n@ 3
+dump
+key Q 2.5
+peek @_shop_n@ 3
+sleep 1
+peek @_shop_n@ 3
+dump
+pass

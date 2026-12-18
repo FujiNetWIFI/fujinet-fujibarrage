@@ -15,6 +15,12 @@
 ; 2 red, 3 magenta, 4 green, 5 cyan, 6 yellow, 7 white). Ink and paper share
 ; BRIGHT, so a palette's colours are bright or not together.
 ;
+; A text screen runs with the engine off (scr_begin turns it off): every
+; palette here is one colour in all four bands, so every row is plain (5800h,
+; one attribute a cell) and the program has the whole frame. The engine's
+; tables are only written with it on (the field's balloons: scr_put); the
+; title and the field fill them before they turn it on.
+;
 ; C's arguments are on the stack (zsdcc); IX and IY are kept.
 
         SECTION code_user
@@ -22,7 +28,7 @@
         PUBLIC  _scr_init, _scr_begin, _scr_row, _scr_text, _scr_label, _scr_inverse
         PUBLIC  _scr_clear_row, _scr_scroll, _scr_show, _seat_attr, _seat_hue
         PUBLIC  scr_rpal, aget, aput, abuf, pal_of, glyph_at, rowbits, bitof, scr_cell, scr_put
-        EXTERN  asm_NIRVANAP_paintC, asm_NIRVANAP_readC, _font8, _nv_on, _zx_engine
+        EXTERN  asm_NIRVANAP_paintC, asm_NIRVANAP_readC, _font8, _nv_off, _zx_engine
 
         defc    PAL_TEXT = 0
         defc    PAL_SEAT = 5
@@ -101,7 +107,10 @@ cell_ra:
 
 ; aget: abuf = the 4 attributes of row t_row, column C (a plain row's one
 ; four times) (keeps C)
-aget:   ld      a,(t_row)
+aget:   ld      a,(_zx_engine)
+        or      a
+        jr      z,ag_p
+        ld      a,(t_row)
         cp      MC_TOP
         jr      c,ag_p
         cp      MC_END
@@ -126,7 +135,10 @@ ag_p:   call    plain
 
 ; aput: row t_row, column C's attributes = abuf (a plain row: abuf[0])
 ; (keeps C)
-aput:   ld      a,(t_row)
+aput:   ld      a,(_zx_engine)
+        or      a
+        jr      z,ap_p
+        ld      a,(t_row)
         cp      MC_TOP
         jr      c,ap_p
         cp      MC_END
@@ -171,6 +183,9 @@ plain:  ld      a,(t_row)
 ; apal: abuf = the palette at HL as row t_row shows it (a plain row: its
 ; plain attribute in abuf[0])
 apal:   ld      de,abuf
+        ld      a,(_zx_engine)
+        or      a
+        jr      z,apl_p
         ld      a,(t_row)
         cp      MC_TOP
         jr      c,apl_p
@@ -208,14 +223,36 @@ ga_g:   sub     32
         add     hl,de
         ex      de,hl
         pop     hl
-        push    bc
-        ld      b,8
-ga_l:   ld      a,(de)
+        ld      a,(de)              ; (8 lines, unrolled)
         ld      (hl),a
         inc     de
         inc     h
-        djnz    ga_l
-        pop     bc
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
+        inc     de
+        inc     h
+        ld      a,(de)
+        ld      (hl),a
         ret
 
 ; scr_put: character A at row B, column C, attribute E in all its bands
@@ -279,17 +316,24 @@ bo_x:   pop     bc
 
 ; ---- the screen -----------------------------------------------------------------
 
-; void scr_init(void): the display, at start-up: the text's, the engine on
+; void scr_init(void): the display, at start-up: the text's
 _scr_init:
-        call    _scr_begin
+        jp      _scr_begin
+
+; void scr_begin(void): every row clear, its palette TEXT; the engine off
+; (black while the bitmap clears: the attributes the engine left are the
+; last band of each cell)
+_scr_begin:
         ld      a,(_zx_engine)
         or      a
-        ret     nz
-        jp      _nv_on
-
-; void scr_begin(void): every row clear, its palette TEXT
-_scr_begin:
-        ld      a,BORDER
+        jr      z,sb_off
+        call    _nv_off
+        ld      hl,$5800
+        ld      de,$5801
+        ld      bc,767
+        ld      (hl),0
+        ldir
+sb_off: ld      a,BORDER
         out     ($FE),a
         ld      hl,$4000
         ld      de,$4001
@@ -316,7 +360,18 @@ sb_r:   push    af
 row_paint:
         call    pal_of
         call    apal
-        ld      c,0
+        ld      a,(_zx_engine)
+        or      a
+        jr      nz,rp_nv
+        ld      c,0             ; (the engine off: the row's 32 at 5800h)
+        call    plain
+        ld      a,(abuf)
+        ld      b,32
+rp_f:   ld      (hl),a
+        inc     hl
+        djnz    rp_f
+        ret
+rp_nv:  ld      c,0
 rp_l:   call    aput
         inc     c
         ld      a,c
@@ -377,6 +432,9 @@ st_e:   ld      (t_lab),a
         ld      a,(hl)
         call    pal_of
         ld      (t_pal),hl
+        ld      a,(_zx_engine)
+        or      a
+        jp      z,st_fast
 st_ch:  ld      a,(t_col)
         cp      32
         ret     nc
@@ -424,6 +482,92 @@ st_ch:  ld      a,(t_col)
         ld      hl,t_col
         inc     (hl)
         jr      st_ch
+
+; st_fast: scr_text with the engine off (every row plain): the bitmap's and
+; 5800h's pointers stepped a letter at a time; the row's wrote and inv bits
+; for the letters' columns after
+st_fast:
+        ld      a,(t_col)
+        ld      (t_c0),a
+        ld      de,4
+        add     hl,de
+        ld      a,(hl)          ; the palette's plain attribute
+        ld      (t_a),a
+        ld      b,a
+        and     7
+        cp      7
+        ld      a,b
+        jr      nz,sf_y
+        dec     a               ; (a label's letters: yellow where the ink is white)
+sf_y:   ld      (t_ay),a
+        ld      a,(t_col)
+        cp      32
+        ret     nc
+        ld      c,a
+        call    scr_cell
+        ld      (t_bm),hl
+        call    plain
+        ld      (t_at),hl
+sf_ch:  ld      a,(t_col)
+        cp      32
+        jr      nc,sf_end
+        ld      hl,(t_s)
+        ld      a,(hl)
+        or      a
+        jr      z,sf_end
+        inc     hl
+        ld      (t_s),hl
+        ld      b,a
+        ld      a,(t_lab)
+        or      b
+        ld      c,a             ; (bit 7: a label's)
+        and     $7F
+        ld      hl,(t_bm)
+        call    glyph_at        ; (keeps BC)
+        ld      hl,t_bm         ; (the next cell: the same third, the next byte)
+        inc     (hl)
+        ld      hl,(t_at)
+        ld      a,(t_a)
+        bit     7,c
+        jr      z,sf_a
+        ld      a,(t_ay)
+sf_a:   ld      (hl),a
+        inc     hl
+        ld      (t_at),hl
+        ld      hl,t_col
+        inc     (hl)
+        jr      sf_ch
+sf_end: ld      a,(t_c0)        ; columns c0 .. col-1: written, not inverse
+        ld      c,a
+        ld      a,(t_col)
+        sub     c
+        ret     z
+        ret     c
+        ld      d,a             ; (the count)
+        ld      a,(t_row)
+        push    de
+        ld      de,wrote
+        call    rowbits
+        call    bitof           ; (A the first column's bit, HL its byte)
+        pop     de
+        ld      e,a
+sf_b:   ld      a,(hl)
+        or      e
+        ld      (hl),a
+        push    hl
+        ld      bc,inv-wrote
+        add     hl,bc
+        ld      a,e
+        cpl
+        and     (hl)
+        ld      (hl),a
+        pop     hl
+        rrc     e               ; the next column's bit (past bit 0: the next byte)
+        jr      nc,sf_n
+        inc     hl
+sf_n:   dec     d
+        jr      nz,sf_b
+        ret
 
 ; yellow: abuf's white inks (7) yellow (6)
 yellow: ld      hl,abuf
@@ -616,7 +760,72 @@ ss_go:  ld      (s_to),de       ; (E from, D to)
         ex      de,hl
         ld      bc,4
         ldir
-        ld      c,0             ; each cell: its 8 lines, its attributes
+        ld      a,(_zx_engine)
+        or      a
+        jr      nz,ss_nv
+        ld      a,(s_to)        ; the engine off: the row's bitmap lines, 32 bytes
+        ld      c,0             ; each (unrolled), then its 32 attributes
+        call    cell_ra
+        push    hl
+        ld      a,(s_to+1)
+        call    cell_ra
+        ex      de,hl
+        pop     hl
+        ld      b,7             ; (lines 0-6: every glyph's line 7 is blank, and only
+ssf_l:  push    hl              ;  glyphs are drawn on a text screen)
+        push    de
+        ld      c,$FF           ; (LDI counts BC down: B stays the lines')
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        ldi
+        pop     de
+        pop     hl
+        inc     h
+        inc     d
+        djnz    ssf_l
+        ld      a,(s_to)
+        ld      (t_row),a
+        ld      c,0
+        call    plain
+        push    hl
+        ld      a,(s_to+1)
+        ld      (t_row),a
+        call    plain
+        ex      de,hl
+        pop     hl
+        ld      bc,32
+        ldir
+        jr      ss_nx
+ss_nv:  ld      c,0             ; each cell: its 8 lines, its attributes
 ss_c:   ld      a,(s_to)
         call    cell_ra
         push    hl
@@ -640,7 +849,7 @@ ss_8:   ld      a,(hl)
         ld      a,c
         cp      32
         jr      c,ss_c
-        ld      hl,s_i
+ss_nx:  ld      hl,s_i
         inc     (hl)
         ld      a,(t_n)
         cp      (hl)
@@ -668,3 +877,8 @@ t_lab:          defs    1
 s_row:          defs    1
 s_i:            defs    1
 s_to:           defs    2               ; from, to
+t_c0:           defs    1               ; (st_fast: the first column, the attributes, the pointers)
+t_a:            defs    1
+t_ay:           defs    1
+t_bm:           defs    2
+t_at:           defs    2

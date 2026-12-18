@@ -32,6 +32,10 @@ void scr_inverse(uint8_t row, uint8_t col, uint8_t n);  /* highlight n cells */
 void scr_clear_row(uint8_t row);
 void scr_scroll(uint8_t row, uint8_t n, uint8_t up);    /* rows row..row+n-1 move a row */
 void scr_show(void);                            /* on, from the next frame */
+#ifdef __SPECTRUM__
+#define SCR_RECOLOUR 1  /* scr_row recolours a row's letters where they are: a list's
+                           cursor move recolours two rows instead of drawing them */
+#endif
 #if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
 /* Text in colour (TODO 2026-11-23): a label's characters have bit 7 set
  * and are drawn in the row's label ink (labels yellow or the nearest,

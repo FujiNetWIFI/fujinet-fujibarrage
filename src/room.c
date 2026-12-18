@@ -256,6 +256,15 @@ static void shop_line(uint8_t i)
     scr_text(SHOP_TOP + i - shop_top, 0, ln);
 }
 
+#ifdef SCR_RECOLOUR
+/* list entry i's row (if it is shown) in palette pal, its letters kept */
+static void shop_mark(uint8_t i, uint8_t pal)
+{
+    if (i >= shop_top && i < shop_top + SHOP_ROWS)
+        scr_row(SHOP_TOP + i - shop_top, pal);
+}
+#endif
+
 /* the cash, the clock; a row whose stock changed */
 void shop_state(void)
 {
@@ -321,11 +330,21 @@ void shop_frame(void)
             it = shop_sel < shop_top;
             shop_top = it ? shop_sel : shop_sel - SHOP_ROWS + 1;
             scr_scroll(SHOP_TOP, SHOP_ROWS, !it);
+#ifdef SCR_RECOLOUR
+            shop_mark(old, PAL_TEXT);   /* (it moved a row with the rest) */
+            shop_line(shop_sel);        /* the row the scroll left: drawn */
+#else
             shop_line(old);
             shop_line(shop_sel);
+#endif
         } else {
+#ifdef SCR_RECOLOUR
+            shop_mark(old, PAL_TEXT);
+            shop_mark(shop_sel, PAL_HILITE);
+#else
             shop_line(old);
             shop_line(shop_sel);
+#endif
         }
     }
     args[0] = it = shop_ids[shop_sel];
