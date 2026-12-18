@@ -48,7 +48,7 @@ uint8_t fld_flush1(void);       /* a dirty cell drawn: 0 none (render.asm) */
 extern uint8_t fld_live;        /* the field is shown (src/tms9918/fld.asm) */
 extern uint8_t ply_late;        /* play.c: the player is far behind */
 void zx_idle(void);             /* render.asm: a cell drawn, if one waits */
-void zx_frame(void);            /* field.asm: a frame's field work */
+void zx_frame(void);            /* render.asm: a frame's field work, if any (field.asm's) */
 void zx_sparks(void);           /* render.asm: the sparks on the screen */
 void snd_frame(void);           /* ay.asm: the sound's frame */
 uint8_t zx_snd_detect(void);    /* ay.asm: 1 if there's an AY */
@@ -108,6 +108,9 @@ static void stack_paint(void)
 
 void plat_init(void)
 {
+#ifdef ZX_STATS
+    zs_ph = 0;                          /* (the interrupt counts by it: src/zxspectrum/stats.asm) */
+#endif
     boot_pages();
     stack_paint();
     zx_kind = zx_model();
@@ -186,13 +189,25 @@ void frame_wait(void)
         return;
     }
     skipped = 0;
+    ZS_PH(ZS_WAIT);
     while (*(volatile uint16_t *)&frame_count == seen)
         zx_idle();              /* the field's changed cells, meanwhile */
     gfx_fast = d == 0;          /* we waited: the frame is ours */
     ++seen;
     tf_seen = vbi_ticks;
+    ZS_PH(ZS_FRAME);
     zx_frame();
     zx_sparks();
+    ZS_PH(ZS_OTHER);
+}
+
+/* a frame's tick (menus.c's, resident here: every pass of every screen
+ * calls it, and a FAR call costs a page out and back) */
+void tick(void)
+{
+    frame_wait();
+    input_poll();
+    input_take();
 }
 
 /* the scripts' clock (play_segment waits on it): the field drawn meanwhile,
@@ -201,13 +216,16 @@ uint8_t vbi_now(void)
 {
     uint8_t i;
     if (vbi_ticks != tf_seen) {
+        ZS_SAVE
         tf_seen = vbi_ticks;
         gfx_fast = 0;
+        ZS_PH(ZS_FRAME);
         zx_frame();
         zx_sparks();
         if (fld_live)           /* some cells however late (a blast's) */
             for (i = ply_late ? RENDER_LATE : RENDER_MIN; i && fld_flush1(); --i)
                 ;
+        ZS_BACK;
     } else
         zx_idle();
     return vbi_ticks;

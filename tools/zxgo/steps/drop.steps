@@ -1,0 +1,6 @@
+; our first frame lost (EXTRA: tools/rigs/dropproxy.py 9914 9913, ROOM on 9914): HELLO again, in
+model 48k
+boot
+wait "WAITING ROOM" 90
+text
+pass

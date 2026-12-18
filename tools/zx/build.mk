@@ -5,6 +5,7 @@
 #
 #   make -f tools/zx/build.mk              r2r/zxspectrum/barrage.tap
 #   ... TEST=1                             with the offline test scenes
+#   ... STATS=1                            counters for tools/zxgo (build/zxspectrum-stats)
 #   ... TEST_SCENE=n TEST_ARG=a            a scene built in
 #   ... VIDEO_CARD=1                       a test card on the screen
 #   ... XFLAGS=-D...                       more flags
@@ -21,13 +22,17 @@
 # zsdcc's -SO3 peephole has miscompiled code here (the Adam's, FujiBlast's).
 
 ZCC := zcc
-# (a TEST build has its own: the release's tape stays)
-B := build/zxspectrum$(if $(filter 1,$(TEST)),-test)
-R := r2r/zxspectrum$(if $(filter 1,$(TEST)),-test)
+# (a TEST build has its own: the release's tape stays; so has a STATS=1
+# build: the release with counters for the Go desktop's probe, tools/zxgo)
+SFX := $(if $(filter 1,$(TEST)),-test)$(if $(filter 1,$(STATS)),-stats)
+B := build/zxspectrum$(SFX)
+R := r2r/zxspectrum$(SFX)
 G := gen/zxspectrum
 FNLIB := build/fnlib-zx
 
-ORG := 0x6000
+# (a STATS=1 build starts 512 bytes lower: its counters' code and the stack
+# keep the release's room; its counters sit at 5D00h, src/zxspectrum/stats.asm)
+ORG := $(if $(filter 1,$(STATS)),0x5E00,0x6000)
 ENGINE := 0xDC03
 
 TARGET := +zx
@@ -35,9 +40,14 @@ CFLAGS := $(TARGET) -compiler=sdcc -SO2 -DUSING_FUJINET_LIB=1 -DONE_PROGRAM \
 	-Isrc -Isrc/platform-specific -Isrc/test -Igen -I$(G) -Isrc/zxspectrum -Isrc/z80 \
 	-I$(FNLIB)/include
 ASFLAGS := -Ca-Isrc/z80 -Ca-Isrc -Ca-DFLD_SH_HI=0x20 -Ca-DFLD_PAGED -Ca-DFLD_PG0=0xD8 \
-	-Ca-DFLD_BLOCKS -Ca-DFLD_FASTMARK -Ca-DFLD_FASTROWS -Ca-DPLY_FAR -Ca-DPT_SPRITES -Ca-DPT_LATE
+	-Ca-DFLD_BLOCKS -Ca-DFLD_FASTMARK -Ca-DFLD_FASTROWS -Ca-DPLY_FAR -Ca-DPT_SPRITES -Ca-DPT_LATE \
+	-Ca-DPLY_ANY
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_SCENES -DNO_APPKEYS $(TESTX)
+endif
+ifeq ($(STATS),1)
+  CFLAGS += -DZX_STATS -DH89_STATS
+  ASFLAGS += -Ca-DZX_STATS
 endif
 ifneq ($(TEST_SCENE),)
   CFLAGS += -DTEST_SCENE=$(TEST_SCENE) -DTEST_ARG=$(or $(TEST_ARG),0)
@@ -59,7 +69,7 @@ HDRS := $(wildcard src/*.h src/platform-specific/*.h src/zxspectrum/*.h) gen/con
 # RAM page. The player (src/z80, PLY_FAR) is assembler: its callers (play.c)
 # are compiled to call stubs named zNAME.
 FAR_A_SRC := src/menus.c
-FAR_A_FNS := message name_entry pressed room_list tick title scr_picture
+FAR_A_FNS := message name_entry pressed room_list title scr_picture
 FAR_B_SRC := src/room.c
 FAR_B_FNS := results_enter results_frame shop_enter shop_frame shop_state wait_enter wait_frame wait_state
 FAR_C_SRC := src/cat.c src/appkey.c
@@ -69,7 +79,7 @@ PLY_FNS := ply_reset ply_step ply_steps ply_draw ply_end trk_fall trk_stop ops_b
 FAR_D_SRC := src/test.c
 FAR_D_FNS := test_check
 FAR_F_FNS := field_init field_loading field_open field_off field_column field_columns field_plot \
-	field_get field_swap field_span field_ellipse field_tank field_colours zx_frame \
+	field_get field_swap field_span field_ellipse field_tank field_colours zx_frame_body \
 	field_name field_status field_status_hi field_status_clear field_balloon field_flash field_fire
 FAR_PAGES := FARA,FARB,FARC,FARP,FARD,FARF,FART,FARS
 farstub = $(foreach f,$(2),-D$(f)=$(f)_far) --codeseg=$(1)
@@ -82,11 +92,11 @@ $(B)/src/play.o: FARFLAGS = $(foreach f,$(PLY_FNS),-D$(f)=z$(f))
 SRC := src/main.c src/net.c src/play.c $(FAR_A_SRC) $(FAR_B_SRC) $(FAR_C_SRC) $(FAR_D_SRC) \
 	$(G)/farstub.asm $(G)/nirvana.asm \
 	src/zxspectrum/isr.asm src/zxspectrum/zxboot.asm src/zxspectrum/ay.asm src/zxspectrum/slot.asm \
-	src/zxspectrum/plat.c src/zxspectrum/input.c src/zxspectrum/nstrans.c \
+	src/zxspectrum/plat.c src/zxspectrum/input.c src/zxspectrum/nstrans.c src/zxspectrum/nsta.asm \
 	src/zxspectrum/keys.asm src/zxspectrum/scr.asm $(G)/font.asm \
 	src/zxspectrum/render.asm src/zxspectrum/field.asm $(G)/look.asm src/zxspectrum/title.asm \
 	src/tms9918/fld.asm src/z80/ply.asm src/z80/trk.asm src/z80/ops.asm src/z80/pt.asm \
-	src/sound/snd.asm $(G)/sfx.asm $(G)/tunes.asm
+	src/sound/snd.asm $(G)/sfx.asm $(G)/tunes.asm $(if $(filter 1,$(STATS)),src/zxspectrum/stats.asm)
 OBJ := $(patsubst %,$(B)/%.o,$(basename $(SRC)))
 
 # the flags in build/zxspectrum/barrage.flags, rewritten when they change

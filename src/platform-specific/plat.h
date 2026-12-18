@@ -38,4 +38,31 @@ uint8_t vbi_now(void);
 extern volatile uint8_t vbi_count;  /* +1 each display frame (the script's clock) */
 #endif
 
+/* A ZX Spectrum STATS=1 build (tools/zx/build.mk): what the main program is
+ * doing, for the frame interrupt's histogram (src/zxspectrum/stats.asm, read
+ * by tools/zxgo/zxprobe). Nothing in any other build. */
+#ifdef ZX_STATS
+extern uint8_t zs_ph;
+#define ZS_PH(n) (zs_ph = (n))
+#define ZS_SAVE  uint8_t zs_was = zs_ph;   /* (its own ";": a declaration) */
+#define ZS_BACK  (zs_ph = zs_was)
+#else
+#define ZS_PH(n)
+#define ZS_SAVE
+#define ZS_BACK
+#endif
+#define ZS_OTHER   0
+#define ZS_WAIT    1                /* waiting for a frame, nothing to draw */
+#define ZS_RENDER  2                /* the field's cells */
+#define ZS_PLAYER  3                /* the script's steps and rings */
+#define ZS_NET     4                /* the card's mailbox */
+#define ZS_FRAME   5                /* a frame's field work: the fire, the tanks, the sparks */
+#define ZS_HUD     6
+#define ZS_TERRAIN 7                /* a TERRAIN's columns into the store */
+#define ZS_DECODE  8                /* the frames that came: COBS, sums, the state's patches */
+#define ZS_STATE   9                /* a new state on the field: the tanks, the turn */
+#define ZS_AIM     10               /* play_frame: the input, the aim, the turn's marks */
+#define ZS_ROOM    11               /* the main loop's own */
+#define ZS_N       12
+
 #endif

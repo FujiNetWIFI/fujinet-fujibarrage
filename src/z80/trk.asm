@@ -103,6 +103,9 @@ trk_reset:
         ldir
         xor     a
         ld      (tfall),a
+IFDEF PLY_ANY
+        ld      (tany),a
+ENDIF
         ret
 
 ; trk_stop: the track in slot A ends now
@@ -148,12 +151,22 @@ trk_load:
 tl_1:   ld      bc,12
         ldir
         ld      (ix+T_ON),1
+IFDEF PLY_ANY
+        ld      a,1
+        ld      (tany),a        ; (a track may be live: trk_step walks the slots)
+ENDIF
         jp      on
 
 ; trk_step: every live track one step
 trk_step:
         xor     a
         ld      (tfall),a
+IFDEF PLY_ANY                           ; (no track live since the last walk found none: no walk)
+        ld      hl,tany
+        or      (hl)
+        ret     z
+        ld      (hl),0          ; (set again by each one still live)
+ENDIF
         ld      ix,tracks+(N-1)*T_SIZE
         ld      a,N
         ld      (tslot),a
@@ -168,7 +181,12 @@ ts_t:   ld      a,(ix+T_ON)
         jr      nz,ts_go
         ld      (ix+T_ON),0
         jp      ts_n
-ts_go:  dec     hl
+ts_go:
+IFDEF PLY_ANY
+        ld      a,1
+        ld      (tany),a
+ENDIF
+        dec     hl
         ld      (ix+T_N),l
         ld      (ix+T_N+1),h
         ld      a,(ix+T_X)      ; X += VX
@@ -309,4 +327,7 @@ on_draw:
         SECTION bss_user
 tfall:  defs    1
 tslot:  defs    1
+IFDEF PLY_ANY
+tany:   defs    1               ; a track may be live (the ZX Spectrum's: trk_step skips the walk)
+ENDIF
 tracks: defs    N * T_SIZE

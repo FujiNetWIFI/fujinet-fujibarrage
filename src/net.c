@@ -269,6 +269,7 @@ static uint8_t frame(uint8_t n)
             field_loading();            /* (over a text screen: blank it) */
         }
         x = LE16(p + 3);
+        ZS_PH(ZS_TERRAIN);
 #ifdef FIELD_COLUMNS
         {   /* the frame's columns at once: a byte's columns written together */
             uint16_t x0 = x;
@@ -282,6 +283,7 @@ static uint8_t frame(uint8_t n)
             i += entry_len(nst_buf + i);
         }
 #endif
+        ZS_PH(ZS_DECODE);
         if (p[2] & G_LAST)
             net_tv = p[1];
         net_terrain = 1;
@@ -328,6 +330,7 @@ uint8_t net_poll(void)
         --resync_hold;
     else if (resync_owed)
         resync();
+    ZS_PH(ZS_DECODE);
     while ((n = nst_frame()) != 0) {
         quiet = q_ping = q_ask = 0;
         d_owed = 0;
@@ -344,6 +347,7 @@ uint8_t net_poll(void)
             break;                      /* a script or a hold: nothing comes after it */
         }
     }
+    ZS_PH(ZS_ROOM);
     if ((uint8_t)(nst_taken - credited) >= 48)
         send_credit();
     if (nst_garbled()) {

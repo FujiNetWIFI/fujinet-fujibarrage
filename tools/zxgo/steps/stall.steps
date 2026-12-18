@@ -1,0 +1,16 @@
+; what we send held up 10 s from 75 s on (EXTRA: tools/rigs/stallproxy.py 9914 9913 75 10,
+; ROOM on 9914, DEVSET tanks=3,order=robin,timer=10) over a shot: the server goes on
+; without our D; we resync and play on
+model 48k
+boot
+wait "WAITING ROOM" 60
+key SPACE 0.15
+wait "PRICE" 60
+key ENTER 0.2
+wait "ANG" 90
+sleep 80
+text
+play 40
+wait "ANG" 60
+text
+pass

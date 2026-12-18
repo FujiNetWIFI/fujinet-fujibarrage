@@ -1,0 +1,7 @@
+; ten minutes of autoplayed games (zxprobe.sh's DEVSET), for the lag numbers
+model 48k
+boot
+wait "WAITING ROOM" 60
+play 600
+text
+pass

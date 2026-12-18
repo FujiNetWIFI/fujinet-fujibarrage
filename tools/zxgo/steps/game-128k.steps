@@ -1,0 +1,7 @@
+; a whole game (zxprobe.sh's DEVSET: 10 tanks, 2 rounds, Deadeye bots), autoplayed
+model 128k
+boot
+wait "WAITING ROOM" 60
+play 480
+text
+pass

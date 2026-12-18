@@ -23,6 +23,9 @@ IFDEF PT_SPRITES                        ; (the SMS: the sparks are sprites, src/
 ENDIF
         EXTERN  _tk, _fld_get, _fld_plot, _fld_swap, fld_w, fld_h, fld_mid
         EXTERN  _fx, _fy, _fv, _fold
+IFDEF PT_LATE
+        EXTERN  _ply_late
+ENDIF
 
         defc    NP = 16
         defc    PX_SKY = 1
@@ -73,6 +76,11 @@ par:    defb    16, 0, 1, 0, 2, 1, 0, 0, 14     ; rays
 
 ; void field_sparks(uint16_t a)
 _field_sparks:
+IFDEF PT_LATE                           ; (none while the client is far behind: pt_step clears them)
+        ld      a,(_ply_late)
+        or      a
+        ret     nz
+ENDIF
         ld      hl,2
         add     hl,sp
         ld      b,(hl)          ; the seat
@@ -196,6 +204,9 @@ sp_g:   call    kpar
         and     7
         add     a,(iy+P_LIFE)
         ld      (ix+SP_LIFE),a
+IFDEF PT_LATE
+        ld      (pany),a        ; (some may be alive: pt_clear has work)
+ENDIF
         ld      (ix+SP_SH),0
         ld      hl,pi
         inc     (hl)
@@ -225,14 +236,20 @@ v16:    ld      l,a
 
 pt_step:
 IFDEF PT_LATE                           ; (the ZX Spectrum: none while the client is far behind)
-        EXTERN  _ply_late
         ld      a,(_ply_late)
         or      a
         jr      z,ps_go
-        call    pt_clear
+        ld      a,(pany)        ; (a walk over the slots only if some may be alive)
+        or      a
+        call    nz,pt_clear
         xor     a
         ret
-ps_go:
+ps_go:  ld      a,(pany)        ; (none made since none were live: no walk)
+        or      a
+        jr      nz,ps_walk
+        ld      (plive),a
+        ret
+ps_walk:
 ENDIF
         xor     a
         ld      (plive),a
@@ -291,6 +308,11 @@ st_n:   ld      de,-SP_SIZE
         dec     (hl)
         jp      nz,st_p
         ld      a,(plive)
+IFDEF PT_LATE
+        or      a               ; (none live now: the walks stop till more are made)
+        ret     nz
+        ld      (pany),a
+ENDIF
         ret
 
 ; move: spark IX a frame on (x += vx, sign-extended)
@@ -347,6 +369,11 @@ ENDIF
         jp      _fld_swap
 
 pt_clear:
+IFDEF PT_LATE
+        xor     a
+        ld      (pany),a
+        ld      (plive),a       ; (render.asm's zx_sparks: nothing to show)
+ENDIF
         ld      ix,sparks_+(NP-1)*SP_SIZE
         ld      a,NP
         ld      (pcnt),a
@@ -371,6 +398,9 @@ pd:     defs    1
 pi:     defs    1
 pseed:  defs    1
 plive:  defs    1
+IFDEF PT_LATE
+pany:   defs    1               ; sparks were made since the last pt_clear
+ENDIF
 pcnt:   defs    1
 pkind:  defs    1
 sparks_: defs   NP * SP_SIZE

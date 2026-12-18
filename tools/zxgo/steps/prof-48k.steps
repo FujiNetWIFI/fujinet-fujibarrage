@@ -1,0 +1,8 @@
+; a cycle profile (the debugger's trace ring) of two minutes of a game
+model 48k
+boot
+wait "WAITING ROOM" 60
+play 20
+profile 200
+text
+pass

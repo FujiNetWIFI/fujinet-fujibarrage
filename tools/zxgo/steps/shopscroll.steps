@@ -1,0 +1,20 @@
+; the shop's list held down then up (zxprobe.sh DEVSET=tanks=3,order=robin,timer=60,arms=4):
+; A held 2.5 s, then Q 2.5 s; each PEEK is shop_n, shop_sel, shop_top (tools/zxgo/shoprate.py)
+model 48k
+boot
+wait "WAITING ROOM" 60
+key SPACE 0.15
+wait "PRICE" 60
+sleep 1
+peek _shop_n 3
+key A 2.5
+peek _shop_n 3
+sleep 1
+peek _shop_n 3
+text
+key Q 2.5
+peek _shop_n 3
+sleep 1
+peek _shop_n 3
+text
+pass

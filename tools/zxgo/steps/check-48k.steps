@@ -1,0 +1,8 @@
+; four minutes of play with the 64K and the store dumped every 8 s (blockcheck.py)
+model 48k
+boot
+wait "WAITING ROOM" 60
+dumps 240 8
+shot end
+text
+pass

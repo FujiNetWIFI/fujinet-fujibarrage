@@ -1,0 +1,15 @@
+; one byte of the server's flipped 70 s on (EXTRA: tools/rigs/garbleproxy.py 9914 9913 70,
+; ROOM on 9914, DEVSET tanks=3,order=robin,timer=10): a bad frame, RESYNC, on
+model 48k
+boot
+wait "WAITING ROOM" 60
+key SPACE 0.15
+wait "PRICE" 60
+key ENTER 0.2
+wait "ANG" 90
+sleep 70
+text
+play 40
+wait "ANG" 60
+text
+pass

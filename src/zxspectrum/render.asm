@@ -28,12 +28,15 @@
 
         SECTION code_user
 
-        PUBLIC  _fld_flush1, _zx_idle, _st_band, _fire_ph, _st_stars, rd_open
-        PUBLIC  rd_row0, mkattr, ovl_bits, _zx_fx_frame
+        PUBLIC  _fld_flush1, _zx_idle, _zx_frame, _st_band, _fire_ph, _st_stars, rd_open
+        PUBLIC  rd_row0, mkattr, ovl_bits, _zx_fx_frame, ovl_sel
         PUBLIC  ovl, ovl_n, td, _flash_n, _shake_n, fx_border, _zx_sparks, sk_n
-        EXTERN  sparks_
+        EXTERN  sparks_, plive, tanks_dirty, fire_on, _zx_frame_body
         EXTERN  _fld_dirty, _fld_rowd, _fld_nd, _fld_live, _zx_slot2
         EXTERN  zl_starb, zl_fire, attribs, deltas
+IFDEF ZX_STATS
+        EXTERN  _zs_ph, _zs_cells
+ENDIF
 
         defc    FROWS = 21
         defc    PG0 = $D8               ; (fld.asm's FLD_PG0)
@@ -58,11 +61,36 @@ _fld_flush1:
         ret     z
         push    ix
         push    iy
+IFDEF ZX_STATS
+        ld      a,(_zs_ph)
+        push    af
+        ld      a,2             ; ZS_RENDER
+        ld      (_zs_ph),a
+        ld      hl,(_zs_cells)
+        inc     hl
+        ld      (_zs_cells),hl
         call    next
+        pop     af
+        ld      (_zs_ph),a
+ELSE
+        call    next
+ENDIF
         pop     iy
         pop     ix
         ld      l,1
         ret
+
+; void zx_frame(void): a frame's field work (field.asm's zx_frame_body, in its
+; FAR page), only when there is some: tanks to place again, a fire burning
+_zx_frame:
+        ld      a,(_fld_live)
+        or      a
+        ret     z
+        ld      a,(tanks_dirty)
+        ld      hl,fire_on
+        or      (hl)
+        ret     z
+        jp      _zx_frame_body
 
 ; void zx_idle(void): waiting for a frame: a dirty cell of the field drawn
 _zx_idle:
@@ -318,18 +346,25 @@ bk_rd:  ld      a,(hl)          ; D
         inc     de
         inc     l
         djnz    bk_rd
-        ; the tanks' bits (only where the cell has one)
+        ; the tanks' bits (only where the cell has one: there ovl_bits writes
+        ; each of its lines; elsewhere b_t reads 0, cleared only after a tank's)
+        ld      a,$FF
+        ld      (b_seat),a      ; (none yet)
+        ld      a,(rc_flag)
+        and     CF_TANK
+        jr      nz,bk_tk
+        ld      a,(bt_set)
+        or      a
+        jr      z,bk_cls
+        xor     a
+        ld      (bt_set),a
         ld      hl,b_t
         ld      b,8
-        xor     a
 bk_tz:  ld      (hl),a
         inc     hl
         djnz    bk_tz
-        dec     a
-        ld      (b_seat),a      ; (FFh: none yet)
-        ld      a,(rc_flag)
-        and     CF_TANK
-        jr      z,bk_cls
+        jr      bk_cls
+bk_tk:  ld      (bt_set),a
         ld      ix,b_t
         ld      a,(rc_r)        ; the first line: 8r + l0
         add     a,a
@@ -360,9 +395,32 @@ bk_tn:  inc     ix
         pop     af
         dec     a
         jr      nz,bk_tl
-bk_cls: ; ORs and ANDs over its lines
-        ld      ix,b_d
+bk_cls: ; ORs and ANDs over its lines (two: straight through)
         ld      a,(rc_n)
+        cp      2
+        jr      nz,bk_cl8
+        ld      a,(b_d)
+        ld      c,a             ; D or
+        ld      l,a             ; D and
+        ld      a,(b_d+1)
+        ld      b,a
+        or      c
+        ld      c,a
+        ld      a,b
+        and     l
+        ld      l,a
+        ld      a,(b_f)
+        ld      d,a
+        ld      a,(b_f+1)
+        or      d
+        ld      d,a             ; F or
+        ld      a,(b_t)
+        ld      e,a
+        ld      a,(b_t+1)
+        or      e
+        ld      e,a             ; T or
+        jr      bk_cle
+bk_cl8: ld      ix,b_d
         ld      b,a
         xor     a
         ld      c,a             ; D or
@@ -384,7 +442,7 @@ bk_or:  ld      a,(ix+0)
         ld      e,a
         inc     ix
         djnz    bk_or
-        ld      a,l
+bk_cle: ld      a,l
         ld      (b_dand),a
         ld      a,e
         or      a
@@ -404,13 +462,11 @@ bk_or:  ld      a,(ix+0)
         ld      a,(b_amix)
         jp      put
 bk_dirt:
-        call    pat_zero
         ld      a,(b_adirt)
-        jp      put
-bk_sky: call    pat_zero
-        ld      a,(_st_stars)
+        jp      put0
+bk_sky: ld      a,(_st_stars)
         or      a
-        jr      z,bk_sk1
+        jr      z,bk_sk0
         ; the stars: line y's byte in column c is zl_starb[(37y + 11 + c) & 255]
         ld      a,(rc_r)
         add     a,a
@@ -450,6 +506,8 @@ bk_st:  push    bc
         jr      nz,bk_st
 bk_sk1: ld      a,(b_asky)
         jp      put
+bk_sk0: ld      a,(b_asky)
+        jp      put0
 
 ; a tank: its pixels, the seat's hue on the rest's majority
 bk_tank:
@@ -650,14 +708,23 @@ pat_from:
         ld      bc,8
         ldir
         ret
-pat_zero:
-        ld      hl,b_p
-        ld      b,8
+
+; put0: no pixels (the block all one colour) on the screen, attribute A
+put0:   ld      (b_attr),a
+        ld      a,(rc_l0)
+        ld      b,a
+        ld      a,(rc_bh)
+        or      b
+        ld      h,a
+        ld      a,(rc_bl)
+        ld      l,a
+        ld      a,(rc_n)
+        ld      b,a
         xor     a
-pz_l:   ld      (hl),a
-        inc     hl
-        djnz    pz_l
-        ret
+p0_l:   ld      (hl),a
+        inc     h
+        djnz    p0_l
+        jr      pt_at
 
 ; put: the pattern's lines on the screen, attribute A
 put:    ld      (b_attr),a
@@ -676,7 +743,7 @@ pt_l:   ld      a,(de)
         inc     de
         inc     h
         djnz    pt_l
-        ld      a,(rc_r)
+pt_at:  ld      a,(rc_r)
         or      a
         jr      nz,pt_mc
         ; row 0: plain, at 5800h + c (while a field opens: rd_row0, written after)
@@ -722,7 +789,10 @@ pt_mc1: ld      a,(b_attr)
         ret
 
 ; ovl_bits: A = the tanks' pixels on line B in column C (render.asm's), E
-; the seat of the first with any (IY changes: render.asm's caller keeps it)
+; the seat of the first with any (IY changes: render.asm's caller keeps it).
+; The records that can reach the cell (its column, line B's character row)
+; are picked once a cell (os_list); field.asm's allocate, field_open and
+; field_off zero ovl_sel when the list changes.
 ovl_bits:
         ld      a,b
         ld      (ob_y),a
@@ -732,21 +802,110 @@ ovl_bits:
         add     a,a
         add     a,3
         ld      (ob_x3),a
-        xor     a
+        ld      a,c
+        inc     a
+        ld      hl,ovl_sel
+        cp      (hl)
+        jr      nz,ob_pick
+        ld      a,b
+        and     $F8
+        ld      hl,os_y
+        cp      (hl)
+        call    nz,ob_pick1
+        jr      ob_go
+ob_pick:
+        call    ob_pick1
+ob_go:  xor     a
         ld      (ob_bits),a
         dec     a
         ld      (ob_seat),a
-        ld      a,(ovl_n)
+        ld      a,(os_n)
         or      a
         jr      z,ob_x0
         ld      b,a
+        ld      hl,os_list
+ob_l:   ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        push    hl
+        push    bc
+        push    de
+        pop     iy
+        call    ob_one
+        pop     bc
+        pop     hl
+        djnz    ob_l
+ob_x0:  ld      a,(ob_seat)
+        ld      e,a
+        ld      a,(ob_bits)
+        ret
+
+; ob_pick1: os_list = the records whose lines (foot - 8 .. foot - 1) meet
+; the character row of line ob_y and whose dx from column C's middle is -7..7
+; (B, C, the column's ob_x3 as ovl_bits set them)
+ob_pick1:
+        ld      a,c
+        inc     a
+        ld      (ovl_sel),a
+        ld      a,(ob_y)
+        and     $F8
+        ld      (os_y),a
+        ld      c,a             ; (C y0)
+        xor     a
+        ld      (os_n),a
+        ld      a,(ovl_n)
+        or      a
+        ret     z
+        ld      b,a
         ld      iy,ovl
-ob_l:   ld      a,(ob_y)        ; its line: j = y - (foot - 8), 0-7
+        ld      hl,os_list
+op_l:   ld      a,(iy+2)        ; foot - y0 - 1 in 0..14: its lines meet the row's
+        sub     c
+        dec     a
+        cp      15
+        jr      nc,op_n
+        push    hl
+        ld      a,(ob_x3)
+        ld      e,a
+        ld      d,0
+        ld      l,(iy+0)
+        ld      h,(iy+1)
+        or      a
+        sbc     hl,de
+        ld      a,h
+        or      a
+        jr      z,op_pos
+        inc     a
+        jr      nz,op_no
+        ld      a,l
+        neg
+op_pos: cp      8
+        jr      nc,op_no
+        pop     hl
+        push    iy
+        pop     de
+        ld      (hl),e
+        inc     hl
+        ld      (hl),d
+        inc     hl
+        ld      a,(os_n)
+        inc     a
+        ld      (os_n),a
+        jr      op_n
+op_no:  pop     hl
+op_n:   ld      de,OV_SIZE
+        add     iy,de
+        djnz    op_l
+        ret
+
+; ob_one: record IY's pixels on line ob_y in the column (ob_x3) ORed into
+; ob_bits; its seat in ob_seat if it is the first with any
+ob_one: ld      a,(ob_y)        ; its line: j = y - (foot - 8), 0-7
         sub     (iy+2)
         add     a,8
         cp      8
-        jr      nc,ob_n
-        push    bc
+        ret     nc
         ld      c,a             ; (j)
         ld      a,(ob_x3)       ; dx = x - (8c + 3): -7 .. 7, or nothing here
         ld      e,a
@@ -757,44 +916,40 @@ ob_l:   ld      a,(ob_y)        ; its line: j = y - (foot - 8), 0-7
         sbc     hl,de
         ld      a,h
         or      a
-        jr      z,ob_pos
+        jr      z,oo_pos
         inc     a               ; (H FFh: dx from -1 to -256)
-        jr      nz,ob_n2
+        ret     nz
         ld      a,l
         neg
         cp      8
-        jr      nc,ob_n2
+        ret     nc
         ld      b,a
         call    ob_row
-ob_lft: sla     c
-        djnz    ob_lft
-        jr      ob_or
-ob_pos: ld      a,l
+oo_lft: sla     c
+        djnz    oo_lft
+        jr      oo_or
+oo_pos: ld      a,l
         cp      8
-        jr      nc,ob_n2
+        ret     nc
         ld      b,a
         call    ob_row
         ld      a,b
         or      a
-        jr      z,ob_or
-ob_r:   srl     c
-        djnz    ob_r
-ob_or:  ld      a,c
+        jr      z,oo_or
+oo_r:   srl     c
+        djnz    oo_r
+oo_or:  ld      a,c
         or      a
-        jr      z,ob_n2
+        ret     z
         ld      hl,ob_bits
         or      (hl)
         ld      (hl),a
         ld      a,(ob_seat)
         inc     a
-        jr      nz,ob_n2
+        ret     nz
         ld      a,(iy+3)
         ld      (ob_seat),a
-ob_n2:  pop     bc
-ob_n:   ld      de,OV_SIZE
-        add     iy,de
-        djnz    ob_l
-        jr      ob_x0
+        ret
 ; ob_row: C = record IY's row C (keeps B)
 ob_row: push    iy
         pop     hl
@@ -805,10 +960,6 @@ ob_row: push    iy
         jr      nc,obr_1
         inc     h
 obr_1:  ld      c,(hl)
-        ret
-ob_x0:  ld      a,(ob_seat)
-        ld      e,a
-        ld      a,(ob_bits)
         ret
 
 ; void zx_fx_frame(void): the frame interrupt's: the flash's and the shake's
@@ -879,6 +1030,9 @@ zs_o1:  djnz    zs_off
 zs_on:  xor     a
         ld      (sk_n),a
         ld      a,(_fld_live)
+        or      a
+        ret     z
+        ld      a,(plive)       ; (none live at pt.asm's last step: none to show)
         or      a
         ret     z
         push    ix
@@ -1079,6 +1233,7 @@ b_amix:         defs    1
 b_attr:         defs    1
 b_dand:         defs    1
 b_seat:         defs    1
+bt_set:         defs    1       ; b_t has a tank's bits (cleared before a block without)
 b_ns:           defs    1
 b_nd:           defs    1
 b_nf:           defs    1
@@ -1091,6 +1246,10 @@ b_p:            defs    8
 ; F72Eh-FB05h at 20 rows, after its interrupt's code: zxboot.asm's NVGAP)
         SECTION NVGAP
 _st_band:       defs    3 * 84          ; a band's attributes: sky only, dirt only, mixed
+os_list:        defs    2 * SEATS       ; ovl_bits' records for its cell
+os_n:           defs    1
+os_y:           defs    1
+ovl_sel:        defs    1               ; the cell's column + 1 (0: pick again)
 sk_list:        defs    6 * 16
 td:             defs    TD_SIZE * SEATS
 ovl:            defs    OV_SIZE * SEATS

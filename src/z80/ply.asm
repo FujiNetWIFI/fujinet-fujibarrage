@@ -31,6 +31,9 @@ IFDEF PLY_FAR
 ENDIF
         PUBLIC  _ply_pc, _ply_wait, _ply_done
         EXTERN  _script, _seg_len, _st, _c_op, _c_anim, _field_fire, _shake_n
+IFDEF PLY_FAR
+        EXTERN  fire_on                 ; (src/zxspectrum/field.asm)
+ENDIF
         IFDEF   SCRIPT_VRAM
         EXTERN  opbuf, opbase, opcopy
         ENDIF
@@ -158,6 +161,11 @@ ply_reset:
         ld      bc,tabs_end-tabs-1
         ld      (hl),0
         ldir
+IFDEF PLY_ANY
+        xor     a
+        ld      (bany),a
+        ld      (sany),a
+ENDIF
         ld      a,1
         ld      (pfirst),a
         ret
@@ -342,6 +350,9 @@ ob_nn:  ld      a,(hl)
         inc     a
 ob_t:   ld      (ix+B_TOT),a
         ld      (ix+B_ON),1
+IFDEF PLY_ANY
+        ld      (bany),a        ; (A nonzero: a blast may be live)
+ENDIF
         ld      (ix+B_N),0
         ld      (ix+B_DN),0
         ld      de,(ply_p)
@@ -381,6 +392,10 @@ os_got: ld      hl,(ply_p)
         ld      (ix+S_A),l
         ld      (ix+S_A+1),h
         ld      (ix+S_ON),1
+IFDEF PLY_ANY
+        ld      a,1
+        ld      (sany),a        ; (a settle may be live)
+ENDIF
         ld      a,(ix+S_N)      ; past them
         ld      (os_n),a
 os_skip:
@@ -440,6 +455,12 @@ settle: ld      l,(ix+S_A)
 anim:   call    trk_step
         xor     a
         ld      (fire),a
+IFDEF PLY_ANY                           ; (no blast live since the last walk found none: no walk)
+        ld      hl,bany
+        or      (hl)
+        jr      z,an_bx
+        ld      (hl),0          ; (set again by each one still live)
+ENDIF
         ld      ix,blasts+(NBLAST-1)*B_SIZE
         ld      a,NBLAST
         ld      (bi),a
@@ -452,6 +473,9 @@ an_b:   ld      a,(ix+B_ON)
         jr      nc,an_end
         ld      a,1
         ld      (fire),a
+IFDEF PLY_ANY
+        ld      (bany),a
+ENDIF
         jr      an_nb
 an_end: ld      a,(ix+B_RX)     ; done: the crater (or the dirt) now
         ld      b,(ix+B_RY)
@@ -481,10 +505,17 @@ an_nb:  ld      de,-B_SIZE
         ld      hl,bi
         dec     (hl)
         jr      nz,an_b
-        call    ops_step        ; (A: a fire flow burns)
+an_bx:  call    ops_step        ; (A: a fire flow burns)
         ld      hl,fire
         or      (hl)
         ld      (hl),a
+IFDEF PLY_ANY                           ; (the settles: the same)
+        ld      hl,sany
+        ld      a,(hl)
+        or      a
+        jr      z,an_sx
+        ld      (hl),0
+ENDIF
         ld      ix,settles+(NSETTLE-1)*S_SIZE
         ld      a,NSETTLE
         ld      (bi),a
@@ -493,20 +524,33 @@ an_s:   ld      a,(ix+S_ON)
         jr      z,an_ns
         dec     (ix+S_LEFT)
         call    z,settle
+IFDEF PLY_ANY
+        ld      a,(ix+S_ON)     ; (still live after its step?)
+        or      a
+        jr      z,an_ns
+        ld      (sany),a
+ENDIF
 an_ns:  ld      de,-S_SIZE
         add     ix,de
         ld      hl,bi
         dec     (hl)
         jr      nz,an_s
+an_sx:
         call    pt_step         ; sparks glow like fire
         ld      hl,fire
         or      (hl)
+IFDEF PLY_FAR
+        ld      (fire_on),a     ; (field_fire's byte, resident: not a FAR call each frame)
+        push    ix
+        push    iy
+ELSE
         push    ix
         push    iy
         push    af
         inc     sp
         call    _field_fire
         inc     sp
+ENDIF
         call    _c_anim
         pop     iy
         pop     ix
@@ -536,6 +580,11 @@ ea_c:   ld      (_ery),a
 ; ---- the blasts drawn at their size now --------------------------------------------
 
 ply_draw:
+IFDEF PLY_ANY
+        ld      a,(bany)        ; (none live: nothing to draw)
+        or      a
+        ret     z
+ENDIF
         ld      ix,blasts+(NBLAST-1)*B_SIZE
         ld      a,NBLAST
         ld      (bi),a
@@ -606,6 +655,11 @@ sc_dn:  djnz    sc_d
 
 ply_end:
         call    pt_clear
+IFDEF PLY_ANY
+        ld      a,(sany)        ; (none live: nothing to finish)
+        or      a
+        jp      z,ops_seg_end
+ENDIF
         ld      ix,settles+(NSETTLE-1)*S_SIZE
         ld      a,NSETTLE
         ld      (bi),a
@@ -629,6 +683,10 @@ pfirst:         defs    1
 bi:             defs    1
 ob_op:          defs    1
 os_n:           defs    1
+IFDEF PLY_ANY
+bany:           defs    1       ; a blast may be live (the ZX Spectrum's: the walks skipped)
+sany:           defs    1       ; a settle may be live
+ENDIF
 tabs:
 blasts:         defs    NBLAST * B_SIZE
 settles:        defs    NSETTLE * S_SIZE

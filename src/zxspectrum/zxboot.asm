@@ -189,39 +189,46 @@ rc_x:   ld      a,e
         out     (c),a
         ret
 
-; the stub's call: (SP) -> page, target; under it the caller's return
+; the stub's call: (SP) -> page, target; under it the caller's return.
+; The target's page already in: straight there, the caller's return as it was
+; (~90 T-states: nothing to put back). Otherwise the page in (and the window,
+; in for good since plat_init), the caller's return and the page that was on
+; fs_stack, the target called with its arguments as a direct call leaves
+; them, then the page put back and the result (L, HL or DEHL) returned (~470).
 far_tramp:
         pop     hl
-        ld      b,(hl)          ; the page
+        ld      a,(hl)          ; the page
         inc     hl
         ld      e,(hl)
         inc     hl
         ld      d,(hl)          ; the target
-        pop     hl              ; the caller's return
-        push    de
+        ld      hl,_zx_slot1
+        cp      (hl)
+        jr      nz,ft_sw
         ex      de,hl
-        ld      hl,(fs_ptr)     ; a frame: the return, the window, slot 1
-        dec     hl
-        ld      (hl),d
-        dec     hl
-        ld      (hl),e
-        push    bc
-        ld      bc,PORT_CONTROL
-        in      a,(c)
-        and     1
-        dec     hl
-        ld      (hl),a
-        ld      a,(_zx_slot1)
-        dec     hl
-        ld      (hl),a
-        ld      (fs_ptr),hl
-        pop     af              ; (A the page)
-        ld      (_zx_slot1),a
+        jp      (hl)
+ft_sw:  ld      c,a
+        ld      a,(hl)
+        ld      (ft_was),a      ; the page that was
+        ld      (hl),c
+        ld      a,c
         ld      bc,PORT_PAGE_A
         out     (c),a
         ld      bc,PORT_CONTROL
         ld      a,1
         out     (c),a
+        pop     hl              ; the caller's return
+        push    de              ; (the target)
+        ex      de,hl
+        ld      hl,(fs_ptr)     ; a frame: the return, the page that was
+        dec     hl
+        ld      (hl),d
+        dec     hl
+        ld      (hl),e
+        dec     hl
+        ld      a,(ft_was)
+        ld      (hl),a
+        ld      (fs_ptr),hl
         pop     hl
         call    ft_jp           ; the target sees its arguments as a direct call leaves them
         push    hl              ; (the result: L, HL or DEHL)
@@ -230,10 +237,6 @@ far_tramp:
         ld      a,(hl)
         ld      (_zx_slot1),a
         ld      bc,PORT_PAGE_A
-        out     (c),a
-        inc     hl
-        ld      a,(hl)
-        ld      bc,PORT_CONTROL
         out     (c),a
         inc     hl
         ld      e,(hl)
@@ -257,4 +260,5 @@ fs_ptr:         defw    fs_stack + FS_DEPTH * 4
 _zx_slot1:      defs    1
 _zx_slot2:      defs    1               ; the page in slot 2 as we last set it (the store's cache)
 ft_ret:         defs    2
+ft_was:         defs    1
 fs_stack:       defs    FS_DEPTH * 4

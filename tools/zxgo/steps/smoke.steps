@@ -1,0 +1,7 @@
+; boot the tape through CONFIG, the waiting room, a minute of play
+boot
+wait "WAITING ROOM" 60
+text
+play 60
+text
+pass

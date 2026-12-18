@@ -15,6 +15,9 @@
 #include "input.h"
 #include "plat.h"
 #include "sound.h"
+#ifdef ZX_STATS
+extern uint16_t zs_states, zs_huds;     /* (src/zxspectrum/stats.asm) */
+#endif
 
 #ifdef __ATARI__                        /* (the 5200's keypad stands in: its input.c) */
 #define CONSOL (*(volatile uint8_t *)0xD01F)
@@ -291,6 +294,11 @@ static void hud(void)
     uint8_t s = st[OFF_TURN];
     int16_t w = (int16_t)LE16(st + OFF_WIND);
     char nm[17];
+    ZS_SAVE
+    ZS_PH(ZS_HUD);
+#ifdef ZX_STATS
+    ++zs_huds;
+#endif
     fl_lit = 0;                         /* (all of it in plain text again) */
     if (s == NO_SEAT || s >= SEATS)
         s = my_seat < SEATS ? my_seat : 0;
@@ -366,6 +374,7 @@ static void hud(void)
         field_status(3, 0, line);
     }
 #endif
+    ZS_BACK;
 }
 
 /* an aim step changes two numbers of the first row: those alone (a whole
@@ -433,6 +442,10 @@ void play_state(void)
 {
     if (in_script)
         return;
+#ifdef ZX_STATS
+    ++zs_states;
+#endif
+    ZS_PH(ZS_STATE);
     tanks_from_state(net_terrain);
     net_terrain = 0;
     turn_check();
@@ -570,6 +583,7 @@ static void items_frame(uint8_t close)
 void play_frame(void)
 {
     uint8_t d, step, args[6], c, def, opt;
+    ZS_PH(ZS_AIM);
     if (net_terrain) {
         tanks_from_state(1);
         net_terrain = 0;
@@ -887,8 +901,12 @@ static void script_end(void)
 #ifdef H89_STATS
 /* for a rig: the jiffies the segments took to play, and the script frames they
  * were (more jiffies than frames: the client is behind) */
+#ifdef ZX_STATS                         /* (the Spectrum's: src/zxspectrum/stats.asm, below its program) */
+extern uint16_t h89_seg_real, h89_seg_frames, h89_seg_n;
+#else
 uint16_t h89_seg_real, h89_seg_frames, h89_seg_n;
 uint16_t h89_seg_log[32][3];            /* the last 32: jiffies, script frames, bytes */
+#endif
 static uint16_t seg_f0;
 #endif
 
@@ -910,8 +928,10 @@ void play_segment(void)
     hud();
     last = vbi_count;
     while (!ply_done) {
+        ZS_PH(ZS_WAIT);
         while ((behind = (uint8_t)(vbi_count - last)) == 0)
             ;
+        ZS_PH(ZS_PLAYER);
 #ifdef __H89__
         late = behind > 1;
 #elif defined(RING_LATE)
@@ -934,6 +954,7 @@ void play_segment(void)
 #endif
         draw();
     }
+    ZS_PH(ZS_OTHER);
 #ifdef RING_LATE
     late = 0;
     if (hud_owed) {
@@ -944,12 +965,14 @@ void play_segment(void)
     ply_end();
 #ifdef H89_STATS
     h89_seg_real += (uint16_t)(frame_count - t0);
+#ifndef ZX_STATS                        /* (the Spectrum's probe reads the sums each frame) */
     {
         uint16_t *l = h89_seg_log[h89_seg_n & 31];
         l[0] = (uint16_t)(frame_count - t0);
         l[1] = h89_seg_frames - seg_f0;
         l[2] = seg_len;
     }
+#endif
     ++h89_seg_n;
 #endif
     if (seg_flags & S_LAST_SEG)

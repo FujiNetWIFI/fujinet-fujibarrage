@@ -1,0 +1,7 @@
+; five minutes of autoplayed games (zxprobe.sh DEVSET)
+model 48k
+boot
+wait "WAITING ROOM" 60
+play 300
+text
+pass

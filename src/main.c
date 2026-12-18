@@ -56,6 +56,7 @@ static uint8_t play_room(void)
     }
     net_hello();
     for (;;) {
+        ZS_PH(ZS_ROOM);
         tick();
         r = net_poll();
         if (r == NET_ERROR) {

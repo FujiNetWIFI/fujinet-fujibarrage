@@ -1,0 +1,17 @@
+; the link cut in the middle of a round (zxprobe.sh EXTRA: tools/rigs/cutproxy.py
+; 9914 9913 70, ROOM tcp://127.0.0.1:9914/?table=dev1, DEVSET tanks=3,order=robin,timer=20):
+; CONNECTION LOST, the call again, our seat back
+model 48k
+boot
+wait "WAITING ROOM" 60
+key SPACE 0.15
+wait "PRICE" 60
+key ENTER 0.2
+wait "ANG" 90
+wait "CONNECTION LOST" 120
+text
+wait "ANG" 120
+sleep 5
+text
+peek _my_seat 1
+pass

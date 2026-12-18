@@ -39,13 +39,18 @@
 
         INCLUDE "proto.inc"
 
+        PUBLIC  fire_on, tanks_dirty    ; (ply.asm sets fire_on each frame: field_fire, not FAR;
+                                        ;  render.asm's zx_frame reads both)
         PUBLIC  _field_init_far, _field_loading_far, _field_open_far, _field_off_far, _field_column_far, _field_columns_far, _field_plot_far
-        PUBLIC  _field_get_far, _field_swap_far, _field_span_far, _field_ellipse_far, _field_tank_far, _field_colours_far, _zx_frame_far
+        PUBLIC  _field_get_far, _field_swap_far, _field_span_far, _field_ellipse_far, _field_tank_far, _field_colours_far, _zx_frame_body_far
         PUBLIC  _field_name_far, _field_status_far, _field_status_hi_far, _field_status_clear_far, _field_balloon_far, _field_flash_far, _field_fire_far
-        EXTERN  ovl, ovl_n, td, _flash_n, _shake_n, fx_border, sk_n
+        EXTERN  ovl, ovl_n, td, _flash_n, _shake_n, fx_border, sk_n, ovl_sel
 
         EXTERN  _fx, _fy, _fx1, _fv, _fold, _fent, _ex, _ey, _erx, _ery, _emode
         EXTERN  _fld_cols, _fld_ncols
+IFDEF ZX_STATS
+        EXTERN  _zs_fire, _zs_fscan
+ENDIF
         EXTERN  _fld_col, _fld_plot, _fld_get, _fld_swap, _fld_hspan, _fld_ellipse
         EXTERN  _fld_clear, _fld_mark_all, _fld_flush1, _fld_live, _fld_dirty, _fld_rowd, _fld_nd
         EXTERN  _st_band, _st_stars, _fire_ph, rd_open, rd_row0
@@ -328,6 +333,7 @@ _field_open_far:
         ldir
         ld      (b_on),a
         ld      (ovl_n),a
+        ld      (ovl_sel),a     ; (render.asm's pick of records: again)
         ld      (fire_on),a
         ld      (sk_n),a        ; (the sparks' pixels: the field is drawn whole)
         inc     a
@@ -357,6 +363,7 @@ _field_off_far:
         ld      (_fld_live),a
         ld      (b_on),a
         ld      (ovl_n),a
+        ld      (ovl_sel),a
         ld      (_flash_n),a
         ld      (_shake_n),a
         ret
@@ -715,6 +722,7 @@ al_old: push    bc
         djnz    al_old
 al_new: xor     a
         ld      (ovl_n),a
+        ld      (ovl_sel),a
         ld      (tanks_dirty),a
         ld      a,(_my_seat)
         cp      SEATS
@@ -828,8 +836,9 @@ ao_m:   ld      l,a
 
 ; ---- the frame ----------------------------------------------------------------
 
-; void zx_frame(void): a frame came: the tanks if they changed, the fire
-_zx_frame_far:
+; void zx_frame_body(void): a frame came: the tanks if they changed, the fire
+; (render.asm's zx_frame calls it only then)
+_zx_frame_body_far:
         ld      a,(_fld_live)
         or      a
         ret     z
@@ -848,6 +857,11 @@ fire_step:
         cp      FIRE_EVERY
         ret     c
         ld      (hl),0
+IFDEF ZX_STATS
+        ld      hl,(_zs_fscan)
+        inc     hl
+        ld      (_zs_fscan),hl
+ENDIF
         ld      hl,_fire_ph
         inc     (hl)
         ld      hl,_fld_dirty
@@ -863,6 +877,11 @@ fs_c:   bit     3,(hl)
         jr      nz,fs_r
         ret
 fs_hit: push    hl
+IFDEF ZX_STATS
+        ld      hl,(_zs_fire)
+        inc     hl
+        ld      (_zs_fire),hl
+ENDIF
         ex      de,hl
         push    hl
         call    cell_dirty
@@ -922,6 +941,11 @@ hr_c:   push    bc
         ld      bc,95
         ld      (hl),A_HUD
         ldir
+        ld      hl,rp_c0        ; (no row's span known: hud_go looks at every cell)
+        ld      b,3 * 3
+hr_rp:  ld      (hl),$FF
+        inc     hl
+        djnz    hr_rp
         ret
 
 ; void field_status(uint8_t row, uint8_t col, const char *s)
@@ -943,46 +967,35 @@ hud_text:
         inc     hl
         call    word
         ld      (ht_s),de
-; hud_go: ht_row, ht_col, ht_s, ht_hi
+; hud_go: the string at ht_s into HUD row ht_row from column ht_col, inverse
+; if ht_hi: each cell whose character or attribute changed drawn (scr_put),
+; hud_ch/hud_at kept. A cell's attribute: inverse; in the row's name span
+; (field_name: nm_c, nm_n, nm_s) its seat's colour; a label's (bit 7, scr.h)
+; yellow; else white. hud_ch keeps the byte with its label bit, so while the
+; row's inverse and span are what they were (rp_*), a cell whose byte is the
+; same is the same, and only the bytes are compared: a whole HUD that changed
+; a number costs ~2K T-states, not the ~50K a cell-by-cell look took.
 hud_go:
-ht_go:  ld      a,(ht_row)      ; hud_ch + row * 32
-        rrca
-        rrca
-        rrca
+        ld      a,(ht_row)
         ld      e,a
         ld      d,0
-        ld      hl,hud_ch
-        add     hl,de
-        ld      (ht_p),hl
-ht_ch:  ld      hl,(ht_s)
-        ld      a,(hl)
-        or      a
-        ret     z
-        ld      a,(ht_col)
-        cp      32
-        ret     nc
-        ; its attribute: inverse; the name's seat colour; a label's (bit 7,
-        ; scr.h) yellow; else white
+        ; the row's span: c0, n, its attribute (inverse: the whole row's)
         ld      a,(ht_hi)
         or      a
-        ld      b,A_HUDHI
-        jr      nz,ht_at
-        ld      a,(ht_row)  ; in the row's name (field_name's span): its seat's colour
-        ld      e,a
-        ld      d,0
-        ld      hl,nm_n
+        jr      z,hg_nm
+        ld      bc,32 * 256 + 0 ; B n, C c0
+        ld      a,A_HUDHI
+        jr      hg_sp
+hg_nm:  ld      hl,nm_n
         add     hl,de
         ld      a,(hl)
         or      a
-        jr      z,ht_lb
-        ld      c,a
+        ld      b,a
+        ld      c,a             ; (no name: 0, 0, 0)
+        jr      z,hg_sp
         ld      hl,nm_c
         add     hl,de
-        ld      a,(ht_col)
-        sub     (hl)
-        jr      c,ht_lb
-        cp      c
-        jr      nc,ht_lb
+        ld      c,(hl)
         ld      hl,nm_s
         add     hl,de
         ld      a,(hl)
@@ -990,51 +1003,134 @@ ht_ch:  ld      hl,(ht_s)
         call    add_hl_a
         ld      a,(hl)
         or      $40
-        ld      b,a
-        jr      ht_at
-ht_lb:  ld      hl,(ht_s)
-        ld      b,A_HUD
-        bit     7,(hl)
-        jr      z,ht_at
-        ld      b,A_LABEL
-ht_at:  ld      hl,(ht_p)
-        ld      a,(ht_col)
-        call    add_hl_a
-        ld      de,(ht_s)
-        ld      a,(de)
-        and     $7F
-        cp      (hl)
-        jr      nz,ht_put
-        push    hl
-        ld      de,96
-        add     hl,de           ; (hud_at: 96 on)
+hg_sp:  ld      (hg_an),a
+        ld      a,c
+        ld      (hg_c0),a
         ld      a,b
+        ld      (hg_n),a
+        ; the same as last time? (rp_c0, rp_n, rp_an: 3 bytes a row)
+        ld      hl,rp_c0
+        add     hl,de
+        add     hl,de
+        add     hl,de
+        ld      a,(hg_c0)
         cp      (hl)
+        ld      (hl),a
+        inc     hl
+        ld      a,(hg_n)
+        jr      nz,hg_n1
+        cp      (hl)
+hg_n1:  ld      (hl),a
+        inc     hl
+        ld      a,(hg_an)
+        jr      nz,hg_a1
+        cp      (hl)
+hg_a1:  ld      (hl),a
+        ld      a,0
+        jr      z,hg_same
+        inc     a
+hg_same:
+        ld      (hg_new),a      ; 1: the span changed: every cell's attribute looked at
+        ; DE in hud_ch, HL the string, B the columns left, C the column
+        ld      a,(ht_col)
+        cp      32
+        ret     nc
+        ld      c,a
+        neg
+        add     a,32
+        ld      b,a
+        ld      a,e
+        rrca
+        rrca
+        rrca                    ; row * 32
+        add     a,c
+        ld      e,a             ; (D 0)
+        ld      hl,hud_ch
+        add     hl,de
+        ex      de,hl
+        ld      hl,(ht_s)
+        ld      a,(hg_new)
+        or      a
+        jr      nz,hg_all
+; the bytes compared: a different one drawn
+hg_l:   ld      a,(hl)
+        or      a
+        ret     z
+        ex      de,hl
+        cp      (hl)
+        ex      de,hl
+        call    nz,hg_put
+        inc     hl
+        inc     de
+        inc     c
+        djnz    hg_l
+        ret
+; the span changed: each cell's byte and attribute compared
+hg_all: ld      a,(hl)
+        or      a
+        ret     z
+        call    hg_attr         ; (A its attribute)
+        push    hl
+        ld      hl,96
+        add     hl,de
+        cp      (hl)            ; (hud_at)
         pop     hl
-        jr      z,ht_next
-ht_put: ld      de,(ht_s)
+        jr      nz,hg_a2
         ld      a,(de)
-        and     $7F
-        ld      (hl),a          ; (hud_ch)
-        ld      de,96
+        cp      (hl)
+hg_a2:  call    nz,hg_put
+        inc     hl
+        inc     de
+        inc     c
+        djnz    hg_all
+        ret
+
+; hg_attr: A = the attribute of the byte at HL in column C (keeps BC, DE, HL)
+hg_attr:
+        push    bc
+        ld      a,(hg_c0)
+        ld      b,a
+        ld      a,c
+        sub     b
+        ld      b,a             ; column - c0
+        ld      a,(hg_n)
+        ld      c,a
+        ld      a,b
+        cp      c               ; (carry: in the span; n 0, none)
+        pop     bc
+        jr      nc,ha_lb
+        ld      a,(hg_an)
+        ret
+ha_lb:  bit     7,(hl)
+        ld      a,A_HUD
+        ret     z
+        ld      a,A_LABEL
+        ret
+
+; hg_put: the byte at HL into the cell at DE (hud_ch; hud_at 96 on), drawn
+; in column C (keeps BC, DE, HL)
+hg_put: push    bc
+        push    de
+        push    hl
+        call    hg_attr
+        ld      b,a
+        ld      a,(hl)
+        ld      (de),a          ; (hud_ch: the byte, its label bit)
+        ld      hl,96
         add     hl,de
         ld      (hl),b          ; (hud_at)
         ld      e,b
+        and     $7F
         push    af
         ld      a,(ht_row)
         add     a,HUD_ROW
         ld      b,a
-        ld      a,(ht_col)
-        ld      c,a
         pop     af
         call    scr_put         ; (A the character, B the row, C the column, E its attribute)
-ht_next:
-        ld      hl,(ht_s)
-        inc     hl
-        ld      (ht_s),hl
-        ld      hl,ht_col
-        inc     (hl)
-        jp      ht_ch
+        pop     hl
+        pop     de
+        pop     bc
+        ret
 
 ; void field_name(uint8_t row, uint8_t col, uint8_t n, uint8_t seat): HUD row's
 ; name, n cells from col, in seat's colour (field_status draws it so; the SMS's)
@@ -1314,7 +1410,10 @@ ht_hi:          defs    1
 ht_row:         defs    1
 ht_col:         defs    1
 ht_s:           defs    2
-ht_p:           defs    2
+hg_c0:          defs    1
+hg_n:           defs    1
+hg_an:          defs    1
+hg_new:         defs    1
 nm_c:           defs    3
 nm_n:           defs    3
 nm_s:           defs    3
@@ -1334,3 +1433,4 @@ bl_i:           defs    1
         SECTION NVGAP                   ; (render.asm's note)
 hud_ch:         defs    96
 hud_at:         defs    96
+rp_c0:          defs    3 * 3           ; each HUD row's last span: c0, n, attribute (hud_go)

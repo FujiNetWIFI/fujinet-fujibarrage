@@ -12,7 +12,9 @@
 
 static uint8_t prev_dir;
 
-#ifndef __H89__                 /* (the H89's is in src/h89/plat.c: resident, the overlays call it) */
+#if !defined(__H89__) && !defined(__SPECTRUM__)
+/* (the H89's is in src/h89/plat.c: resident, the overlays call it; the
+ * Spectrum's in src/zxspectrum/plat.c: resident, not a FAR call each pass) */
 void tick(void)
 {
     frame_wait();

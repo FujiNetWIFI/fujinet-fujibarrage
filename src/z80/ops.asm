@@ -178,6 +178,10 @@ ops_path:
         ld      (ix+PA_P),l
         ld      (ix+PA_P+1),h
         ld      (ix+PA_ON),1
+IFDEF PLY_ANY
+        ld      a,1
+        ld      (oany),a        ; (something may be live: ops_step walks)
+ENDIF
         call    phead
         ld      l,(ix+PA_N)
         ld      h,0
@@ -386,6 +390,10 @@ of_fr:  ld      (ix+F_FRM),a
         ld      (ix+F_P),l
         ld      (ix+F_P+1),h
         ld      (ix+F_ON),1
+IFDEF PLY_ANY
+        ld      a,1
+        ld      (oany),a
+ENDIF
         ld      l,(ix+F_N)      ; took 4 + 3n
         ld      h,0
         ld      e,l
@@ -620,6 +628,9 @@ ob_s:   call    boff
         inc     a
 ob_f:   ld      (ix+BE_LEFT),a
         ld      a,1
+IFDEF PLY_ANY
+        ld      (oany),a
+ENDIF
         ld      (lon),a
         call    bline
         ld      hl,10
@@ -645,15 +656,58 @@ bs_n:   ld      de,-BE_SIZE
 ; ---- a frame, a segment's end, a new shot -------------------------------------------
 
 ops_step:
+IFDEF PLY_ANY                           ; (nothing live since the walks last found none: none, no fire)
+        ld      a,(oany)
+        or      a
+        ret     z
+ENDIF
         xor     a
         ld      (ofire),a
         call    pstep
         call    fstep
         call    bstep
+IFDEF PLY_ANY
+        call    olive
+ENDIF
         ld      a,(ofire)
         ret
 
+IFDEF PLY_ANY
+; olive: oany 0 if no path, flow or beam is live now (keeps nothing)
+olive:  ld      hl,paths+PA_ON
+        ld      de,PA_SIZE
+        ld      b,NPATH
+ol_p:   ld      a,(hl)
+        or      a
+        ret     nz
+        add     hl,de
+        djnz    ol_p
+        ld      hl,flows+F_ON
+        ld      de,F_SIZE
+        ld      b,NFLOW
+ol_f:   ld      a,(hl)
+        or      a
+        ret     nz
+        add     hl,de
+        djnz    ol_f
+        ld      hl,beams+BE_LEFT
+        ld      de,BE_SIZE
+        ld      b,NBEAM
+ol_b:   ld      a,(hl)
+        or      a
+        ret     nz
+        add     hl,de
+        djnz    ol_b
+        ld      (oany),a        ; (A 0)
+        ret
+ENDIF
+
 ops_seg_end:
+IFDEF PLY_ANY
+        ld      a,(oany)        ; (none live: nothing to end)
+        or      a
+        ret     z
+ENDIF
         ld      ix,paths+(NPATH-1)*PA_SIZE
         ld      a,NPATH
         ld      (oi),a
@@ -677,6 +731,11 @@ se_f:   ld      a,(ix+F_ON)
         ret
 
 ops_beams_off:
+IFDEF PLY_ANY
+        ld      a,(oany)
+        or      a
+        ret     z
+ENDIF
         ld      ix,beams+(NBEAM-1)*BE_SIZE
         ld      a,NBEAM
         ld      (oi),a
@@ -694,6 +753,10 @@ ops_reset:
         ld      bc,data_end-data-1
         ld      (hl),0
         ldir
+IFDEF PLY_ANY
+        xor     a
+        ld      (oany),a
+ENDIF
         ret
 
         SECTION bss_user
@@ -703,6 +766,9 @@ ocnt:   defs    1
 oto:    defs    1
 omud:   defs    1
 ofire:  defs    1
+IFDEF PLY_ANY
+oany:   defs    1               ; a path, flow or beam may be live (the ZX Spectrum's: no walks)
+ENDIF
 lx0:    defs    2
 ly0:    defs    2
 lx1:    defs    2

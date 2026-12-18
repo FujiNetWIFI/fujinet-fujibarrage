@@ -522,7 +522,7 @@ build/fnlib-sms/fujinet-sms.lib: tools/z80/mkfnlib.sh $(wildcard $(FNLIB_SMS)/co
 # built with zsdcc -SO2 (tools/z80/mkfnlib.sh).
 FNLIB_ZX_REPO ?= $(HOME)/Workspace/fujinet-lib
 FNLIB_ZX_REV ?= 9da0f05
-ZX_ARGS = $(if $(TEST),TEST=$(TEST)) $(if $(TEST_SCENE),TEST_SCENE=$(TEST_SCENE) TEST_ARG=$(TEST_ARG)) \
+ZX_ARGS = $(if $(TEST),TEST=$(TEST)) $(if $(STATS),STATS=$(STATS)) $(if $(TEST_SCENE),TEST_SCENE=$(TEST_SCENE) TEST_ARG=$(TEST_ARG)) \
     $(if $(VIDEO_CARD),VIDEO_CARD=$(VIDEO_CARD)) $(if $(TESTX),TESTX="$(TESTX)") $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 zxspectrum: gen/config.h build/fnlib-zx/fujinet-zxspectrum.lib
 	m4 -I src/zxspectrum src/zxspectrum/nirvana.asm.m4 > gen/zxspectrum/nirvana.asm.new

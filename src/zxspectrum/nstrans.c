@@ -29,7 +29,7 @@
  * The time is the frame interrupt's count (60 a second).
  *
  * nst_frame takes the bytes up to a frame's end, undoes the COBS and checks
- * the Fletcher sum.
+ * the Fletcher sum (nsta.asm: in C it took a seventh of the game's time).
  */
 #include <string.h>
 #include "nstrans.h"
@@ -86,15 +86,28 @@ uint8_t nst_taken;
 
 static char dev[64];
 static uint8_t state, down, wtries, seq, hold, held, is_open, lost, garbled;
-static uint8_t rbuf[RMAX];
-static uint16_t rlen, rpos, polled, started, want;
-static uint8_t dlen, drem, dzero, dbad;     /* the frame being decoded */
+static uint16_t polled, started, want;
+/* the bytes read, and the frame being decoded: nsta.asm's nst_scan's */
+uint8_t nst_rbuf[RMAX];
+uint16_t nst_rlen, nst_rpos;
+uint8_t nst_dlen, nst_drem, nst_dzero, nst_dbad;
+uint8_t nst_scan(void);
+#define rbuf  nst_rbuf
+#define rlen  nst_rlen
+#define rpos  nst_rpos
+#define dlen  nst_dlen
+#define drem  nst_drem
+#define dzero nst_dzero
+#define dbad  nst_dbad
 static uint8_t obuf[OMAX], olen, oover;     /* the frame being put */
 static uint8_t qbuf[QMAX], qlen;            /* frames flushed, not yet written */
 static uint8_t tlen;                        /* how many of them the write going has */
 
 /* A request goes: the registers, the parameter (a 16-bit one, when n16),
  * the data; then the launch. */
+#ifdef ZX_STATS
+extern uint16_t zs_req;
+#endif
 static void request(uint8_t cmd, uint8_t n16, uint16_t v, const uint8_t *data, uint8_t n)
 {
     MB_REG(R_DATA_RST) = 0;
@@ -115,13 +128,29 @@ static void request(uint8_t cmd, uint8_t n16, uint16_t v, const uint8_t *data, u
         seq = 1;
     MB_REG(R_SEQ) = seq;
     started = jiffies();
+#ifdef ZX_STATS
+    ++zs_req;
+#endif
 }
 
 /* 0 not done yet, 1 an ACK, 2 failed (or no answer in time). */
+#ifdef ZX_STATS
+extern uint16_t zs_lat;
+extern uint8_t zs_latmax;
+#endif
 static uint8_t collect(void)
 {
+#ifdef ZX_STATS
+    uint8_t t;
+#endif
     if (MB_ACKSEQ != seq)
         return (uint16_t)(jiffies() - started) < WAIT_MAX ? 0 : 2;
+#ifdef ZX_STATS
+    t = (uint8_t)(jiffies() - started);
+    zs_lat += t;
+    if (t > zs_latmax)
+        zs_latmax = t;
+#endif
     return (MB_ERR == 0 && MB_REPLYCMD == ACK) ? 1 : 2;
 }
 
@@ -206,9 +235,12 @@ static void step_in(void)
 static void step(void)
 {
     uint8_t was_in = fn_page_in();
+    ZS_SAVE
+    ZS_PH(ZS_NET);
     zx_slot2 = ZX_PAGE_MAILBOX;
     step_in();
     fn_page_out(was_in);
+    ZS_BACK;
 }
 
 /* What's going finishes (bounded: a reply that never comes times out). */
@@ -288,63 +320,15 @@ void __fastcall__ nst_put(uint8_t c)
     olen = oover = 0;
 }
 
-/* a + b, mod 255, with no division (256 is 1, mod 255) */
-static uint8_t add255(uint8_t a, uint8_t b)
-{
-    a += b;
-    if (a < b)
-        ++a;
-    return a == 255 ? 0 : a;
-}
-
-/* The frame's end: its Fletcher sum checked; its length, or 255. */
-static uint8_t frame_end(void)
-{
-    uint8_t i, o = dlen, s1 = 0, s2 = 0;
-    if (dbad || drem || o < 3)
-        return 255;
-    o -= 2;
-    for (i = 0; i < o; ++i) {
-        s1 = add255(s1, nst_buf[i]);
-        s2 = add255(s2, s1);
-    }
-    if (s1 != nst_buf[o] || s2 != nst_buf[o + 1])
-        return 255;
-    return o;
-}
-
-/* Bytes up to a frame's end, the COBS undone as they come: a code byte n
- * says n-1 bytes follow, then a 0 (unless n is $FF, or the frame ends). */
+/* Bytes up to a frame's end, the COBS undone as they come (a code byte n
+ * says n-1 bytes follow, then a 0, unless n is $FF or the frame ends), its
+ * Fletcher sum checked at the end: nsta.asm's nst_scan. Its length, 255 for
+ * a bad one, or 0. */
 uint8_t nst_frame(void)
 {
-    uint8_t c, n;
     if (rpos >= rlen && is_open)
         step();
-    while (rpos < rlen) {
-        c = rbuf[rpos++];
-        ++nst_taken;
-        if (!c) {
-            n = dlen || drem || dbad ? frame_end() : 0;
-            dlen = drem = dzero = dbad = 0;
-            if (n)
-                return n;
-            continue;
-        }
-        if (dlen >= FMAX - 1) {
-            dbad = 1;           /* too long: wait for the next 0 */
-            continue;
-        }
-        if (!drem) {
-            if (dzero)
-                nst_buf[dlen++] = 0;
-            drem = c - 1;
-            dzero = c < 0xFF;
-        } else {
-            nst_buf[dlen++] = c;
-            --drem;
-        }
-    }
-    return 0;
+    return nst_scan();
 }
 
 uint8_t nst_lost(void)

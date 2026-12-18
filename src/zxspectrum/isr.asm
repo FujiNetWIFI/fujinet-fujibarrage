@@ -32,6 +32,9 @@
         EXTERN  asm_NIRVANAP_paintC
         EXTERN  _zx_frame_hook, kb_frame, _nv_slot
         EXTERN  race_raster, deltas
+IFDEF ZX_STATS
+        EXTERN  _zs_ph, _zs_hist, _zs_full, _fld_nd
+ENDIF
         PUBLIC  _race_raster, _deltas
 
 ; (the engine's attribute table and column offsets, under C's names)
@@ -91,6 +94,26 @@ nv_set: halt                    ; (a frame's start: the next interrupt is far)
 
 ; the engine's hook: every register may change (it restores them all)
 isr_frame:
+IFDEF ZX_STATS
+        ld      a,(_zs_ph)      ; (stats.asm: where the frame's end found the program)
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,_zs_hist
+        add     hl,de
+        inc     (hl)
+        jr      nz,if_h
+        inc     hl
+        inc     (hl)
+if_h:   ld      hl,(_fld_nd)
+        ld      a,h
+        or      l
+        jr      z,if_e
+        ld      hl,(_zs_full)
+        inc     hl
+        ld      (_zs_full),hl
+if_e:
+ENDIF
         ld      hl,_zx_frames
         inc     (hl)
         ld      a,1
