@@ -478,7 +478,7 @@ bs1:    ld      a,c
         ret
 hello0: defb    PROTO_VERSION, 0
 hello1: defb    FIELD_W & 255, FIELD_W / 256, FIELD_H, PAR, 60, TANK_W, TANK_H
-        defb    SCRIPT_BUF & 255, SCRIPT_BUF / 256, 0, CAP_HOLD, PLAT_COLECO
+        defb    SCRIPT_BUF & 255, SCRIPT_BUF / 256, 0, CAP_HOLD | CAP_SKILL, PLAT_COLECO
 
 ; mod255: A, just added (CY its carry), mod 255: a carry is 1 (256 is 1 mod 255), and 255 is 0.
 mod255: jr      nc,mod1

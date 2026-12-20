@@ -46,6 +46,8 @@
     INCLUDE "appkey.bas"
     ASM INCLUDE "netasm.asm"
     ASM INCLUDE "io.asm"
+    ' (sfx.asm here: segment 1 is full since the room's settings scroll)
+    ASM INCLUDE "sfx.asm"
     SEGMENT 3
     INCLUDE "cat.bas"
     ASM INCLUDE "util.asm"
@@ -61,7 +63,6 @@
     SEGMENT 5
     INCLUDE "items.bas"
     SEGMENT 1
-    ASM INCLUDE "sfx.asm"
     INCLUDE "menus.bas"
     INCLUDE "room.bas"
     INCLUDE "turn.bas"

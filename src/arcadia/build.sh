@@ -28,7 +28,7 @@ R2R="$(cd "$R2R" && pwd)"
 sed -n 's/^#define \([A-Z_0-9]*\) *\([0-9][0-9]*\)$/\1 EQU \2/p' "$ROOT/src/proto.h" > "$OUT/proto.inc"
 python3 "$T/mksnd_arc.py" "$OUT/sndequ.inc" "$OUT/sndtab.inc" "$OUT/snddat.inc" "$OUT/sndtit.inc"
 python3 "$T/mktank_arc.py" "$OUT/tank.inc"
-( cd "$ROOT/server" && go run ./cmd/barraged -catalog "$OUT/catalog.bin" )
+( cd "$ROOT/server" && go run ./cmd/barraged -catalog "$OUT/catalog.bin" -skill )   # (we say CAP_SKILL: the whole one)
 python3 "$T/mkcat_arc.py" "$OUT/catalog.bin" "$OUT/cat.inc" "$OUT/catequ.inc" "$OUT/catset.inc" "$OUT/catitem.inc"
 python3 "$T/mkstate_arc.py" "$ROOT/src/proto.h" "$OUT/catequ.inc" "$OUT/state.inc"
 DEFSRV="${DEFSRV:-$(cat "$ROOT/gen/server" 2>/dev/null || echo fujinet.online:9913)}"

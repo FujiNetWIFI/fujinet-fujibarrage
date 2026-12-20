@@ -23,7 +23,7 @@ python3 tools/a26/mkscr.py "$OUT" "${PAL:-0}"
 python3 tools/a26/mkcol.py "$OUT" "${PAL:-0}"
 python3 tools/a26/mksnd.py "$OUT"
 if [ ! -f "$OUT/catalog.bin" ] || [ server/internal/game/catalog.go -nt "$OUT/catalog.bin" ]; then
-    ( cd server && go run ./cmd/barraged -catalog "$ROOT/$OUT/catalog.bin" )
+    ( cd server && go run ./cmd/barraged -catalog "$ROOT/$OUT/catalog.bin" -skill )   # (we say CAP_SKILL: the whole one)
 fi
 python3 tools/a26/mkcat.py "$OUT/catalog.bin" "$OUT/cat.inc"
 sed -n 's/^#define \([A-Z_0-9]*\) *\([0-9][0-9]*\)$/\1 EQU \2/p' src/proto.h > "$OUT/proto.inc"

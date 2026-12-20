@@ -237,7 +237,7 @@ STKLOW  EQU     09D0H           ; the stack grows down from $09FF to here
         RGN     TBLS, MAX_ROOMS*ROOM_REC ; the room list (T frames)
         RGN     FBUF, MAX_FRAME+4 ; a frame being decoded
         RGN     CR_URL, 66      ; the socket's spec, "N:TCP://host:port/"
-        RGN     CATIDX, 2*(4+N_ITEMS+N_SETTINGS+1) ; the catalog's index (cat.inc)
+        RGN     CATIDX, 2*(4+N_ITEMS+N_SETTINGS_SKILL+1) ; the catalog's index (cat.inc)
         RAEND   0B000H, CRAM1E
 CRAM1   EQU     0A400H
 

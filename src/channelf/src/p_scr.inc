@@ -431,7 +431,7 @@ SKP1:   LR A,4
 SKP2:   LR A,4
         INC
         LR 4,A
-        CI N_SETTINGS
+        CI N_SETTINGS_SKILL
         BNZ SKP1
         LEAVE
 
@@ -446,7 +446,8 @@ WSLINE: ENTER
         LR 0,A
         LDB SN
         COM                     ; (past the list: a blank row)
-        AS 0                    ; (entry + ~SN: C when entry >= SN)
+        INC
+        AS 0                    ; (entry - SN: C when entry >= SN; ~SN drew one stale row past the end)
         BC WSL8
         LDB GT+9
         DCI SK
@@ -750,7 +751,8 @@ WT6:    LR A,1                  ; down: within the page
         LR 1,A
         LDB SN
         COM
-        AS 1                    ; (sel + ~SN: C when sel >= SN)
+        INC
+        AS 1                    ; (sel - SN: C when sel >= SN; ~SN let it one past the end)
         BC WT8
         LR A,1
 WT7:    STB SSEL
@@ -1003,7 +1005,8 @@ SHLINE: ENTER
         LR 0,A
         LDB SN
         COM
-        AS 0
+        INC
+        AS 0                    ; (entry - SN: C when entry >= SN)
         BNC SHL0                ; (past the list: blank)
         JMP SHL8
 SHL0:   LDB GT+9                ; the cursor
@@ -1174,7 +1177,8 @@ SHT2:   LR A,1
         LR 1,A
         LDB SN
         COM
-        AS 1
+        INC
+        AS 1                    ; (sel - SN: C when sel >= SN; ~SN let it onto a stale item past the end)
         BC SHT4
         LR A,1
 SHT3:   STB SSEL

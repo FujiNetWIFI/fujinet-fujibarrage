@@ -552,7 +552,7 @@ BS3:    LR 1,A
 ; our shape (HELLO bytes 18-29): width (LE), height, aspect, Hz, the tank's
 ; sprite, the script buffer (LE), colour objects a band, caps, platform
 HELLO1: DB FW, 0, FH, PAR, 60, TANK_W, TANK_H, SCRIPT_BUF&0FFH, SCRIPT_BUF>>8, 0
-        DB CAP_HOLD, PLAT_CHANNELF
+        DB CAP_HOLD+CAP_SKILL, PLAT_CHANNELF
 HELLO1N EQU $-HELLO1
         IF 2+ROOM_LEN+NAME_LEN+HELLO1N <> HELLO_LEN
         ERROR "HELLO's length"

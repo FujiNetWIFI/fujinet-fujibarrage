@@ -7,9 +7,9 @@
 ' ===========================================================================
 
     CONST CI_ITEM = CATIDX              ' N_ITEMS
-    CONST CI_SET  = CATIDX + 48         ' N_SETTINGS
-    CONST CI_PAGE = CATIDX + 75         ' 4
-    CONST CI_TIER = CATIDX + 79         ' N_TIERS
+    CONST CI_SET  = CATIDX + 48         ' N_SETTINGS_SKILL (we say CAP_SKILL: the whole catalog)
+    CONST CI_PAGE = CATIDX + 76         ' 4
+    CONST CI_TIER = CATIDX + 80         ' N_TIERS
 
     DIM cat_ok
     DIM #ca                     ' where in the catalog
@@ -31,7 +31,7 @@ cat_check: PROCEDURE
         #ca = #ca + 6
         #ca = #ca + 1 + USR CATB(#ca)
     NEXT i
-    FOR k = 0 TO N_SETTINGS - 1
+    FOR k = 0 TO N_SETTINGS_SKILL - 1
         POKE CI_SET + k, #ca
         IF USR CATB(#ca + 1) = 0 THEN           ' a choice: page, 0, label, n, names
             #ca = #ca + 2

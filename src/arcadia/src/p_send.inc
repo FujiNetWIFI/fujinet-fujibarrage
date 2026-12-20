@@ -193,7 +193,7 @@ GBR4:   LODI,R0 CATLEN&$FF
 
 ; our shape (HELLO bytes 18-29): width (LE), height, aspect, Hz, the tank's
 ; sprite, the script buffer (LE), colour objects a band, caps, platform
-HELLO1: DB      FIELD_W,0,FIELD_H,PAR,60,TANK_W,TANK_H,SCRIPT_BUF,0,0,CAP_HOLD,PLAT_ARCADIA
+HELLO1: DB      FIELD_W,0,FIELD_H,PAR,60,TANK_W,TANK_H,SCRIPT_BUF,0,0,CAP_HOLD|CAP_SKILL,PLAT_ARCADIA
 HELLO1N EQU     $-HELLO1
         IF      1+2+ROOM_LEN+NAME_LEN+HELLO1N <> 1+HELLO_LEN
         ERROR   "HELLO's length"

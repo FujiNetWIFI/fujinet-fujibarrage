@@ -296,7 +296,7 @@ SDEST:  ldx     DOFFH
         bne     SDH0
         cpx     #OFF_SETTINGS
         bcc     SDH0
-        cpx     #OFF_SETTINGS+N_SETTINGS
+        cpx     #OFF_SETTINGS+N_SETTINGS_SKILL
         bcs     SDH0
         sta     MTMP2
         txa

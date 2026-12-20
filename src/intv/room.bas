@@ -6,6 +6,7 @@
 ' ===========================================================================
 
     DIM wt_set, wt_page, wt_sel, wt_n, wt_k     ' the settings view: on, its page, the row in hand, rows, a setting
+    DIM wt_top                                  ' the page's first setting on the screen (ten show at once)
     DIM sh_n, sh_sel, sh_top, sh_i              ' the shop: items listed, the one in hand, the first shown
     CONST SET_KS   = TRACKS         ' 16: the page's settings (TRACKS is free out of a shot)
     CONST SHOP_IDS = TRACKS + 16    ' 48: the items the arms level allows
@@ -79,7 +80,7 @@ END
 wait_enter: PROCEDURE
     GOSUB snd_tune_off
     GOSUB gfx_begin
-    wt_set = 0 : wt_page = 0 : wt_sel = 0
+    wt_set = 0 : wt_page = 0 : wt_sel = 0 : wt_top = 0
     GOSUB wait_draw
 END
 
@@ -101,22 +102,29 @@ wait_draw: PROCEDURE
     END IF
     wt_n = 0                            ' the page's settings
     IF cat_ok THEN
-        FOR wt_k = 0 TO N_SETTINGS - 1
-            IF USR CATB(PEEK(CI_SET + wt_k)) = wt_page AND wt_n < 10 THEN
+        FOR wt_k = 0 TO N_SETTINGS_SKILL - 1
+            IF USR CATB(PEEK(CI_SET + wt_k)) = wt_page AND wt_n < 16 THEN
                 POKE SET_KS + wt_n, wt_k : wt_n = wt_n + 1
             END IF
         NEXT wt_k
     END IF
-    IF wt_sel >= wt_n THEN wt_sel = 0
-    FOR sh_i = 0 TO 9
-        GOSUB set_line
-    NEXT sh_i
+    IF wt_sel >= wt_n THEN wt_sel = 0 : wt_top = 0
+    GOSUB set_rows
     GOSUB set_foot
 END
 
-' set_line: setting row sh_i: its label, its value right to the edge
+' set_rows: the ten rows from wt_top
+set_rows: PROCEDURE
+    FOR sh_i = wt_top TO wt_top + 9
+        GOSUB set_line
+    NEXT sh_i
+END
+
+' set_line: the page's setting sh_i, on its row if it is in the window (from
+' wt_top): its label, its value right to the edge
 set_line: PROCEDURE
-    r = 1 + sh_i : v = (sh_i = wt_sel) AND (wt_n <> 0) : GOSUB hl_row
+    IF sh_i < wt_top OR sh_i > wt_top + 9 THEN RETURN
+    r = 1 + sh_i - wt_top : v = (sh_i = wt_sel) AND (wt_n <> 0) : GOSUB hl_row
     IF sh_i >= wt_n THEN RETURN
     wt_k = PEEK(SET_KS + sh_i)
     k = wt_k : n = 11 : GOSUB cat_label
@@ -172,16 +180,24 @@ wait_frame: PROCEDURE
         IF ev_btn AND BTN_NEXT THEN     ' L: the next page
             wt_page = wt_page + 1
             IF wt_page >= USR CATB(3) THEN wt_page = 0
-            wt_sel = 0
+            wt_sel = 0 : wt_top = 0
             sid = UI_TICK : GOSUB snd_cue
             GOSUB wait_draw
             RETURN
         END IF
         IF wt_n = 0 THEN RETURN
         v = IN_UP : GOSUB rep
-        IF v AND wt_sel > 0 THEN sh_i = wt_sel : wt_sel = wt_sel - 1 : GOSUB set_line : sh_i = wt_sel : GOSUB set_line : sid = UI_TICK : GOSUB snd_cue
+        IF v AND wt_sel > 0 THEN
+            sh_i = wt_sel : wt_sel = wt_sel - 1
+            IF wt_sel < wt_top THEN wt_top = wt_sel : GOSUB set_rows ELSE GOSUB set_line : sh_i = wt_sel : GOSUB set_line
+            sid = UI_TICK : GOSUB snd_cue
+        END IF
         v = IN_DOWN : GOSUB rep
-        IF v AND wt_sel + 1 < wt_n THEN sh_i = wt_sel : wt_sel = wt_sel + 1 : GOSUB set_line : sh_i = wt_sel : GOSUB set_line : sid = UI_TICK : GOSUB snd_cue
+        IF v AND wt_sel + 1 < wt_n THEN
+            sh_i = wt_sel : wt_sel = wt_sel + 1
+            IF wt_sel > wt_top + 9 THEN wt_top = wt_sel - 9 : GOSUB set_rows ELSE GOSUB set_line : sh_i = wt_sel : GOSUB set_line
+            sid = UI_TICK : GOSUB snd_cue
+        END IF
         IF my_seat = rb(ST + OFF_HOST) THEN
             v = IN_LEFT : GOSUB pressed
             t = v

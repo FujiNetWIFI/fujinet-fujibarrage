@@ -663,7 +663,7 @@ HTAIL:  DB      40,0,80,218
         ELSE
         DB      60
         ENDIF
-        DB      2,3,0,1,0,CAP_HOLD|CAP_EXACT,PLAT_ATARI2600
+        DB      2,3,0,1,0,CAP_HOLD|CAP_EXACT|CAP_SKILL,PLAT_ATARI2600
         IF      (*-HTAIL)+19 <> HELLO_LEN+1
         ERROR   "the HELLO is not HELLO_LEN bytes"
         ENDIF

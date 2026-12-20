@@ -216,7 +216,7 @@ RAMPTR  SET RAMPTR+(size)
 ; the catalog's index (cat.inc)
         VAR CATOK, 1
         VAR ITEMAT, 2*N_ITEMS   ; each item's record (big-endian addresses)
-        VAR SETAT, 2*N_SETTINGS
+        VAR SETAT, 2*N_SETTINGS_SKILL
         VAR PAGEAT, 2*4
         VAR TIERAT, 2*8
         VAR NTIERS, 1

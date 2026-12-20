@@ -49,7 +49,7 @@ sed "s/FP_/OQ_/g" "$HERE/src/ell.inc" > "$OUT/ell_oq.inc"
 sed "s/FP_/OQ_/g" "$HERE/src/solver.inc" > "$OUT/solver_oq.inc"
 python3 "$T/mkfont_astro.py" "$ROOT/gfx/font3x5.txt" "$OUT/font35.inc"
 cp "$HERE/test/fixture.inc" "$OUT/fixture.inc"
-( cd "$ROOT/server" && go run ./cmd/barraged -catalog "$OUT/catalog.bin" )
+( cd "$ROOT/server" && go run ./cmd/barraged -catalog "$OUT/catalog.bin" -skill )   # (we say CAP_SKILL: the whole one)
 python3 "$T/mkcat_astro.py" "$OUT/catalog.bin" "$OUT/cat.inc"
 DEFSRV="${DEFSRV:-$(cat "$ROOT/gen/server" 2>/dev/null || echo fujinet.online:9913)}"
 {

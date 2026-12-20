@@ -361,15 +361,16 @@ WF4:    LD      A,(WSEL)        ; moved: scrolled, or its two rows
         JR      WF5T
 WF5S:   LD      (WTOP),A
 WF5T:   CALL    WSTATE
-        JR      WF6
-WF5:    LD      A,C             ; the old row, the new
-        LD      HL,WTOP
-        SUB     (HL)
+        JR      WF9             ; (a move changes nothing: WSLINE keeps
+WF5:    LD      A,C             ;  its row in T0, our input: rows 4-15
+        LD      HL,WTOP         ;  read as left or right and changed
+        SUB     (HL)            ;  the setting moved onto)
         CALL    WSLINE
         LD      A,(WSEL)
         LD      HL,WTOP
         SUB     (HL)
         CALL    WSLINE
+        JR      WF9
 WF6:    CALL    ISHOST          ; the host: left and right change it
         JR      NZ,WF9
         LD      A,(T0)

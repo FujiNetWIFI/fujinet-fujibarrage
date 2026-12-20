@@ -109,7 +109,7 @@ hello_frame: PROCEDURE
     POKE RAWB + 26, SCRIPT_BUF AND 255
     POKE RAWB + 27, SCRIPT_BUF / 256
     POKE RAWB + 28, BANDS
-    POKE RAWB + 29, 0                   ' no CAP_HOLD
+    POKE RAWB + 29, CAP_SKILL           ' no CAP_HOLD; the whole catalog
     POKE RAWB + 30, PLAT_INTV
     ns_t = SC_HELLO : ns_n = HELLO_LEN : GOSUB net_send
 END

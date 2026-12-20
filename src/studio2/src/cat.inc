@@ -9,12 +9,12 @@
 ;
 ; The index (CATIDX, the cart's RAM: written by one poke stream as the walk
 ; goes) holds each record's address, big-endian: PAGEAT (4), ITEMAT (48),
-; SETAT (27), TIERAT (1).
+; SETAT (28: we say CAP_SKILL), TIERAT (1).
 
 PAGEAT  EQU     CATIDX
 ITEMAT  EQU     CATIDX+2*4
 SETAT   EQU     ITEMAT+2*N_ITEMS
-TIERAT  EQU     SETAT+2*N_SETTINGS
+TIERAT  EQU     SETAT+2*N_SETTINGS_SKILL
 CATIDXN EQU     TIERAT+2-CATIDX
 
 ; cat_check: D = 1 if the catalog is whole and indexed (CATOK), else 0.
@@ -105,7 +105,7 @@ ci4:    GHI     R8
         DEC     R9
         GLO     R9
         BNZ     ci4
-        LDI     N_SETTINGS              ; the settings
+        LDI     N_SETTINGS_SKILL        ; the settings
         PLO     R9
 ci5:    GHI     R8
         PKD

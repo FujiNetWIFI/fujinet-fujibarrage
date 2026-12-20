@@ -16,7 +16,7 @@ python3 -I tools/mksfx_z80.py tunes gen/coleco/tunes.asm title=music/title.txt w
 SERVER=${SERVER:-fujinet.online:9913}
 mkdir -p "$OUT"
 printf 'defspec: defb   "N:TCP://%s/", 0\ndefurl: defb   "tcp://%s/?table=", 0\n' "$SERVER" "$SERVER" > gen/coleco/server.inc
-( cd server && go run ./cmd/barraged -catalog "$here/$OUT/catalog.bin" )
+( cd server && go run ./cmd/barraged -catalog "$here/$OUT/catalog.bin" -skill )   # (we say CAP_SKILL: the whole one)
 python3 -I tools/coleco/mkcat.py "$OUT/catalog.bin" gen/coleco/cat.inc
 tools/z80/z88dk z80asm -b -m -l -split-bin -Isrc/coleco -Isrc/z80 -Igen/coleco \
     -DSCRIPT_VRAM -DSCRIPT_V=15104 -DNBLAST=6 -DNSETTLE=4 -DN=6 -DSLOTCLAMP=1 -DSND_OVERLAY=1 \

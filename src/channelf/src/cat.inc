@@ -2,7 +2,7 @@
 ; cat.inc -- the CATALOG (docs/PROTOCOL.md), as K frames brought it into
 ; CATBUF, indexed once it is whole (src/cat.c cat_check). Resident.
 ;
-;   version, items (48), settings (27), pages (n), the pages' names, then
+;   version, items (48), settings (28: we say CAP_SKILL), pages (n), the pages' names, then
 ;   items: kind, arms, bundle, price24, name; settings: page, type, label,
 ;   then (type 0) n, names, or (1) min16, step16, count, decimals; tiers:
 ;   n, names.  Names are length-prefixed.
@@ -63,7 +63,7 @@ CC3:    PI CCMARK
         DCI SETAT               ; the settings
         XDC
         LR DC,Q
-        LI N_SETTINGS
+        LI N_SETTINGS_SKILL
         LR 6,A
 CC4:    PI CCMARK
         LM                      ; page

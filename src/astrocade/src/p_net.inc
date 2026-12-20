@@ -41,7 +41,6 @@ DCHUNK     EQU  24              ; encoded bytes decoded a step
 DF_BLK     EQU  1               ; DFLAG: a COBS block began (a zero before the next)
 DF_255     EQU  2               ;  a 254-byte one (no zero after it)
 FNRPAGE    EQU  3BH             ; the reply's page (FNRDATA)
-CATLEN     EQU  1612            ; the CATALOG's bytes (p_cat.inc's, the server's)
 
 ; WORK, while sending (ram.inc): the frame being built
 RAWBUF  EQU     WORK            ; 33: type, payload (HELLO's 30), the two sums
@@ -474,7 +473,7 @@ BS1:    LD      A,C
         LD      (HL),D
         RET
 HELLO0: DB      PROTO_VERSION,0
-HELLO1: DB      FIELD_W,0,FIELD_H,PAR,60,TANK_W,TANK_H,SCRIPT_BUF,0,2,CAP_HOLD,PLAT_ASTROCADE
+HELLO1: DB      FIELD_W,0,FIELD_H,PAR,60,TANK_W,TANK_H,SCRIPT_BUF,0,2,CAP_HOLD|CAP_SKILL,PLAT_ASTROCADE
 
 ; MOD255: A, just added (CY its carry), mod 255: a carry is 1 (256 is 1
 ; mod 255), and 255 is 0.

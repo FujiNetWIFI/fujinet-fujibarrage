@@ -188,7 +188,7 @@ wsd1:   GETV    T5
         GETV    T5
         PKD
 wsd2:   INCV    T5
-        XRI     N_SETTINGS
+        XRI     N_SETTINGS_SKILL
         BNZ     wsd1
         PKEND
         FCALL   hl_clear                ; row 0: the page's name
