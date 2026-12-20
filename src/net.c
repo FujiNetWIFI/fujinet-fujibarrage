@@ -167,7 +167,7 @@ static void hello_frame(void)
     h[25] = (uint8_t)SCRIPT_BUF;
     h[26] = SCRIPT_BUF >> 8;
     h[27] = BANDS;
-    h[28] = PLAT_CAPS;
+    h[28] = PLAT_CAPS | CAP_SKILL;       /* (cat.c and room.c know BOT SKILL) */
     h[29] = PLAT_ID;
     send(SC_HELLO, h, sizeof(h));
 }

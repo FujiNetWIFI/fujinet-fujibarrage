@@ -386,13 +386,19 @@ func (c *conn) push() error {
 // build queues the documents (both locks held).
 func (c *conn) build(r *Room) {
 	g := r.g
-	cat := c.s.cat
+	if c.seat >= 0 {
+		g.SetSkill(c.seat, c.caps.Skill())
+	}
+	cat, sum := c.s.cat, c.s.sum
+	if c.caps.Skill() {
+		cat, sum = c.s.catSkill, c.s.sumSkill
+	}
 	// a shot the game left behind (it stopped waiting): skip to its end
 	if g.Shot != nil && c.played != g.Shot.SID && g.Phase != proto.PhShot {
 		c.played, c.seg, c.segSent = g.Shot.SID, 0, false
 		g.Played(c.seat, c.played)
 	}
-	v := game.Viewer{Caps: c.caps, Seat: c.seat, Played: c.played, CatLen: len(cat), CatSum: c.s.sum}
+	v := game.Viewer{Caps: c.caps, Seat: c.seat, Played: c.played, CatLen: len(cat), CatSum: sum}
 	gated := g.Gated(v)
 	for c.catSent < len(cat) {
 		n := min(len(cat)-c.catSent, proto.MaxPayload-2)

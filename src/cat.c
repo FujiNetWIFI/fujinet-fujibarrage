@@ -10,7 +10,7 @@ uint8_t cat_ok;
 #ifdef CAT_ROM
 /* the catalog in ROM (no RAM for it: the 5200), indexed there by
    tools/atari5200/mkcat.py; usable when the server's has its length and sum */
-extern const uint16_t item_at[N_ITEMS], set_at[N_SETTINGS], page_at[4], tier_at[N_TIERS];
+extern const uint16_t item_at[N_ITEMS], set_at[N_SETTINGS_SKILL], page_at[4], tier_at[N_TIERS];
 uint8_t cat_stale;
 
 uint8_t cat_check(void)
@@ -28,7 +28,7 @@ uint8_t cat_check(void)
 #ifdef __CC65__
 #pragma bss-name (push, "HIGH")
 #endif
-static uint16_t item_at[N_ITEMS], set_at[N_SETTINGS], page_at[4], tier_at[N_TIERS];
+static uint16_t item_at[N_ITEMS], set_at[N_SETTINGS_SKILL], page_at[4], tier_at[N_TIERS];
 #ifdef __CC65__
 #pragma bss-name (pop)
 #endif
@@ -57,7 +57,7 @@ uint8_t cat_check(void)
         item_at[i] = at;
         at = skip(at + 6);
     }
-    for (k = 0; k < N_SETTINGS; ++k) {
+    for (k = 0; k < N_SETTINGS_SKILL; ++k) {  /* (we said CAP_SKILL: the whole catalog) */
         set_at[k] = at;
         if (catalog[at + 1] == 0) {          /* a choice: label, n, names */
             at = skip(at + 2);

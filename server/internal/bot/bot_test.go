@@ -204,3 +204,30 @@ func abs(v float64) float64 {
 	}
 	return v
 }
+
+// BOT SKILL's draws: EASY the plain tiers, HARD the clever ones, MIXED
+// every tier, NORMAL the Weights.
+func TestSkillWeights(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for skill, want := range map[int]func(int) bool{
+		proto.SkillEasy:   func(t int) bool { return t <= proto.TierLobber },
+		proto.SkillHard:   func(t int) bool { return t >= proto.TierTactician && t <= proto.TierDeadeye },
+		proto.SkillMixed:  func(t int) bool { return true },
+		proto.SkillNormal: func(t int) bool { return true },
+	} {
+		seen := map[int]bool{}
+		for k := 0; k < 4000; k++ {
+			tier := Draw(SkillWeights(skill), rng)
+			if !want(tier) {
+				t.Fatalf("skill %d drew %s", skill, tierName[tier])
+			}
+			seen[tier] = true
+		}
+		if skill == proto.SkillMixed && len(seen) != proto.NTiers {
+			t.Errorf("MIXED drew %d tiers", len(seen))
+		}
+	}
+	if SkillWeights(proto.SkillNormal) != Weights {
+		t.Error("NORMAL isn't the Weights")
+	}
+}

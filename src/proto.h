@@ -121,6 +121,8 @@
 #define I_DEFENSE_COMPUTER 46
 #define I_IMPACT_FUSE      47
 #define N_SETTINGS         27
+#define N_SETTINGS_SKILL   28
+#define CAP_SKILL          4
 #define SET_SKY            0
 #define SET_BUMPINESS      1
 #define SET_SLOPE          2
@@ -148,6 +150,7 @@
 #define SET_CASH           24
 #define SET_INTEREST       25
 #define SET_BOTS_BUY       26
+#define SET_BOT_SKILL      27
 #define OFF_PHASE          0
 #define OFF_ROUND          1
 #define OFF_ROUNDS         2

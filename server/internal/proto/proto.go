@@ -60,6 +60,9 @@ const (
 	CapHold  = 1 // pause the link while a segment plays: send it whole, then hold
 	CapExact = 2 // counts every byte the stream delivers, so an R or a D moves
 	//              no count: what is still on its way stays in flight
+	CapSkill = 4 // knows the settings past NSettingsBase (BOT SKILL): its
+	//              CATALOG has all NSettings; without it, the first
+	//              NSettingsBase, the same bytes as before there were more
 )
 
 // Platform ids (HELLO byte 29): for the logs and the lobby only.
@@ -309,7 +312,22 @@ const (
 	SetCash
 	SetInterest
 	SetBotsBuy
+	SetBotSkill // the first past the base catalog: CAP_SKILL clients only
 	NSettings
+)
+
+// NSettingsBase is how many settings a client without CAP_SKILL knows.
+const NSettingsBase = SetBotSkill
+
+// The settings live in the STATE's 40 bytes from OffSettings.
+var _ [40 - NSettings]struct{}
+
+// BOT SKILL: which tiers the bots that fill seats are drawn from.
+const (
+	SkillEasy   = iota // Rookie, Gunner, Ricochet, Lobber
+	SkillNormal        // every tier, the clever ones seldom
+	SkillHard          // Tactician, Sniper, Deadeye
+	SkillMixed         // every tier as often
 )
 
 // STATE layout: the header, the settings, ten seats, then this client's
@@ -519,7 +537,7 @@ var cdefs = []struct {
 	{"I_FUEL", IFuel}, {"I_PARACHUTE", IParachute}, {"I_BATTERY", IBattery}, {"I_DEFLECTOR", IDeflector},
 	{"I_SHIELD", IShield}, {"I_BOUNCE_SHIELD", IBounceShield}, {"I_HEAVY_SHIELD", IHeavyShield},
 	{"I_SUPER_DEFLECTOR", ISuperDeflector}, {"I_DEFENSE_COMPUTER", IDefenseComputer}, {"I_IMPACT_FUSE", IImpactFuse},
-	{"N_SETTINGS", NSettings},
+	{"N_SETTINGS", NSettingsBase}, {"N_SETTINGS_SKILL", NSettings}, {"CAP_SKILL", CapSkill},
 	{"SET_SKY", SetSky}, {"SET_BUMPINESS", SetBumpiness}, {"SET_SLOPE", SetSlope}, {"SET_FLATTEN", SetFlatten},
 	{"SET_RANDOM_LAND", SetRandomLand}, {"SET_MAX_WIND", SetMaxWind}, {"SET_CHANGE_WIND", SetChangeWind},
 	{"SET_GRAVITY", SetGravity}, {"SET_VISCOSITY", SetViscosity}, {"SET_SUSPEND", SetSuspend},
@@ -527,7 +545,7 @@ var cdefs = []struct {
 	{"SET_SCALE", SetScale}, {"SET_BORDERS", SetBorders}, {"SET_WALLS", SetWalls}, {"SET_TANKS", SetTanks},
 	{"SET_ROUNDS", SetRounds}, {"SET_MODE", SetMode}, {"SET_ORDER", SetOrder}, {"SET_TIMER", SetTimer},
 	{"SET_TALK", SetTalk}, {"SET_TALK_PCT", SetTalkPct}, {"SET_ARMS", SetArms}, {"SET_CASH", SetCash},
-	{"SET_INTEREST", SetInterest}, {"SET_BOTS_BUY", SetBotsBuy},
+	{"SET_INTEREST", SetInterest}, {"SET_BOTS_BUY", SetBotsBuy}, {"SET_BOT_SKILL", SetBotSkill},
 	{"OFF_PHASE", OffPhase}, {"OFF_ROUND", OffRound}, {"OFF_ROUNDS", OffRounds}, {"OFF_HOST", OffHost},
 	{"OFF_TURN", OffTurn}, {"OFF_TIMER", OffTimer}, {"OFF_MODE", OffMode}, {"OFF_TANKS", OffTanks},
 	{"OFF_WIND", OffWind}, {"OFF_WALL", OffWall}, {"OFF_SKY", OffSky}, {"OFF_TV", OffTV}, {"OFF_SID", OffSID},

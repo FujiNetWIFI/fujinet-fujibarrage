@@ -67,6 +67,7 @@ var Specs = [proto.NSettings]Spec{
 	proto.SetCash:         {Page: 2, Label: "STARTING CASH", Min: 0, Step: 25000, Count: 41, Def: 8},
 	proto.SetInterest:     {Page: 2, Label: "INTEREST %", Min: 0, Step: 5, Count: 7, Def: 2},
 	proto.SetBotsBuy:      {Page: 2, Label: "BOTS SHOP", Names: offOn, Def: 1},
+	proto.SetBotSkill:     {Page: 2, Label: "BOT SKILL", Names: []string{"EASY", "NORMAL", "HARD", "MIXED"}, Def: proto.SkillNormal},
 }
 
 var timerSecs = []int{0, 10, 15, 20, 30, 45, 60, 90}
@@ -78,9 +79,15 @@ func lstr(b []byte, s string) []byte { return append(append(b, byte(len(s))), s.
 
 // Catalog is the CATALOG document every client gets at join
 // (docs/PROTOCOL.md): the pages, the arsenal, the settings' forms, the
-// bots' tier names.
-func Catalog() []byte {
-	b := []byte{1, proto.NItems, proto.NSettings, byte(len(pages))}
+// bots' tier names. skill: the whole one, for a CAP_SKILL client; else the
+// first NSettingsBase settings, the same bytes as before there were more
+// (the clients that keep it in ROM check its length and sum).
+func Catalog(skill bool) []byte {
+	n := proto.NSettingsBase
+	if skill {
+		n = proto.NSettings
+	}
+	b := []byte{1, proto.NItems, byte(n), byte(len(pages))}
 	for _, p := range pages {
 		b = lstr(b, p)
 	}
@@ -92,7 +99,7 @@ func Catalog() []byte {
 		b = append(b, kind, byte(it.Arms), byte(it.Bundle), byte(it.Price), byte(it.Price>>8), byte(it.Price>>16))
 		b = lstr(b, it.Name)
 	}
-	for _, s := range Specs {
+	for _, s := range Specs[:n] {
 		if s.Names != nil {
 			b = append(b, byte(s.Page), 0)
 			b = lstr(b, s.Label)

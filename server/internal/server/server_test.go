@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"math/rand/v2"
 	"net"
 	"sync"
@@ -528,10 +531,86 @@ func TestMixedRoom(t *testing.T) {
 	t.Logf("scripts played: Atari %d, Intellivision %d", scripts[0], scripts[1])
 }
 
+// The base CATALOG is the very bytes the clients with it in ROM were built
+// from (a change shows them UPDATE FUJIBARRAGE); the whole one has every
+// setting.
 func TestCatalogDecodes(t *testing.T) {
-	b := game.Catalog()
-	if b[1] != proto.NItems || b[2] != proto.NSettings {
-		t.Fatal("catalog header")
+	b := game.Catalog(false)
+	if b[1] != proto.NItems || b[2] != proto.NSettingsBase {
+		t.Fatal("base catalog header")
+	}
+	if sum := fmt.Sprintf("%x", sha256.Sum256(b)); sum != "f2a0a7cd0eeac186aa59045e0b2735a46634dd7d81e33fbec2fe0c253b740cb8" {
+		t.Errorf("the base catalog changed (sha256 %s): every client with it in ROM would need a new image", sum)
+	}
+	w := game.Catalog(true)
+	if w[1] != proto.NItems || w[2] != proto.NSettings || len(w) <= len(b) {
+		t.Fatal("whole catalog header")
+	}
+}
+
+// A CAP_SKILL client gets the whole CATALOG and the STATE's length and sum
+// for it, one without the base one; a CAP_SKILL host's BOT SKILL picks the
+// bots' tiers.
+func TestBotSkill(t *testing.T) {
+	s, ck, addr := serve(t)
+	skill := client.Atari
+	skill.Flags |= proto.CapSkill
+	c, err := client.Dial(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Hello("dev1", "ANN", skill, 0); err != nil {
+		t.Fatal(err)
+	}
+	old, err := client.Dial(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	if err := old.Hello("dev1", "BOB", client.Atari, 0); err != nil {
+		t.Fatal(err)
+	}
+	poll := func() {
+		ck.add(time.Second / 60)
+		s.Update()
+		c.Poll(time.Millisecond)
+		old.Poll(time.Millisecond)
+	}
+	for k := 0; k < 600 && (c.Seat() != 0 || old.Seat() != 1 || len(c.Catalog) < len(s.catSkill) || len(old.Catalog) < len(s.cat)); k++ {
+		poll()
+	}
+	if !bytes.Equal(c.Catalog, s.catSkill) || !bytes.Equal(old.Catalog, s.cat) {
+		t.Fatalf("catalogs: CAP_SKILL %d bytes (want %d), base %d (want %d)", len(c.Catalog), len(s.catSkill), len(old.Catalog), len(s.cat))
+	}
+	if n := int(c.State[proto.OffCatLen]) | int(c.State[proto.OffCatLen+1])<<8; n != len(s.catSkill) || c.State[proto.OffCatSum] != s.sumSkill[0] {
+		t.Errorf("CAP_SKILL STATE says %d bytes", n)
+	}
+	if n := int(old.State[proto.OffCatLen]) | int(old.State[proto.OffCatLen+1])<<8; n != len(s.cat) || old.State[proto.OffCatSum] != s.sum[0] {
+		t.Errorf("base STATE says %d bytes", n)
+	}
+	c.Act(proto.ActSet, proto.SetBotSkill, proto.SkillHard)
+	for k := 0; k < 30; k++ {
+		poll()
+	}
+	if c.State[proto.OffSettings+proto.SetBotSkill] != proto.SkillHard {
+		t.Fatalf("BOT SKILL %d", c.State[proto.OffSettings+proto.SetBotSkill])
+	}
+	c.Act(proto.ActStart)
+	for k := 0; k < 600 && c.State[proto.OffPhase] != proto.PhShop; k++ {
+		poll()
+	}
+	bots := 0
+	for i := 0; i < proto.Seats; i++ {
+		if p := c.P(i); p[proto.PKind] == proto.KindBot {
+			bots++
+			if tier := p[proto.PTier]; tier < proto.TierTactician || tier > proto.TierDeadeye {
+				t.Errorf("seat %d: a %s at BOT SKILL HARD", i, game.TierNames[tier])
+			}
+		}
+	}
+	if bots == 0 {
+		t.Fatal("no bots")
 	}
 }
 

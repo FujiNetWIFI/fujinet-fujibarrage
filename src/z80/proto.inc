@@ -118,6 +118,8 @@
 	defc I_DEFENSE_COMPUTER = 46
 	defc I_IMPACT_FUSE = 47
 	defc N_SETTINGS = 27
+	defc N_SETTINGS_SKILL = 28
+	defc CAP_SKILL = 4
 	defc SET_SKY = 0
 	defc SET_BUMPINESS = 1
 	defc SET_SLOPE = 2
@@ -145,6 +147,7 @@
 	defc SET_CASH = 24
 	defc SET_INTEREST = 25
 	defc SET_BOTS_BUY = 26
+	defc SET_BOT_SKILL = 27
 	defc OFF_PHASE = 0
 	defc OFF_ROUND = 1
 	defc OFF_ROUNDS = 2

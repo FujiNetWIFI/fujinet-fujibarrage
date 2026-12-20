@@ -124,7 +124,7 @@ static void wait_draw(void)
     if (set_on) {
         set_n = 0;
         if (cat_ok)
-            for (k = 0; k < N_SETTINGS && set_n < sizeof(set_ks); ++k)
+            for (k = 0; k < N_SETTINGS_SKILL && set_n < sizeof(set_ks); ++k)
                 if (cat_setting(k)[0] == set_page)
                     set_ks[set_n++] = k;
         if (set_sel >= set_n)

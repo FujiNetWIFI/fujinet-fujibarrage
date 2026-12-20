@@ -73,6 +73,24 @@ var Weights = [proto.NTiers]int{
 	proto.TierTactician: 2, proto.TierSniper: 1, proto.TierDeadeye: 1, proto.TierWildcard: 1,
 }
 
+// SkillWeights is the tier draw for the host's BOT SKILL (proto.Skill*).
+func SkillWeights(skill int) [proto.NTiers]int {
+	var w [proto.NTiers]int
+	switch skill {
+	case proto.SkillEasy:
+		w[proto.TierRookie], w[proto.TierGunner], w[proto.TierRicochet], w[proto.TierLobber] = 3, 3, 2, 3
+	case proto.SkillHard:
+		w[proto.TierTactician], w[proto.TierSniper], w[proto.TierDeadeye] = 1, 1, 1
+	case proto.SkillMixed:
+		for t := range w {
+			w[t] = 1
+		}
+	default:
+		w = Weights
+	}
+	return w
+}
+
 // Draw picks a tier by w (a weight per tier, 0: never).
 func Draw(w [proto.NTiers]int, rng *rand.Rand) int {
 	sum := 0

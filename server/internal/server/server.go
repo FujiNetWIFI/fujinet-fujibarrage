@@ -26,10 +26,12 @@ type Server struct {
 	Now      func() time.Time
 	OnChange func(RoomInfo) // a room's people or phase changed (the lobby)
 
-	mu    sync.Mutex
-	rooms []*Room
-	cat   []byte
-	sum   [2]byte
+	mu       sync.Mutex
+	rooms    []*Room
+	cat      []byte // the CATALOG (the base one; catSkill: CAP_SKILL's)
+	sum      [2]byte
+	catSkill []byte
+	sumSkill [2]byte
 }
 
 // Room is one game and the connections in it.
@@ -77,8 +79,9 @@ var DevPeople bool
 // New makes a server with the public rooms room1..6 and the dev rooms
 // dev1..3 (listed only when asked for).
 func New(seed uint64, book *talk.Book) *Server {
-	s := &Server{Now: time.Now, cat: game.Catalog()}
+	s := &Server{Now: time.Now, cat: game.Catalog(false), catSkill: game.Catalog(true)}
 	s.sum[0], s.sum[1] = proto.Fletcher16(s.cat)
+	s.sumSkill[0], s.sumSkill[1] = proto.Fletcher16(s.catSkill)
 	for i, d := range roomDefs {
 		set := game.Defaults()
 		d.set(&set)

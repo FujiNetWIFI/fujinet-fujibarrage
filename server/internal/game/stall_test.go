@@ -151,3 +151,21 @@ func TestUsualRoundsDontStall(t *testing.T) {
 		t.Errorf("%d of %d rounds stalled", stalls, rounds)
 	}
 }
+
+// BOT SKILL stays what a CAP_SKILL host set; when the host's client can't
+// show it, it goes back to NORMAL in the waiting room.
+func TestBotSkillHost(t *testing.T) {
+	g := New(1, Defaults(), nil)
+	a := g.Join("ANN")
+	g.SetSkill(a, true)
+	g.Act(a, proto.ActSet, []byte{proto.SetBotSkill, proto.SkillHard})
+	b := g.Join("BOB")
+	g.SetSkill(b, false)
+	if g.Set[proto.SetBotSkill] != proto.SkillHard {
+		t.Fatalf("BOT SKILL %d with a CAP_SKILL host", g.Set[proto.SetBotSkill])
+	}
+	g.Act(a, proto.ActLeave, nil)
+	if g.Host != b || g.Set[proto.SetBotSkill] != proto.SkillNormal {
+		t.Errorf("host %d, BOT SKILL %d: want BOB hosting at NORMAL", g.Host, g.Set[proto.SetBotSkill])
+	}
+}

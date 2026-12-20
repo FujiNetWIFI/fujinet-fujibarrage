@@ -55,7 +55,7 @@ client reports how many bytes it has taken from its receive ring, mod 256
 | 23-24 | its tank sprite, width and height in pixels |
 | 25-26 | script buffer, bytes (128 or more) |
 | 27 | colour objects it shows in a band (0: any) |
-| 28 | capabilities: 1 `CAP_HOLD` (pause the link while a segment plays), 2 `CAP_EXACT` (the client's credit counts every byte the stream delivers) |
+| 28 | capabilities: 1 `CAP_HOLD` (pause the link while a segment plays), 2 `CAP_EXACT` (the client's credit counts every byte the stream delivers), 4 `CAP_SKILL` (the client knows all `N_SETTINGS_SKILL` settings: it gets the whole CATALOG) |
 | 29 | platform id |
 
 ### Actions
@@ -98,7 +98,7 @@ The server keeps four documents for each client, at its resolution.
 Sent once after HELLO, in `K` frames. STATE says its length and Fletcher-16
 (`OFF_CAT_LEN`, `OFF_CAT_SUM`), so a client knows when it has it all.
 
-    version, items (48), settings (27), pages (3)
+    version, items (48), settings (27, or 28 for CAP_SKILL), pages (3)
     pages:    name (length-prefixed) × pages
     items:    kind (0 weapon, 1 other), arms level, bundle, price24, name × items
     settings: page, type, label, then
@@ -108,6 +108,18 @@ Sent once after HELLO, in `K` frames. STATE says its length and Fletcher-16
 
 A setting's value is an index: for a number it means `min + index × step`,
 shown with `decimals` places.
+
+There are two CATALOGs. A client without `CAP_SKILL` gets the first
+`N_SETTINGS` (27) settings: the very bytes it had before more were added,
+which matters to the clients that keep it in ROM (the 5200, the 7800, the
+NES, the cartridge ports): they compare its length and sum and show
+UPDATE FUJIBARRAGE on any change. A `CAP_SKILL` client gets all
+`N_SETTINGS_SKILL` (28): the last, `SET_BOT_SKILL` (BOT SKILL: EASY, the
+plain tiers; NORMAL, every tier with the clever ones seldom; HARD,
+Tactician, Sniper and Deadeye; MIXED, every tier as often), is on the GAME
+page. Every client's STATE carries all the settings' values. One without
+`CAP_SKILL` can't see or change BOT SKILL, so while it hosts a waiting
+room, BOT SKILL is NORMAL.
 
 ### STATE
 

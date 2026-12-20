@@ -49,6 +49,7 @@ func main() {
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "field seed")
 	cheader := flag.Bool("cheader", false, "write src/proto.h to stdout and exit")
 	catalog := flag.String("catalog", "", "write the CATALOG's bytes to this file and exit (a client keeping it in ROM)")
+	skill := flag.Bool("skill", false, "with -catalog: the whole one, a CAP_SKILL client's")
 	devset := flag.String("devset", os.Getenv("BARRAGE_DEVSET"), "dev rooms' settings: tanks=3,rounds=2,order=robin,mode=0,walls=1,sky=4,timer=10,arms=4,tier=0,kit=1,stall=1,flatten=N,bump=N,slope=N")
 	flag.Parse()
 	if err := parseDevset(*devset); err != nil {
@@ -59,7 +60,7 @@ func main() {
 		return
 	}
 	if *catalog != "" {
-		if err := os.WriteFile(*catalog, game.Catalog(), 0o644); err != nil {
+		if err := os.WriteFile(*catalog, game.Catalog(*skill), 0o644); err != nil {
 			log.Fatal(err)
 		}
 		return

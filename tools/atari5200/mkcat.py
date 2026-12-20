@@ -15,7 +15,8 @@ def main():
     cat = open(sys.argv[1], "rb").read()
     proto = open(sys.argv[2]).read()
     n_ = lambda k: int(re.search(r"#define %s\s+(\d+)" % k, proto).group(1))
-    n_items, n_settings, n_tiers = n_("N_ITEMS"), n_("N_SETTINGS"), n_("N_TIERS")
+    n_items, n_tiers = n_("N_ITEMS"), n_("N_TIERS")
+    n_settings = cat[2]                     # (its own count: barraged -catalog -skill gives them all)
     skip = lambda at: at + 1 + cat[at]
     page_at, item_at, set_at, tier_at = [], [], [], []
     at = 4

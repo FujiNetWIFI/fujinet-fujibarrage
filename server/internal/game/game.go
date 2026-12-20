@@ -53,6 +53,7 @@ type Seat struct {
 	Name   string
 	Tier   int
 	Conn   bool
+	Skill  bool // the person's client knows BOT SKILL (CAP_SKILL)
 	goneJ  int64
 	Cash   int
 	Inv    [proto.NItems]int
@@ -234,9 +235,23 @@ func (g *Game) fixHost() {
 	for i := range g.P {
 		if g.P[i].Kind == proto.KindHuman {
 			g.Host = i
-			return
+			break
 		}
 	}
+	// a host whose client can't show BOT SKILL can't change it either:
+	// back to NORMAL while the room waits
+	if g.Phase == proto.PhWait && g.Host != proto.NoSeat && !g.P[g.Host].Skill {
+		g.Set[proto.SetBotSkill] = proto.SkillNormal
+	}
+}
+
+// SetSkill notes whether seat's person's client knows BOT SKILL.
+func (g *Game) SetSkill(seat int, ok bool) {
+	if seat < 0 || seat >= proto.Seats || g.P[seat].Kind != proto.KindHuman || g.P[seat].Skill == ok {
+		return
+	}
+	g.P[seat].Skill = ok
+	g.fixHost()
 }
 
 func (g *Game) humans() int {
@@ -300,7 +315,7 @@ func (g *Game) botTier() int {
 	if DevTier >= 0 && g.Dev {
 		return DevTier
 	}
-	return bot.Draw(bot.Weights, g.Rng)
+	return bot.Draw(bot.SkillWeights(g.Set[proto.SetBotSkill]), g.Rng)
 }
 
 func (g *Game) botName() string {
@@ -321,7 +336,7 @@ func (g *Game) reset() {
 		}
 		if g.P[i].Kind == proto.KindHuman {
 			p := &g.P[i]
-			*p = Seat{Kind: proto.KindHuman, Name: p.Name, Conn: p.Conn, goneJ: p.goneJ, Played: g.SID}
+			*p = Seat{Kind: proto.KindHuman, Name: p.Name, Conn: p.Conn, Skill: p.Skill, goneJ: p.goneJ, Played: g.SID}
 		}
 	}
 	g.Phase, g.Round, g.Turn, g.Result = proto.PhWait, 0, proto.NoSeat, proto.NoSeat

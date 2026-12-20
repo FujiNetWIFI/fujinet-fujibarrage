@@ -53,6 +53,10 @@ func (c Caps) Key() string {
 // Hold says whether the client pauses its link while a segment plays.
 func (c Caps) Hold() bool { return c.Flags&proto.CapHold != 0 }
 
+// Skill: the client knows every setting (CAP_SKILL): its CATALOG is the
+// whole one.
+func (c Caps) Skill() bool { return c.Flags&proto.CapSkill != 0 }
+
 // Exact: the client's credit counts every byte sent (CAP_EXACT).
 func (c Caps) Exact() bool { return c.Flags&proto.CapExact != 0 }
 

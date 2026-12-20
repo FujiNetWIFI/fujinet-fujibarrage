@@ -170,7 +170,7 @@ build/fnlib-a52/fujinet-a52.lib: tools/atari5200/mkfnlib.sh
 
 gen/atari5200/catalog.h: $(SERVER_GO) tools/atari5200/mkcat.py src/proto.h
 	@mkdir -p build/a52 gen/atari5200
-	cd server && go run ./cmd/barraged -catalog ../build/a52/catalog.bin
+	cd server && go run ./cmd/barraged -catalog ../build/a52/catalog.bin -skill
 	$(PYTHON) tools/atari5200/mkcat.py build/a52/catalog.bin src/proto.h gen/atari5200/catalog.s $@
 
 # the test scenes' field and shot at the 5200's script buffer
@@ -197,7 +197,7 @@ build/fnlib-a78/fujinet-a78.lib: tools/atari7800/mkfnlib.sh $(wildcard $(FNLIB_7
 	tools/atari7800/mkfnlib.sh $(FNLIB_7800) build/fnlib-a78
 gen/atari7800/catalog.h: $(SERVER_GO) tools/atari5200/mkcat.py src/proto.h
 	@mkdir -p build/a78 gen/atari7800
-	cd server && go run ./cmd/barraged -catalog ../build/a78/catalog.bin
+	cd server && go run ./cmd/barraged -catalog ../build/a78/catalog.bin -skill
 	$(PYTHON) tools/atari5200/mkcat.py build/a78/catalog.bin src/proto.h gen/atari7800/catalog.s $@
 
 # the test scenes' field and shot at the 7800's script buffer
@@ -493,7 +493,7 @@ build/fnlib-nes/fujinet-nes.lib: tools/nes/mkfnlib.sh $(wildcard $(FNLIB_NES)/co
 	tools/nes/mkfnlib.sh $(FNLIB_NES) build/fnlib-nes
 gen/nes/catalog.h: $(SERVER_GO) tools/atari5200/mkcat.py src/proto.h
 	@mkdir -p build/nes gen/nes
-	cd server && go run ./cmd/barraged -catalog ../build/nes/catalog.bin
+	cd server && go run ./cmd/barraged -catalog ../build/nes/catalog.bin -skill
 	$(PYTHON) tools/atari5200/mkcat.py build/nes/catalog.bin src/proto.h gen/nes/catalog.s $@
 .PHONY: nes
 
