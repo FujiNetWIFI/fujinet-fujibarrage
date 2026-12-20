@@ -143,6 +143,38 @@ func TestEveryWeaponRoundTrip(t *testing.T) {
 	}
 }
 
+// Blasts and dirt that come down just past a side (no walls: the edges
+// extend) change none of the world's columns, but a client's rounded
+// ellipse of one may reach its edge column: the field still holds (a 2600
+// kept such a notch, 2026-12).
+func TestJustPastTheSideRoundTrip(t *testing.T) {
+	n := 0
+	for _, w := range []int{proto.IMissile, proto.IMiniNuke, proto.IDirtClump, proto.IDirtBuster} {
+		for k := 0; k < 8; k++ {
+			for p := 40; p <= 300; p += 10 {
+				s := field(500)
+				s.S.Wall, s.S.Wind = proto.WallNone, 0
+				seat, angle := 9, 10+k*10 // right, then left
+				if k >= 4 {
+					seat, angle = 0, 170-(k-4)*10
+				}
+				shot := sim.Shot{Seat: seat, Angle: angle, Power: p, Weapon: w, Guide: proto.INone, Target: proto.NoSeat}
+				h := s.Trace(shot)
+				if !(h.X > -60 && h.X < 0 || h.X >= world.W && h.X < world.W+60) {
+					continue
+				}
+				pre := s.T.Clone()
+				lg := s.Resolve([]sim.Shot{shot}, false)
+				check(t, fmt.Sprintf("%s angle %d power %d (x %.0f)", items.All[w].Name, angle, p, h.X), s, pre, lg)
+				n++
+			}
+		}
+	}
+	if n < 16 {
+		t.Errorf("only %d shots came down just past a side", n)
+	}
+}
+
 // How many segments each weapon's shot takes in a small client's script
 // buffer (go test -run SegmentCounts -v): the Astrocade's 4K holds 240 bytes
 // (it trades field lines for buffer bytes), the Apple II's main RAM 1536

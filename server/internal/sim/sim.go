@@ -36,6 +36,9 @@ const (
 	TalkBase  = 0.8    // seconds a phrase shows: base + per character
 	TalkChar  = 0.045
 	MaxTime   = 60.0 // a shot's events stop here, whatever happens
+	FlightMax = 15.0 // a shell this long out of the barrel bursts where it is
+	liftMax   = 36   // steps a deflector may push one shell up (about three passes)
+	liftEvery = 0.1  // seconds between one tank's SHIELD lift events
 )
 
 // Tank is one seat's tank on the field.
@@ -53,6 +56,7 @@ type Tank struct {
 	Bot       bool
 
 	lift   float64 // a deflector's uses left this shot
+	liftAt float64 // its next SHIELD lift event goes out from then
 	lastBy int     // who hurt it last (-1: nobody, a fall)
 }
 
@@ -199,6 +203,7 @@ func (s *Sim) Resolve(shots []Shot, together bool) *Log {
 	for _, t := range s.Tanks {
 		if t != nil {
 			t.lift = 1000
+			t.liftAt = 0
 			t.lastBy = -1
 		}
 	}
@@ -255,6 +260,7 @@ type shell struct {
 	target       int
 	fuse         bool
 	bounces      int
+	lifted       int // steps deflectors have pushed it up
 	dead         bool
 	homed        bool // heat seeker locked on (hx, hy), coming from (hsx, hsy)
 	hx, hy       float64
@@ -320,9 +326,17 @@ func (s *Sim) fire(sh Shot) {
 	s.shells = append(s.shells, p)
 }
 
-// run steps the shells and the scheduled events until all are done.
+// run steps the shells and the scheduled events until all are done. At
+// MaxTime the shells still flying are lost, and what is scheduled still
+// happens (an aftermath's death blasts land).
 func (s *Sim) run() {
-	for s.now < MaxTime {
+	for {
+		if len(s.shells) > 0 && s.now >= MaxTime {
+			for _, p := range s.shells {
+				s.lose(p)
+			}
+			s.shells = nil
+		}
 		if len(s.shells) > 0 {
 			s.now += DT
 			live := s.shells[:0]
@@ -383,6 +397,10 @@ func (s *Sim) bouncy() bool {
 
 // step moves shell p one DT, cell by cell, and handles what it meets.
 func (s *Sim) step(p *shell) {
+	if s.now-p.trk.T0 > FlightMax { // its fuse burns out: it bursts where it is
+		s.impact(p, -1)
+		return
+	}
 	switch p.mode {
 	case modeRoll:
 		s.roll(p)
@@ -435,6 +453,7 @@ func (s *Sim) step(p *shell) {
 					p.x = 2*world.W - p.x - 1
 				}
 				p.vx = -p.vx * s.wallCoef(p.bounces)
+				p.ax = 0 // a bomblet's curve ends at the wall (it would pin it there)
 				sx = -sx
 				s.emit(Ev{Op: proto.OpSound, Kind: proto.SndBounce})
 			case s.S.Wall == proto.WallConcrete:
@@ -596,9 +615,14 @@ func (s *Sim) deflect(p *shell, t *Tank, nx, ny float64) {
 	}
 }
 
-// lift: an enemy deflector's field pushes p up as it passes over the tank.
+// lift: an enemy deflector's field pushes p up as it passes over the tank,
+// for liftMax steps of each shell at most: one dropping straight onto it
+// would go up and come back down for ever.
 func (s *Sim) lift(p *shell) {
 	for _, t := range s.Tanks {
+		if p.lifted >= liftMax {
+			return
+		}
 		if t == nil || !t.Alive || t.Seat == p.seat || !items.IsDeflector(t.Shield) || t.ShieldHP <= 0 || t.lift <= 0 {
 			continue
 		}
@@ -611,8 +635,12 @@ func (s *Sim) lift(p *shell) {
 			a = 16000
 		}
 		p.vy -= a * DT
+		p.lifted++
 		t.lift--
-		s.emit(Ev{Op: proto.OpShield, Seat: t.Seat, Kind: proto.ShLift, A: int(t.ShieldHP)})
+		if s.now >= t.liftAt-1e-9 {
+			t.liftAt = s.now + liftEvery
+			s.emit(Ev{Op: proto.OpShield, Seat: t.Seat, Kind: proto.ShLift, A: int(t.ShieldHP)})
+		}
 	}
 }
 
@@ -729,12 +757,34 @@ func (s *Sim) blast(x, y, wr float64, kind int, mult float64, by int) {
 		if crater {
 			span = s.T.Cut(x, y, wr)
 			s.cutWrapped(x, y, wr, &span)
+			if span.Empty() {
+				span = edge(x, wr)
+			}
 		}
 		if mult > 0 {
 			s.areaDamage(x, y, wr, mult, by)
 		}
 		s.settle(span)
 	})
+}
+
+// edgeReach: how far past a disc a client's ellipse of it may reach, in
+// world units: whole pixels round its centre's pixel, and a narrow client's
+// pixel is wide (the 2600's: 16 units).
+const edgeReach = 48
+
+// edge: a disc of r at x wholly past a side changes no column of ours, but
+// a client's ellipse of it may reach the edge's: settle that edge, so the
+// client gets the column's truth back (a 2600 kept a notch cut by a blast
+// just past the right side).
+func edge(x, r float64) world.Span {
+	switch {
+	case x < 0 && x+r+edgeReach >= 0:
+		return world.Span{X0: 0, X1: 1}
+	case x >= world.W && x-r-edgeReach < world.W:
+		return world.Span{X0: world.W - 1, X1: world.W}
+	}
+	return world.Span{}
 }
 
 // cutWrapped: under wrap walls a blast at an edge reaches the other side.

@@ -33,9 +33,13 @@ platform knows what it must draw. Every change to the dirt ends in
 | Battery | no script: energy changes in STATE |
 | Shield, Heavy Shield | `SHIELD` (hit, break), `EXPLODE` (`EX_PUFF`) when a shell meets the ring |
 | Bounce Shield | `SHIELD` (deflect); the shell's new `ARC` goes off the ring |
-| Deflector, Super Deflector | `SHIELD` (lift) while a shell is pushed up over the tank; new `ARC` keyframes |
+| Deflector, Super Deflector | `SHIELD` (lift, at most ten a second) while a shell is pushed up over the tank; new `ARC` keyframes. A shell is pushed for 36 steps (0.3 s) at most, so one falling straight onto a deflector comes down after about three passes |
 | Defense Computer | no script: the shields are up in STATE when the round begins |
 | Impact Fuse | no script of its own: the shell explodes at the first dirt (no tunnelling) |
+
+A shell out of the barrel for 15 s bursts where it is (its fuse burns out);
+a shot's events stop at 60 s, when what is still flying is lost and what is
+scheduled (a death's blast) still happens.
 
 Tunnels hold up: dirt bored by a drill, a mole, a tunnelling shell or a
 laser stays over the tunnel whatever Dirt Stays Up says (that is what Quake

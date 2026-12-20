@@ -35,6 +35,18 @@ const (
 	NoTimerJ   = 120 * Hz
 )
 
+// A round that has stalled ends, a draw the survivors share: CalmTurns
+// turns of each live tank in which no tank lost energy or died (shields
+// soaking every hit), or StillTurns in which no tank died.
+const (
+	CalmTurns  = 10
+	StillTurns = 25
+)
+
+// DevStall, above 0, makes a dev room's CalmTurns this (and StillTurns
+// 2.5 times it): a rig shows a draw soon.
+var DevStall = 0
+
 // Seat is one of the ten places at the table.
 type Seat struct {
 	Kind   int // proto.Kind*
@@ -124,6 +136,8 @@ type Game struct {
 
 	order   []int // turn order this round
 	turnIdx int
+	calm    int      // shots since a tank lost energy or died
+	still   int      // shots since a tank died
 	queue   []string // people waiting to take over a bot
 	names   []string
 }
@@ -286,7 +300,7 @@ func (g *Game) botTier() int {
 	if DevTier >= 0 && g.Dev {
 		return DevTier
 	}
-	return g.Rng.IntN(proto.NTiers)
+	return bot.Draw(bot.Weights, g.Rng)
 }
 
 func (g *Game) botName() string {
@@ -547,6 +561,7 @@ func (g *Game) startRound() {
 	g.Shot = nil
 	g.order = g.turnOrder(seats)
 	g.turnIdx = -1
+	g.calm, g.still = 0, 0
 	for i := range g.P {
 		g.P[i].Played = g.SID
 	}
@@ -870,6 +885,7 @@ func (g *Game) resolve(shots []sim.Shot, together bool) {
 	g.Shot = shot
 	g.score(lg)
 	g.observe(lg)
+	g.progress(shot, len(shots))
 	for i := range g.P {
 		p := &g.P[i]
 		t := s.Tanks[i]
@@ -962,7 +978,50 @@ func (g *Game) afterShot() {
 		g.endRound()
 		return
 	}
+	if g.stalled() {
+		log.Printf("round %d: stalled (%d shots without a loss of energy, %d without a death): a draw", g.Round, g.calm, g.still)
+		g.endRound()
+		return
+	}
 	g.beginAim()
+}
+
+// progress counts the shot's n shots toward a stall unless a tank lost
+// energy (calm) or died (both).
+func (g *Game) progress(shot *Shot, n int) {
+	hurt, died := false, false
+	for i := range g.P {
+		t := g.tank(i)
+		b := shot.before[i]
+		if t == nil || !b.alive {
+			continue
+		}
+		if !t.Alive {
+			died = true
+		} else if t.Energy < b.energy-0.5 {
+			hurt = true
+		}
+	}
+	switch {
+	case died:
+		g.calm, g.still = 0, 0
+	case hurt:
+		g.calm = 0
+		g.still += n
+	default:
+		g.calm += n
+		g.still += n
+	}
+}
+
+// stalled: has the round gone on too long without harm?
+func (g *Game) stalled() bool {
+	live := len(g.alive())
+	calm, still := CalmTurns*live, StillTurns*live
+	if DevStall > 0 && g.Dev {
+		calm, still = DevStall*live, DevStall*live*5/2
+	}
+	return g.calm >= calm || g.still >= still
 }
 
 func (g *Game) endRound() {

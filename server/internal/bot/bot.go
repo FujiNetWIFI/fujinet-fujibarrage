@@ -9,8 +9,12 @@
 //	Tactician  the best target, and the weapon that does it most harm (each
 //	           tried out on a copy of the field), small error
 //	Sniper     the same at the leader, slight error
-//	Deadeye    the same, more aims tried, no error; uses defences well
+//	Deadeye    the same, more aims tried, least error; uses defences well
 //	Wildcard   a different one of the above each round
+//
+// All but Rookies range in: their first shot at a tank misses wider, and
+// each one after at the same tank closes in (Range, RangeK), so a person
+// has a turn or two to answer before even a Deadeye finds them.
 package bot
 
 import (
@@ -50,16 +54,53 @@ var noise = [proto.NTiers]struct{ a, p float64 }{
 	proto.TierGunner:    {4, 60},
 	proto.TierRicochet:  {3, 45},
 	proto.TierLobber:    {3, 40},
-	proto.TierTactician: {1.5, 20},
-	proto.TierSniper:    {0.7, 8},
-	proto.TierDeadeye:   {0, 0},
+	proto.TierTactician: {2, 25},
+	proto.TierSniper:    {1.2, 14},
+	proto.TierDeadeye:   {0.6, 7},
+}
+
+// Range is the extra aim error of a first shot at a tank (degrees and
+// power, one sigma); each shot after at the same tank keeps RangeK of it.
+var (
+	Range  = struct{ a, p float64 }{4, 50}
+	RangeK = 0.45
+)
+
+// Weights are how often each tier is drawn for a seat (Wildcard last):
+// the plain tiers often, the clever ones now and then.
+var Weights = [proto.NTiers]int{
+	proto.TierRookie: 3, proto.TierGunner: 3, proto.TierRicochet: 2, proto.TierLobber: 3,
+	proto.TierTactician: 2, proto.TierSniper: 1, proto.TierDeadeye: 1, proto.TierWildcard: 1,
+}
+
+// Draw picks a tier by w (a weight per tier, 0: never).
+func Draw(w [proto.NTiers]int, rng *rand.Rand) int {
+	sum := 0
+	for _, n := range w {
+		sum += n
+	}
+	k := rng.IntN(sum)
+	for t, n := range w {
+		if k < n {
+			return t
+		}
+		k -= n
+	}
+	return proto.TierRookie
+}
+
+// roundTier: a Wildcard's tier this round, by the weights without itself.
+func roundTier(rng *rand.Rand) int {
+	w := Weights
+	w[proto.TierWildcard] = 0
+	return Draw(w, rng)
 }
 
 // NewRound readies the memory for a round (a Wildcard picks its tier).
 func NewRound(b *Seat, rng *rand.Rand) {
 	*b.Mem = Memory{Target: -1, RoundTier: b.Tier}
 	if b.Tier == proto.TierWildcard {
-		b.Mem.RoundTier = rng.IntN(proto.TierWildcard)
+		b.Mem.RoundTier = roundTier(rng)
 	}
 }
 
@@ -101,8 +142,13 @@ func Aim(s *sim.Sim, b *Seat, rng *rand.Rand) sim.Shot {
 		best = search(s, b.Seat, tgt, shot.Weapon, lo, hi, maxP, tier == proto.TierRicochet)[0]
 	}
 	n := noise[tier]
-	a := float64(best.angle) + rng.NormFloat64()*n.a
-	p := float64(best.power) + rng.NormFloat64()*n.p
+	m := 0 // shots already at this tank
+	if b.Mem.Target == tgt {
+		m = b.Mem.Shots
+	}
+	k := math.Pow(RangeK, float64(m))
+	a := float64(best.angle) + rng.NormFloat64()*math.Hypot(n.a, Range.a*k)
+	p := float64(best.power) + rng.NormFloat64()*math.Hypot(n.p, Range.p*k)
 	if tier == proto.TierLobber && b.Mem.Target == tgt && b.Mem.Shots > 0 && b.Mem.Seen {
 		// trial and error from the last shot: two shots give how the miss
 		// moves with the power (a secant step); one, a guess
@@ -449,7 +495,7 @@ func Shop(tier int, cash *int, inv *[proto.NItems]int, arms int, rng *rand.Rand)
 		return true
 	}
 	if tier == proto.TierWildcard {
-		tier = rng.IntN(proto.TierWildcard)
+		tier = roundTier(rng)
 	}
 	list := basics
 	switch tier {

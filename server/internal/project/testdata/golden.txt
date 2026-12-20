@@ -98,10 +98,10 @@ heavy-mole       160x168@60/3072 2863096d5fb53a4f
 heavy-mole       280x160@60/4096 88da662073ec3caa
 heavy-mole       256x176@50/2048 eec99ac8e48753c8
 heavy-mole       40x40@60/512   6476efd52ff53cea
-dirt-clump       160x168@60/3072 7dc8cb2f1c4152d5
-dirt-clump       280x160@60/4096 0ee4c246c94d51d0
-dirt-clump       256x176@50/2048 4db163de2c895199
-dirt-clump       40x40@60/512   435cea426878b73b
+dirt-clump       160x168@60/3072 f5593eb0e2619c14
+dirt-clump       280x160@60/4096 0816dd21ce114148
+dirt-clump       256x176@50/2048 9909951dcd195af1
+dirt-clump       40x40@60/512   ebf16fa1e3dad026
 dirt-heap        160x168@60/3072 1184e66f18b253f6
 dirt-heap        280x160@60/4096 8debfaf27eebb30b
 dirt-heap        256x176@50/2048 fe0907c7128589ea

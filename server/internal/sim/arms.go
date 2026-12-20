@@ -306,6 +306,9 @@ func (s *Sim) dirtBall(x, y, r float64) {
 				span = span.Union(s.T.Fill(x-world.W, y, wr))
 			}
 		}
+		if span.Empty() {
+			span = edge(x, wr)
+		}
 		s.settle(span)
 	})
 }

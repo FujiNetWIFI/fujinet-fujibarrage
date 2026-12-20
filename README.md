@@ -30,10 +30,18 @@ games. Its names, art, music and phrases are its own.
 ## How to play
 
 Take turns aiming and firing until one tank is left; the last tank standing
-wins the round. Money comes from damage and kills. Spend it in the shop
+wins the round. A round that stalls is a draw the survivors share: ten turns
+each with no tank losing energy (every shot on a shield, say), or 25 with no
+tank dying. Money comes from damage and kills. Spend it in the shop
 between rounds on 33 weapons (missiles, nukes, MIRVs, napalm, rollers, drills,
 moles, dirt, lasers) and on items (shields, deflectors, parachutes, fuel,
 guidance, batteries, a defence computer).
+
+Bots fill the empty seats, each of a tier: Rookie, Gunner, Ricochet and
+Lobber often, Tactician now and then, Sniper and Deadeye seldom, and the
+Wildcard (a different one each round). Every bot but a Rookie ranges in: its
+first shot at a tank misses wider, and each one after at the same tank
+comes closer.
 
 On the Atari:
 
@@ -380,7 +388,7 @@ make zxspectrum         # r2r/zxspectrum/barrage.tap
 server/barraged -stream :9913
 ```
 
-- **Rooms:** `barraged` serves `room1`–`room4`, plus the hidden `dev1`–`dev3`, whose settings `-devset` (or `BARRAGE_DEVSET`) changes for tests, e.g. `tanks=3,rounds=2,timer=10,tier=0`.
+- **Rooms:** `barraged` serves `room1`–`room4`, plus the hidden `dev1`–`dev3`, whose settings `-devset` (or `BARRAGE_DEVSET`) changes for tests, e.g. `tanks=3,rounds=2,timer=10,tier=0`; `stall=N` makes a dev room's round a draw after N turns each with no tank hurt.
 - **Phrases:** `BARRAGE_TALK_FIRE` and `BARRAGE_TALK_LAST` name phrase files of your own: a line each, 40 characters at most.
 - **Lobby:** it lists itself in the FujiNet lobby (key 0x13) only when `BARRAGE_LOBBY` is `qa`, `prod` or a URL. `BARRAGE_SERVER_URL` and `BARRAGE_CLIENT_ATARI` (`BARRAGE_CLIENT_INTV`, and so on) then say what it lists.
 - **systemd:** `server/barraged.service` is a unit for it.

@@ -37,29 +37,89 @@ func harm(s *sim.Sim, sh sim.Shot, seed uint64) float64 {
 	return h
 }
 
-// The better the tier, the more its first shot hurts, with the same
-// missiles, on the same fields, in the same winds.
+// shots3 is the harm of a tier's first three shots at one tank (it stays
+// put; the bot sees where each came down), on average over trials fields.
+func shots3(tier int, trials uint64) (h [3]float64, think time.Duration) {
+	start := time.Now()
+	for k := uint64(0); k < trials; k++ {
+		s := field(k, 4)
+		inv := [proto.NItems]int{proto.IMissile: 20}
+		mem := Memory{}
+		b := &Seat{Seat: 0, Tier: tier, Inv: &inv, Mem: &mem}
+		rng := rand.New(rand.NewPCG(k, uint64(tier)))
+		NewRound(b, rng)
+		for shot := 0; shot < 3; shot++ {
+			sh := Aim(s, b, rng)
+			h[shot] += harm(s, sh, k) / float64(trials)
+			if hit := s.Trace(sh); !hit.Lost {
+				Observe(b, s, hit.X)
+			}
+		}
+	}
+	return h, time.Since(start) / time.Duration(trials*3)
+}
+
+// The better the tier, the more its shots hurt, with the same missiles, on
+// the same fields, in the same winds (over its first three at one tank:
+// every tier but Rookie ranges in).
 func TestTiersImprove(t *testing.T) {
 	const trials = 120
 	var avg [proto.NTiers]float64
 	for tier := proto.TierRookie; tier <= proto.TierDeadeye; tier++ {
-		start := time.Now()
-		for k := uint64(0); k < trials; k++ {
-			s := field(k, 4)
-			inv := [proto.NItems]int{proto.IMissile: 20}
-			mem := Memory{}
-			b := &Seat{Seat: 0, Tier: tier, Inv: &inv, Mem: &mem}
-			rng := rand.New(rand.NewPCG(k, uint64(tier)))
-			NewRound(b, rng)
-			avg[tier] += harm(s, Aim(s, b, rng), k) / trials
-		}
-		t.Logf("%-9s %5.1f harm a shot, %v a shot to think", tierName[tier], avg[tier], time.Since(start)/trials)
+		h, think := shots3(tier, trials)
+		avg[tier] = (h[0] + h[1] + h[2]) / 3
+		t.Logf("%-9s %5.1f harm a shot (%5.1f %5.1f %5.1f), %v a shot to think", tierName[tier], avg[tier], h[0], h[1], h[2], think)
 	}
 	plain := (avg[proto.TierGunner] + avg[proto.TierRicochet] + avg[proto.TierLobber]) / 3
 	if !(avg[proto.TierRookie] < plain && plain < avg[proto.TierTactician] &&
 		avg[proto.TierTactician] < avg[proto.TierSniper] && avg[proto.TierSniper] <= avg[proto.TierDeadeye]*1.05) {
 		t.Errorf("tiers out of order: rookie %.1f, plain %.1f, tactician %.1f, sniper %.1f, deadeye %.1f",
 			avg[proto.TierRookie], plain, avg[proto.TierTactician], avg[proto.TierSniper], avg[proto.TierDeadeye])
+	}
+}
+
+// Ranging in: a bot's third shot at a tank hurts more than its first, and a
+// Deadeye's first is no sure thing (a 5200 player found them all
+// "deadshots", 2026-12).
+func TestRangingIn(t *testing.T) {
+	for tier := proto.TierGunner; tier <= proto.TierDeadeye; tier++ {
+		h, _ := shots3(tier, 60)
+		if h[2] <= h[0] {
+			t.Errorf("%s: shots 1-3 harm %.1f %.1f %.1f, no closing in", tierName[tier], h[0], h[1], h[2])
+		}
+		if tier == proto.TierDeadeye && h[0] > 60 {
+			t.Errorf("deadeye's first shot harms %.1f on average", h[0])
+		}
+	}
+}
+
+// The tier draw follows Weights: the clever tiers (with a Wildcard's share
+// of them) are about a quarter of the bots.
+func TestTierWeights(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	var n [proto.NTiers]int
+	const draws = 40000
+	for k := 0; k < draws; k++ {
+		n[Draw(Weights, rng)]++
+	}
+	sum := 0
+	for _, w := range Weights {
+		sum += w
+	}
+	for tier, w := range Weights {
+		want := float64(w) / float64(sum)
+		if got := float64(n[tier]) / draws; got < want-0.01 || got > want+0.01 {
+			t.Errorf("%s drawn %.3f, want %.3f", tierName[tier], got, want)
+		}
+	}
+	clever := float64(n[proto.TierTactician]+n[proto.TierSniper]+n[proto.TierDeadeye]) / draws
+	if clever > 0.3 {
+		t.Errorf("clever tiers %.2f of the bots", clever)
+	}
+	for k := 0; k < 1000; k++ {
+		if r := roundTier(rng); r == proto.TierWildcard {
+			t.Fatal("a Wildcard played as a Wildcard")
+		}
 	}
 }
 

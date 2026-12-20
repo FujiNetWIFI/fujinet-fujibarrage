@@ -49,7 +49,7 @@ func main() {
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "field seed")
 	cheader := flag.Bool("cheader", false, "write src/proto.h to stdout and exit")
 	catalog := flag.String("catalog", "", "write the CATALOG's bytes to this file and exit (a client keeping it in ROM)")
-	devset := flag.String("devset", os.Getenv("BARRAGE_DEVSET"), "dev rooms' settings: tanks=3,rounds=2,order=robin,mode=0,walls=1,sky=4,timer=10,arms=4,tier=0,kit=1,flatten=N,bump=N,slope=N")
+	devset := flag.String("devset", os.Getenv("BARRAGE_DEVSET"), "dev rooms' settings: tanks=3,rounds=2,order=robin,mode=0,walls=1,sky=4,timer=10,arms=4,tier=0,kit=1,stall=1,flatten=N,bump=N,slope=N")
 	flag.Parse()
 	if err := parseDevset(*devset); err != nil {
 		log.Fatal(err)
@@ -142,6 +142,14 @@ func parseDevset(s string) error {
 				return fmt.Errorf("devset: %q", kv)
 			}
 			game.DevTier = n
+			continue
+		}
+		if k == "stall" { // a draw after this many turns each with no tank hurt
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				return fmt.Errorf("devset: %q", kv)
+			}
+			game.DevStall = n
 			continue
 		}
 		key, known := keys[k]
