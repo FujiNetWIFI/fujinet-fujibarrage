@@ -3,7 +3,8 @@
 The Atari 400/800 is the first client, and the Intellivision the second;
 the Apple II, the Astrocade, the Color Computers, the 5200, the Adam, the
 PC, the Arcadia 2001, the H89, the Master System, the NES, the Channel F,
-the 7800 and the Studio II followed.
+the 7800, the Studio II, the ColecoVision, the 2600, the ZX Spectrum and the
+Challenger 1P followed.
 These notes say
 what another machine needs, and what the ports taught.
 
@@ -529,6 +530,20 @@ the card's pages and trampoline, the mailbox link, the keys). What it took:
 - **Input:** the keyboard (O P Q A, the cursor keys, SPACE, W for TAB, I, S, ENTER, BREAK or EDIT for ESC) or a Kempston joystick.
 - **50 Hz:** every fifth frame counts twice (FujiBlast's), so the clock and the sound keep their speed; HELLO says 50.
 - **Tests:** `tools/zxgo/` (the FujiNet Go Spectrum desktop's core: FUSE, the card's own firmware on a worker thread as a real card answers, the in-process FujiNet, paced in real time; `zxprobe.sh` boots a tape through CONFIG against a private barraged in a network namespace and autoplays, samples a `STATS=1` build each frame for `lagreport.py`, profiles every instruction's T-states from the debugger's trace ring, dumps for `blockcheck.py` and `hudcheck.py`; `refcheck.py -gate` plays the 99 shots through the TEST tape's scene 1; `decodetest/` holds `nsta.asm` to the C it replaced on z88dk-ticks), `tools/zx/enginetest/` for the engine's timing on all five models. `tools/zxrig/` (MAME, unthrottled, its card answering at once and its gate's scripts put straight into RAM) never saw the live game's speed and is retired.
+
+## The Challenger 1P
+
+`src/osic1p/` is the Atari's C again on cc65, with the 6502 script player
+(`src/6502/`) and FujiBlast's Challenger 1P platform (the card's pipe and its
+link, the TICK clock, the keyboard's matrix, the boot track). What it took:
+- **No bitmap: the character ROM.** The field is the ROM's glyphs, a character for a few of its pixels. `tools/osi/mklook_osi.py` measured which shapes the ROM has (12 of the 16 2x2 quadrant patterns, every eighth fill from the top and from the bottom, six tanks with their barrels at 0, 45, 90, 135 and 180 degrees) and drew refview's fields each way for Checkpoint 1: the 24x24 screen's field is 48x42, a character for 2x2 pixels (a 3/4 cell is the ROM's triangle: the slope it is); the 48x12's is 48x80, a character for a column of 8 (any column of dirt under sky is exact). The store is exact (two bit planes, dirt and fire, 8 rows a byte); only its picture is the nearest glyph (`celltab.inc`, the script's `tables`).
+- **The 630's colour is one hue a cell,** bright on a dim shade of itself (colour 0 is white on black). Where sky and dirt share a cell one of them is off: the "fringe" rule draws the dirt exactly in its colour and the cell's sky as its dim shade, a rim along the ground (a "crust" in the sky's colour left bright patches). A tank takes its row's sky colour, so no box of a seat's colour stands round it; the turn's tank is inverted (`FIELD_MARK`: `field_mark` in place of the arrow). A sky band of the dirt's own hue would look like its rim: it goes black.
+- **32K: overlays.** The game needs about 40K; the C1P has 24K of the card's and 8K of its own. `ovl.s` keeps two overlays, ROOM (`menus.c`, `room.c`, `appkey.c`, the catalog's forms, the text screens, the tunes) and FIELD (`play.c`, `field.c`, the store's drawing, the 6502 player, the field's sounds), taking turns in a window under the C stack, read through the 610 from the program's own disk (as the boot track reads the program). The resident part calls into one through a stub (`tools/osi/mkovl.py`: the overlay's modules are compiled with its entries renamed); nothing in one calls the other, and `ovl_cross` counts a call that would. What must stay resident, because the resident code calls it while the other overlay may be in: the store's columns (net.c's TERRAIN arrives during the shop), `tick`, `entry_len`; the field's drawing is called from the frame only while FIELD is in. A load is about a second (four to seven tracks); the card's clock is read a page at a time by the loader itself: a C call there made the 610's ACIA lose bytes (the overlay arrived shifted, and the machine ran into zeros).
+- **Memory, the rest:** net.c's buffers and the link's in the RAM below the program ($0200-$0FFF); the room list where the script goes (never both); no fujinet-lib (its calls are `nstrans.c`'s `ns_call` on the link's own packets: N: OPEN and CLOSE, the appkeys, the boot mode); cc65's helpers for a variable shift, a multiply or a divide go to the resident part, so the overlays' code uses tables.
+- **Text in 24 columns:** `layout.h`'s `SCR_COLS 24` block and hooks for the literals the screens always had (the room list's, the results', the shop's done line). The 48x12 screen shows the 24x24 text folded (rows 12-23 on its right half) and the HUD's three rows side by side on two.
+- **Sound:** the 630's one tone (49152 Hz over a divisor, no volume): the Intellivision's effects (a cue's body; an envelope heard till it would be quiet), the tunes' first channel; an effect over the talk's blips and the whistle, over a tune. No 630: no sound.
+- **The link and the clock:** FujiBlast's: a request written whole and its reply gathered on the passes after, with `CAP_HOLD`; nothing interrupts a C1P and its frame can't be read, so the clock is the card's millisecond TICK, which laps every 256 ms (read it often).
+- **Tests:** `tools/osirig/` on the FujiNet Go OSI desktop's core (its headless runner with more steps); `refcheck.py -gate` for each screen (99 shots at 0 pixels), the live scenarios (a whole game autoplayed, the shop's list held, the link cut, dropped, stalled, garbled).
 
 ## Testing a port
 

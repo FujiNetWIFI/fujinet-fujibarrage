@@ -69,7 +69,11 @@ s_al:   .res NSETTLE            ; its columns at script + this
 s_ah:   .res NSETTLE
 tabs_end:
 
+.ifdef PLY_FAR                          ; (the C1P: in its FIELD overlay, src/osic1p/ovl.s)
+        .segment "OVFCODE"
+.else
         .code
+.endif
 
 ; pp = script + ply_pc
 setp:   clc

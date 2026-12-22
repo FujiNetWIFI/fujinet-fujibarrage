@@ -62,7 +62,7 @@ static uint8_t play_room(void)
         if (r == NET_ERROR) {
             net_close();
             message("THE SERVER SAID NO", net_err == ERR_VERSION ? "UPDATE FUJIBARRAGE" :
-                    net_err == ERR_CAPS ? "THIS MACHINE ISN'T SERVED" : "NO SUCH ROOM", 0);
+                    net_err == ERR_CAPS ? TXT_NOT_SERVED : "NO SUCH ROOM", 0);
             return 0;
         }
         if (r == NET_LOST) {

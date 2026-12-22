@@ -36,6 +36,7 @@
 #define PLAT_COLECO        18
 #define PLAT_ATARI2600     19
 #define PLAT_ZX_SPECTRUM   20
+#define PLAT_OSIC1P        21
 #define SC_HELLO           72
 #define SC_ROOMS           84
 #define SC_ACT             65

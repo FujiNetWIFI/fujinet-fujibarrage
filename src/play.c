@@ -42,7 +42,7 @@ static uint8_t nlen(const char *s, uint8_t max)
 #if defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__)  /* (the core's, not the field's bank: its */
 #pragma code-name (push, "CODE")        /* callers, net.c's TERRAIN among them, pass pointers */
 #endif                                  /* into their own banks or run with another in) */
-#ifndef __H89__                 /* (the H89's is src/h89/plat.c's: resident, net.c calls it) */
+#if !defined(__H89__) && !defined(__OSIC1P__)   /* (theirs is in plat.c: resident, net.c calls it) */
 uint16_t entry_len(const uint8_t *e)
 {
     return *e <= T_EMPTY ? 1 : 1 + 2 * (*e - T_SPANS);
@@ -227,11 +227,15 @@ static uint16_t mk_at;
 /* a down arrow, 5, 3 and 1 pixels wide: fire over sky (only sky changes) */
 static void mk_draw(uint8_t on)
 {
+#ifdef FIELD_MARK                       /* (the C1P: its tank character inverted) */
+    field_mark(mk_seat, on);
+#else
     uint8_t from = on ? PX_SKY : PX_FX, to = on ? PX_FX : PX_SKY, r;
     int8_t c;
     for (r = 0; r < 3; ++r)
         for (c = r - 2; c <= 2 - r; ++c)
             field_swap(mk_x + c, mk_y + r, from, to);
+#endif
     mk_on = on;
 }
 
@@ -278,12 +282,12 @@ static void items_line(void)
         break;
     case M_TARGET:
         PUT_L(0, "TARGET");
-        memcpy(line + 7, NAME(target), nlen(NAME(target), NAME_LEN));
-        NAME_HERE(7, target);
+        memcpy(line + TGT_NAME_C, NAME(target), nlen(NAME(target), NAME_LEN));
+        NAME_HERE(TGT_NAME_C, target);
         PUT_L(ITM_ON_TGT_C, TXT_ITM_ON);
         break;
     default:
-        PUT_L(0, "DRIVE <>  FUEL");
+        PUT_L(0, TXT_ITM_DRIVE);
         putn(ITM_FUEL_C, INV(I_FUEL));
         PUT_L(ITM_DONE_C, TXT_ITM_DONE);
     }

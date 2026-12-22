@@ -1,0 +1,15 @@
+; What we send held 10 s from 75 s on (PROXY="stall 75 10", DEVSET
+; tanks=3,order=robin,timer=10) over a shot: the server goes on without our
+; D; we resync and play on
+wait "ROOM:" 90
+sleep 2
+key SPACE 0.2
+wait "R1" 90
+sleep 80
+shot @/stall.ppm
+sleep 30
+wait "R1" 60
+rate @_osi_passes@ 2 passes
+shot @/after.ppm
+dump
+pass

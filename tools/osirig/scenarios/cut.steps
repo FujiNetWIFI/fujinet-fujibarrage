@@ -1,0 +1,14 @@
+; The link cut in a round (PROXY="cut 70", DEVSET tanks=3,order=robin,timer=20):
+; CONNECTION LOST, the call again, our seat back (the HUD again, my_seat 0)
+wait "ROOM:" 90
+sleep 2
+key SPACE 0.2
+wait "R1" 90
+wait "CONNECTION LOST" 150
+shot @/lost.ppm
+wait "R1" 150
+sleep 5
+shot @/back.ppm
+peek @_my_seat@ 1
+dump
+pass

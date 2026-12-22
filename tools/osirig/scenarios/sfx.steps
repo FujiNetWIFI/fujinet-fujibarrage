@@ -1,0 +1,11 @@
+; (TEST disk, AUDIO=1) every effect, 3 seconds apart (scene 7: SND_* 0-15, the
+; boom's sizes 1-3, the UI's cues), recorded
+waitmem @_test_hook+1@ FF C3 120
+poke @_test_hook+2@ 07
+poke @_test_hook+3@ 00
+poke @_test_hook@ 5A
+sleep 3
+recstart @/sfx.wav
+sleep 75
+recstop
+pass

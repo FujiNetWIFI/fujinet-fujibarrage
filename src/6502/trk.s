@@ -50,7 +50,11 @@ drawn:  .res N
 slot:   .res 1
 fall:   .res 1
 
+.ifdef PLY_FAR                          ; (the C1P: in its FIELD overlay, src/osic1p/ovl.s)
+        .segment "OVFCODE"
+.else
         .code
+.endif
 
 ; void trk_reset(void)
 _trk_reset:

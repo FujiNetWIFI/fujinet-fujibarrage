@@ -18,6 +18,12 @@
 #define TXT_ITM_USE "<> A USE"
 #define TXT_ITM_ON "<> A ON"
 #define TXT_ITM_DONE "A DONE"
+#elif defined(__OSIC1P__)               /* (SPACE or the stick's fire; Q/A up and down) */
+#define TXT_PRESS "PRESS SPACE"
+#define TXT_JOIN_HINT "Q/A CHOOSE  SPACE JOIN"
+#define TXT_ITM_USE "SPC USE"
+#define TXT_ITM_ON "SPC ON"
+#define TXT_ITM_DONE "SPC DONE"
 #elif defined(__H89__)                  /* (no fire button: SPACE is it) */
 #define TXT_PRESS "PRESS SPACE"
 #define TXT_JOIN_HINT "UP/DOWN: CHOOSE   SPACE: JOIN   ESC: BACK"
@@ -120,6 +126,94 @@
 #define ITM_ON_TGT_C 22
 #define ITM_FUEL_C   15
 #define ITM_DONE_C   22
+#elif SCR_COLS == 24
+/* the Challenger 1P: 24 columns (src/osic1p; its 48x12 screen shows the
+ * 24x24 text screens folded, and the HUD's three 24-column rows side by side) */
+#define SEAT_NAME_C  1
+#define SEAT_KIND_C  10              /* BOT, (DOWN) */
+#define SEAT_TIER_C  14
+#define SEAT_TIER_N  6
+#define SEAT_HOST_C  20              /* HOST; W (its wins) */
+#define SEAT_WN_C    21
+#define TXT_LINK_DOWN "(DOWN)"
+#define TXT_WINS     "W"
+#define SET_NAME_C   1
+#define SET_NAME_N   14
+#define SET_VAL_C    16
+#define SET_PAGE_N   12              /* the page's name after "SETTINGS:" */
+#define WAIT_ROOM_L  "ROOM:"
+#define WAIT_ROOM_C  7
+#define SHOP_NAME_N  9
+#define SHOP_PRICE_C 11
+#define SHOP_BUNDLE_C 17
+#define SHOP_OWN_C   21
+#define SHOP_ROUND_L "RD"
+#define SHOP_ROUND_C 4
+#define SHOP_CASH_L  8
+#define SHOP_CASH_C  13
+#define SHOP_TIMER_C 21
+#define TXT_SHOP_HEAD "ITEM      PRICE BUY OWN"
+#define TXT_SHOP_DONE "DONE: WAITING"
+#define TXT_SHOP_HINT "SPC BUY O SELL RET DONE"
+#define TXT_W_HOSTSET "S SEATS W PG O/P SPC GO"
+#define TXT_W_SET     "S SEATS  W PAGE"
+#define TXT_W_WAIT    "WAITING FOR HOST  S SET"
+#define TXT_W_PEOPLE  "SPC STARTS (2+)  S SET"
+#define TXT_W_BOTS    "SPC STARTS (BOTS) S SET"
+#define RES_NAME_C   1
+#define RES_WINS_C   10
+#define ROOMS_HEAD_C 1
+#define ROOMS_HEAD   "ROOM         WHO   PLAY"
+#define ROOMS_NAME_C 1
+#define ROOMS_PPL_C  14
+#define ROOMS_OF_C   16
+#define ROOMS_STAT_C 20
+#define ROOMS_RD_C   23
+#define TXT_ROOMS_ROUND "RD"
+#define TXT_ROOMS_WAIT  "WAIT"
+#define TXT_NOT_SERVED  "NOT A MACHINE IT SERVES"
+#define TXT_TAGLINE  "ARTILLERY FOR UP TO TEN"
+#define TXT_GALORE   "WEAPONS, BOTS GALORE."
+/* the HUD: row 0 name, angle, power, energy; row 1 the weapon, the wind,
+ * the timer; row 2 the round, what is happening, the timer */
+#define HUD_ANG_L    9
+#define HUD_ANG_C    10
+#define HUD_POW_L    14
+#define HUD_POW_C    15
+#define HUD_E_L      20
+#define HUD_E_C      21
+#define TXT_ANGLE    "A"
+#define TXT_POWER    "P"
+#define HUD_WPN_N    10
+#define HUD_X_C      10
+#define HUD_WIND_C   14
+#define HUD_DIR_C    18
+#define HUD_WV_C     19
+#define HUD_TIMER_C  22
+#define TXT_ROUND    "R"
+#define HUD_RD_C     1
+#define TXT_OF       "/"
+#define HUD_OF_C     3
+#define HUD_RDS_C    4
+#define HUD_MSG_C    7
+#define TXT_AIM_FIRE "YOUR TURN!"   /* (play.c's banner flashes over it) */
+#define TXT_DEFENCES "SET UP DEFENCES, RET"     /* (play.c's banner flashes its first words) */
+#define ITM_NAME_N   7
+#define ITM_X_C      8
+#define ITM_ON_C     12
+#define ITM_USE_C    17
+#define ITM_ON_TGT_C 17
+#define TXT_ITM_DRIVE "DRIVE FUEL"
+#define ITM_FUEL_C   11
+#define ITM_DONE_C   15
+#define TGT_NAME_C   7
+#if OSI_LAYOUT == 48                    /* (48x12: kept on the folded screen's left half) */
+#define MSG_ROW      4
+#define NAME_ASK_ROW 3
+#define NAME_ROW     6
+#undef HUD_TIMER_C                      /* (the HUD's rows side by side: the right-hand */
+#define HUD_TIMER_C  21                 /*  ones a column on, their last column free) */
+#endif
 #elif SCR_COLS == 80
 /* the H19: 80 columns (the H89), wider rows and longer names */
 #define SEAT_NAME_C  4
@@ -278,6 +372,60 @@
 #define TXT_DEFENCES "SET UP DEFENCES, START: DONE"
 #elif defined(__ATARI7800__)
 #define TXT_DEFENCES "SET UP DEFENCES, PAUSE: DONE"
+#endif
+
+#ifdef __OSIC1P__                       /* ESC on the title: CONFIG (the ROM's D boots it) */
+#define QUIT_HINT "ESC: CONFIG"
+#endif
+
+/* where the 40- and 32-column screens have always put these (a narrower
+ * layout above says otherwise) */
+#ifndef TXT_LINK_DOWN
+#define TXT_LINK_DOWN "(LINK DOWN)"
+#endif
+#ifndef TXT_WINS
+#define TXT_WINS     "WINS"
+#endif
+#ifndef SET_PAGE_N
+#define SET_PAGE_N   16
+#endif
+#ifndef WAIT_ROOM_L
+#define WAIT_ROOM_L  "WAITING ROOM:"
+#define WAIT_ROOM_C  15
+#endif
+#ifndef TXT_SHOP_DONE
+#define TXT_SHOP_DONE "DONE: WAITING FOR THE OTHERS"
+#endif
+#ifndef RES_NAME_C
+#define RES_NAME_C   2
+#define RES_WINS_C   12
+#endif
+#ifndef ROOMS_HEAD
+#define ROOMS_HEAD_C 2
+#define ROOMS_HEAD   "ROOM          PEOPLE  PLAYING"
+#define ROOMS_NAME_C 2
+#define ROOMS_PPL_C  16
+#define ROOMS_OF_C   18
+#define ROOMS_STAT_C 24
+#define ROOMS_RD_C   30
+#define TXT_ROOMS_ROUND "ROUND"
+#define TXT_ROOMS_WAIT  "WAITING"
+#endif
+#ifndef TXT_NOT_SERVED
+#define TXT_NOT_SERVED  "THIS MACHINE ISN'T SERVED"
+#endif
+#ifndef TXT_ITM_DRIVE
+#define TXT_ITM_DRIVE "DRIVE <>  FUEL"
+#endif
+#ifndef TGT_NAME_C
+#define TGT_NAME_C   7
+#endif
+#ifndef MSG_ROW                         /* (message's rows; the name's) */
+#define MSG_ROW      10
+#endif
+#ifndef NAME_ASK_ROW
+#define NAME_ASK_ROW 8
+#define NAME_ROW     12
 #endif
 
 #ifdef _COCO_BASIC_                     /* BREAK on the title and the rooms: the lobby */

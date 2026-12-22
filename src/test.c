@@ -51,6 +51,8 @@ void test_check(void)
 #include "nes/test/fixext.h"        /* (the rig's: tools/nessim) */
 #elif defined(__MSDOS__)
 #include "msdos/test/fixext.h"      /* (files on the disk: tools/dossim/fixture.py) */
+#elif defined(__OSIC1P__)
+#include "osic1p/test/fixext.h"     /* (the rig's: tools/osirig/refcheck.py) */
 #else
 #include "fixture.h"
 #endif
@@ -63,6 +65,9 @@ typedef char fixture_fits[sizeof(fix_script) <= SCRIPT_BUF ? 1 : -1];
 
 uint8_t test_hook[4];
 uint16_t test_t0, test_t1;
+#ifdef __OSIC1P__
+void __fastcall__ ovl_load(uint8_t ovl);    /* src/osic1p/ovl.s */
+#endif
 #ifdef FIX_EXTERN
 uint8_t fix_ram[FIX_RAM];
 #endif              /* the shot's start and end, in jiffies: the lag */
@@ -123,7 +128,7 @@ static void ground(void)
 #endif
 }
 
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
 static uint8_t show;                    /* scene 8's extras */
 #endif
 
@@ -132,7 +137,7 @@ static void field_scene(uint8_t shots, uint8_t stream_only)
     uint16_t t;
     ground();
     play_enter();
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
     if (show & 0x40)
         field_balloon(0, "NICE SHOT. NOW WATCH THIS ONE!", 30);
     if (show & 0x80) {
@@ -210,7 +215,7 @@ static void field_scene(uint8_t shots, uint8_t stream_only)
     }
 }
 
-#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__))
+#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
 /* scene 10 (a TEST_CATALOG build): the shop on the server's catalog (the
  * PC's from CAT.BIN on its disk; elsewhere the rig puts it in catalog[]
  * and sets cat_len), every item shown, the cursor stepped down the list a
@@ -290,7 +295,7 @@ void test_check(void)
         if (test_hook[3] & 0x80)
             st[OFF_SKY] = test_hook[3] & 7;
         field_scene(0, 0);
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
     case 8:
         st[OFF_TURN] = 0;
         st[OFF_SKY] = test_hook[3] & 7;
@@ -311,11 +316,17 @@ void test_check(void)
         }
 #endif
     case 6:                             /* a tune: 0 the round's, 1 the game's end, 2 the shop */
+#ifdef __OSIC1P__
+        ovl_load(1);                    /* (the tunes are the ROOM overlay's: src/osic1p/ovl.s) */
+#endif
         snd_tune(test_hook[3] == 1 ? t_over1 : test_hook[3] == 2 ? t_shop1 : t_win1,
                  test_hook[3] == 1 ? t_over2 : test_hook[3] == 2 ? t_shop2 : t_win2);
         for (;;)
             tick();
     case 7:
+#ifdef __OSIC1P__
+        ovl_load(2);                    /* (the field's effects are the FIELD overlay's) */
+#endif
         for (n = 0; n < 24; ++n) {
             snd_cue(n < 16 ? n : n < 19 ? SND_BOOM : UI_TICK + n - 19, n < 16 ? 0 : n < 19 ? n - 15 : 0);
             for (t = 0; t < 180; ++t)
@@ -323,7 +334,7 @@ void test_check(void)
         }
         for (;;)
             tick();
-#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__))
+#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
     case 10:
         shop_timed();
         break;

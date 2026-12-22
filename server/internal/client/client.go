@@ -203,6 +203,19 @@ var Atari2600Pal = project.Caps{FieldW: 40, FieldH: 80, Par: 218, Hz: 50, TankW:
 var ZxSpectrum = project.Caps{FieldW: 256, FieldH: 168, Par: 67, Hz: 50, TankW: 7, TankH: 5, Buf: 1536,
 	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatZxSpectrum}
 
+// Osic1p24 is the OSI Challenger 1P client's shape on its 24x24 screen: a
+// character cell is 2x2 of the field's pixels (the ROM's quadrant blocks),
+// 48x42 over a 3-row HUD; a cell is 4:3, so a pixel is 85/64 as wide as
+// tall. The tanks are the ROM's tank characters, a cell each.
+var Osic1p24 = project.Caps{FieldW: 48, FieldH: 42, Par: 85, Hz: 60, TankW: 2, TankH: 2, Buf: 1024,
+	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatOsic1p}
+
+// Osic1p48 is the same on the 48x12 screen: a cell is a column of 8 of the
+// field's pixels (the ROM's eighth fills), 48x80 over 2 rows (the HUD's
+// three side by side), a pixel 171/64 as wide as tall.
+var Osic1p48 = project.Caps{FieldW: 48, FieldH: 80, Par: 171, Hz: 60, TankW: 1, TankH: 5, Buf: 1024,
+	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatOsic1p}
+
 // Hello sits down in room as name, with these capabilities.
 func (c *Client) Hello(room, name string, caps project.Caps, flags byte) error {
 	c.Caps = caps

@@ -71,12 +71,12 @@ static void seat_line(uint8_t row, uint8_t s)
         scr_text(row, SEAT_KIND_C, "BOT");
         scr_text(row, SEAT_TIER_C, b);
     } else
-        scr_text(row, SEAT_KIND_C, PL(s, P_FLAGS) & PF_CONN ? "" : "(LINK DOWN)");
+        scr_text(row, SEAT_KIND_C, PL(s, P_FLAGS) & PF_CONN ? "" : TXT_LINK_DOWN);
     if (s == st[OFF_HOST])
         scr_text(row, SEAT_HOST_C, "HOST");
     numstr(b, PL(s, P_WINS));
     if (st[OFF_PHASE] != PH_WAIT) {
-        scr_text(row, SEAT_HOST_C, "WINS");
+        scr_text(row, SEAT_HOST_C, TXT_WINS);
         scr_text(row, SEAT_WN_C, b);
     }
 }
@@ -131,7 +131,7 @@ static void wait_draw(void)
             set_sel = 0;
         scr_row(1, PAL_HEAD);
         scr_label(1, 1, "SETTINGS:");
-        cat_name(cat_page(set_page), b, 16);
+        cat_name(cat_page(set_page), b, SET_PAGE_N);
         scr_text(1, 11, b);
     }
     wait_hint();
@@ -142,8 +142,8 @@ void wait_enter(void)
 {
     scr_begin();
     scr_row(0, PAL_HEAD);
-    scr_label(0, 1, "WAITING ROOM:");
-    scr_text(0, 15, srv_table);
+    scr_label(0, 1, WAIT_ROOM_L);
+    scr_text(0, WAIT_ROOM_C, srv_table);
     set_on = 0;
     wait_draw();
     scr_show();
@@ -171,8 +171,8 @@ void wait_frame(void)
     }
     if (set_on && set_n) {
         if (ev_key == 9                     /* TAB: the next page */
-#ifdef __SPECTRUM__
-            || ev_key == 'W'                /* (the ZX: no TAB; W stays a letter for the name) */
+#if defined(__SPECTRUM__) || defined(__OSIC1P__)
+            || ev_key == 'W'                /* (the ZX, the C1P: no TAB; W stays a letter for the name) */
 #endif
            ) {
             set_page = set_page < 2 ? set_page + 1 : 0;
@@ -286,7 +286,7 @@ void shop_state(void)
             shop_line(i);
     memset(ln, ' ', SCR_COLS);
     if (my_seat < SEATS && (PL(my_seat, P_FLAGS) & PF_DONE))
-        at(1, "DONE: WAITING FOR THE OTHERS");
+        at(1, TXT_SHOP_DONE);
     numstr(b, st[OFF_TIMER]);
     at(SHOP_TIMER_C, b);
     scr_text(23, 0, ln);
@@ -386,8 +386,8 @@ void results_enter(uint8_t final)
         memset(b, 0, sizeof(b));
         memcpy(b, NAME(r), NAME_LEN);
         scr_row(2, PAL_SEAT + r);
-        scr_text(2, 2, b);
-        scr_text(2, 12, final ? "WINS THE GAME!" : "WINS THE ROUND");
+        scr_text(2, RES_NAME_C, b);
+        scr_text(2, RES_WINS_C, final ? "WINS THE GAME!" : "WINS THE ROUND");
     }
     for (s = 0; s < SEATS; ++s)
         if (KIND(s) != KIND_EMPTY)

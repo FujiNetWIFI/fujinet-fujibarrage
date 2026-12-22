@@ -8,6 +8,8 @@
 #define SCR_ROWS 24
 #if defined(__H89__)
 #define SCR_COLS 80             /* the H19: 80 characters (layout.h has its own block) */
+#elif defined(__OSIC1P__)
+#define SCR_COLS 24             /* the C1P's 24x24 (48x12 shows it folded: src/osic1p/scr.c) */
 #elif (defined(_COCO_BASIC_) && !defined(COCO3)) || defined(__ADAM__) || defined(__SMS__) || defined(__NES__) || defined(__SPECTRUM__)
 #define SCR_COLS 32             /* the CoCo 1/2: 4 colour pixels a column (src/coco2/scr2.c); the TMS9918; the Spectrum */
 #else
@@ -49,7 +51,7 @@ void scr_label(uint8_t row, uint8_t col, const char *s);
 #else
 #define scr_label scr_text
 #endif
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
 #define SCR_PICTURE 1
 void scr_picture(void);                         /* the title: a picture, its words in it */
 #endif

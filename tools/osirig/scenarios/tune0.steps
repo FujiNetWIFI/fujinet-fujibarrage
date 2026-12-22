@@ -1,0 +1,9 @@
+; (TEST disk, AUDIO=1) a tune (scene 6: 0 the round's end, 1 the game's, 2 the shop's), recorded
+waitmem @_test_hook+1@ FF C3 120
+poke @_test_hook+2@ 06
+poke @_test_hook+3@ 00
+poke @_test_hook@ 5A
+recstart @/tune0.wav
+sleep 12
+recstop
+pass

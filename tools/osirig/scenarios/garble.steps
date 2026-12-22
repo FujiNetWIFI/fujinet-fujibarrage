@@ -1,0 +1,14 @@
+; One byte of the server's flipped 70 s on (PROXY="garble 70", DEVSET
+; tanks=3,order=robin,timer=10): a bad frame, a resync, on
+wait "ROOM:" 90
+sleep 2
+key SPACE 0.2
+wait "R1" 90
+sleep 75
+sleep 30
+wait "R1" 60
+rate @_osi_passes@ 2 passes
+peek @_nst_bad@ 2
+shot @/after.ppm
+dump
+pass

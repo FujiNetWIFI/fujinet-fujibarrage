@@ -84,6 +84,10 @@ const uint8_t *cat_item(uint8_t i)
     return catalog + item_at[i];
 }
 
+#ifdef __OSIC1P__                       /* (the C1P: the text screens' alone, in their overlay) */
+#pragma code-name (push, "OVRCODE")
+#pragma rodata-name (push, "OVRRODATA")
+#endif
 const uint8_t *cat_setting(uint8_t k)
 {
     return catalog + set_at[k];
@@ -98,6 +102,10 @@ const uint8_t *cat_page(uint8_t p)
 {
     return catalog + page_at[p & 3];
 }
+#ifdef __OSIC1P__
+#pragma code-name (pop)
+#pragma rodata-name (pop)
+#endif
 
 void cat_name(const uint8_t *l, char *out, uint8_t max)
 {
@@ -133,6 +141,10 @@ void numstr(char *out, uint16_t v)
 }
 #endif
 
+#ifdef __OSIC1P__
+#pragma code-name (push, "OVRCODE")
+#pragma rodata-name (push, "OVRRODATA")
+#endif
 static const uint32_t tens[] = { 1000000000UL, 100000000UL, 10000000UL, 1000000UL, 100000UL,
                                  10000UL, 1000UL, 100UL, 10UL, 1UL };
 
@@ -198,3 +210,7 @@ void cat_value(uint8_t k, uint8_t v, char *out)
         out[len - dec] = '.';
     }
 }
+#ifdef __OSIC1P__
+#pragma code-name (pop)
+#pragma rodata-name (pop)
+#endif

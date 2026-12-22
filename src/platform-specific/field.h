@@ -284,6 +284,39 @@ extern uint16_t fld_nd;
 #define TXT_ITEMS "I: ITEMS"
 #endif
 
+#ifdef __OSIC1P__
+/* the Challenger 1P: the character ROM's glyphs, a cell for a few of the
+ * field's pixels (src/osic1p/). 24x24: a cell is 2x2 pixels (the quadrant
+ * blocks), the field 48x42 = 24x21 cells over a 3-row HUD; 48x12: a cell is
+ * a column of 8 (the eighth fills), 48x80 = 48x10 cells over 2 rows (the
+ * HUD's rows side by side). The tanks are the ROM's tank characters, a
+ * cell each, drawn over the store. */
+#define FIELD_W 48
+#if OSI_LAYOUT == 48
+#define FIELD_H 80
+#define TANK_W  1
+#define TANK_H  5
+#define PAR     171             /* pixel aspect, 64ths: 8 dots by 2 lines of a 48x12 cell */
+#else
+#define FIELD_H 42
+#define TANK_W  2
+#define TANK_H  2
+#define PAR     85              /* 4 dots by 4 lines of a 24x24 cell */
+#endif
+#ifndef SCRIPT_BUF
+#define SCRIPT_BUF 1024
+#endif
+#define BANDS   0
+#define PLAT_ID   PLAT_OSIC1P
+#define PLAT_CAPS CAP_HOLD
+#define ITEMS_ROW 2
+#define PLY_CATCHUP 8
+#define MARK_UP (TANK_H + 2)
+#define FIELD_MARK              /* field_mark: the turn's tank shown (inverted), no arrow */
+void field_mark(uint8_t seat, uint8_t marked);
+#define TXT_ITEMS "I: ITEMS"
+#endif
+
 void field_init(void);                      /* at start-up: all sky */
 void field_loading(void);                   /* a whole field is coming */
 void field_open(uint8_t sky, uint8_t pal);  /* the field screen on */

@@ -1,0 +1,28 @@
+; A room's game (DEVSET with kit=1: the defence window first): SPACE starts it
+; (bots fill), RETURN closes the defences, the field and its HUD, a shot
+wait "ROOM:" 60
+sleep 2
+shot @/wait.ppm
+key SPACE 0.2
+wait "DEFENCES" 90
+sleep 2
+shot @/defence.ppm
+key RETURN 0.2
+wait "/2" 60
+sleep 3
+shot @/field1.ppm
+peek @_ovl_now@ 1
+peek @_ovl_loads@ 2
+peek @_ovl_ms@ 2
+sleep 20
+shot @/field2.ppm
+key SPACE 0.3
+sleep 20
+shot @/field3.ppm
+sleep 30
+shot @/later.ppm
+peek @_ovl_loads@ 2
+peek @_ovl_ms@ 2
+peek @_ovl_cross@ 1
+dump
+pass

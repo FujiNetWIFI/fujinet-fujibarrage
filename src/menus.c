@@ -12,9 +12,10 @@
 
 static uint8_t prev_dir;
 
-#if !defined(__H89__) && !defined(__SPECTRUM__)
+#if !defined(__H89__) && !defined(__SPECTRUM__) && !defined(__OSIC1P__)
 /* (the H89's is in src/h89/plat.c: resident, the overlays call it; the
- * Spectrum's in src/zxspectrum/plat.c: resident, not a FAR call each pass) */
+ * Spectrum's in src/zxspectrum/plat.c: resident, not a FAR call each pass;
+ * the C1P's in src/osic1p/plat.c: resident beside its overlays) */
 void tick(void)
 {
     frame_wait();
@@ -45,11 +46,11 @@ static void centre(uint8_t row, const char *s)
 void message(const char *a, const char *b, uint8_t frames)
 {
     scr_begin();
-    scr_row(10, PAL_HEAD);
-    scr_row(11, PAL_HEAD);
-    scr_row(12, PAL_HEAD);
-    centre(10, a);
-    centre(12, b);
+    scr_row(MSG_ROW, PAL_HEAD);
+    scr_row(MSG_ROW + 1, PAL_HEAD);
+    scr_row(MSG_ROW + 2, PAL_HEAD);
+    centre(MSG_ROW, a);
+    centre(MSG_ROW + 2, b);
     scr_show();
     if (!frames) {
         do {
@@ -111,9 +112,9 @@ void name_entry(void)
     c[1] = 0;
 #endif
     scr_begin();
-    scr_row(8, PAL_HEAD);
-    centre(8, "WHAT'S YOUR NAME?");
-    scr_row(12, PAL_HILITE);
+    scr_row(NAME_ASK_ROW, PAL_HEAD);
+    centre(NAME_ASK_ROW, "WHAT'S YOUR NAME?");
+    scr_row(NAME_ROW, PAL_HILITE);
 #ifdef NAME_WHEEL
 #ifndef TXT_WHEEL1
 #define TXT_WHEEL1 "UP/DOWN: LETTER  FIRE: TAKE IT"
@@ -124,15 +125,15 @@ void name_entry(void)
 #endif
     scr_show();
     for (;;) {
-        scr_clear_row(12);
-        scr_text(12, (SCR_COLS - NAME_LEN) / 2, my_name);
+        scr_clear_row(NAME_ROW);
+        scr_text(NAME_ROW, (SCR_COLS - NAME_LEN) / 2, my_name);
 #ifdef NAME_WHEEL
         if (n < NAME_LEN) {
             c[0] = wheel[w];
-            scr_text(12, (SCR_COLS - NAME_LEN) / 2 + n, c);
+            scr_text(NAME_ROW, (SCR_COLS - NAME_LEN) / 2 + n, c);
         }
 #endif
-        scr_inverse(12, (SCR_COLS - NAME_LEN) / 2 + n, 1);
+        scr_inverse(NAME_ROW, (SCR_COLS - NAME_LEN) / 2 + n, 1);
         tick();
         if (ev_key == KEY_RETURN && n)
             break;
@@ -169,16 +170,16 @@ uint8_t room_list(void)
     scr_begin();
     scr_row(1, PAL_HEAD);
     centre(1, "PICK A ROOM");
-    scr_label(3, 2, "ROOM          PEOPLE  PLAYING");
+    scr_label(3, ROOMS_HEAD_C, ROOMS_HEAD);
     for (i = 0; i < n; ++i) {
-        scr_text(5 + i * 2, 2, (char *)rooms[i] + 8);
+        scr_text(5 + i * 2, ROOMS_NAME_C, (char *)rooms[i] + 8);
         numstr(b, rooms[i][20]);
-        scr_text(5 + i * 2, 16, b);
-        scr_text(5 + i * 2, 18, "/10");
-        scr_text(5 + i * 2, 24, rooms[i][22] ? "ROUND" : "WAITING");
+        scr_text(5 + i * 2, ROOMS_PPL_C, b);
+        scr_text(5 + i * 2, ROOMS_OF_C, "/10");
+        scr_text(5 + i * 2, ROOMS_STAT_C, rooms[i][22] ? TXT_ROOMS_ROUND : TXT_ROOMS_WAIT);
         if (rooms[i][22]) {
             numstr(b, rooms[i][23]);
-            scr_text(5 + i * 2, 30, b);
+            scr_text(5 + i * 2, ROOMS_RD_C, b);
         }
     }
 #ifdef QUIT_ROOMS

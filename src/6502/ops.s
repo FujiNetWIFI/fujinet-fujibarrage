@@ -88,7 +88,11 @@ be_x1h: .res NBEAM
 .endif
 data_end:
 
+.ifdef PLY_FAR                          ; (the C1P: in its FIELD overlay, src/osic1p/ovl.s)
+        .segment "OVFCODE"
+.else
         .code
+.endif
 
 ; (fx, fy) = (A, Y)
 setxy:  sta     _fx

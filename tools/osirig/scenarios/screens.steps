@@ -1,0 +1,34 @@
+; The menus (NAME=- ROOM=-): the title, the name asked for, the server's
+; rooms, a room's waiting room and its settings, back out to the rooms.
+wait "PRESS SPACE" 90
+sleep 2
+shot @/title.ppm
+key SPACE 0.2
+wait "NAME" 30
+sleep 1
+type OSI
+sleep 0.5
+shot @/name.ppm
+key RETURN 0.2
+wait "PICK A ROOM" 60
+sleep 2
+shot @/rooms.ppm
+key SPACE 0.2
+wait "ROOM:" 60
+sleep 3
+shot @/wait.ppm
+key S 0.2
+sleep 2
+shot @/settings.ppm
+key W 0.2
+sleep 2
+shot @/settings2.ppm
+key S 0.2
+sleep 1
+key ESC 0.2
+wait "PICK A ROOM" 60
+sleep 1
+peek @_ovl_loads@ 2
+peek @_ovl_ms@ 2
+dump
+pass

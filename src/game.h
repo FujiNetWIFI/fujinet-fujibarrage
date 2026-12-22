@@ -96,7 +96,12 @@ extern uint8_t field_up, field_coming;
 /* net.c */
 enum { NET_NONE, NET_STATE, NET_ERROR, NET_LOST, NET_SCRIPT, NET_HELD };
 #define MAX_ROOMS 8
+#ifdef __OSIC1P__
+/* (the C1P: the room list is read where the script goes; never both at once) */
+#define rooms ((uint8_t (*)[ROOM_REC])script)
+#else
 extern uint8_t rooms[MAX_ROOMS][ROOM_REC];
+#endif
 extern uint8_t net_err, net_heard;
 extern uint8_t net_tv;              /* the field's terrain version (0xFF: none) */
 extern uint8_t net_terrain;         /* columns came since play looked */

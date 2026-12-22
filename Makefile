@@ -35,6 +35,9 @@
 #   make zxspectrum                r2r/zxspectrum/barrage.tap (ZX Spectrum 48K-+3, the FujiNet
 #                                  card; NIRVANA+: tools/zx/build.mk, z88dk in defoogi;
 #                                  TEST=1, TEST_SCENE=n)
+#   make osic1p                    r2r/osic1p/barrage.65d (OSI Challenger 1P with the FujiNet
+#                                  card, 32K; both screens: tools/osi/build.sh, cc65 on the
+#                                  host; TEST=1: r2r/osic1p-test/barrage-test.65d)
 #   make msdos                     r2r/msdos/barrage.img (an IBM PC: CGA, 128K, PCjr; or VGA
 #                                  and MCGA: tools/msdos/build.mk, Watcom in defoogi;
 #                                  TEST=1, TEST_SCENE=n, STATS=1, VIDEO_CARD=1, FIXDIR=)
@@ -534,3 +537,12 @@ build/fnlib-zx/fujinet-zxspectrum.lib: tools/z80/mkfnlib.sh
 	ZOPT=-SO2 tools/z80/mkfnlib.sh build/fnlib-zx-src build/fnlib-zx zxspectrum
 	echo $(FNLIB_ZX_REV) > build/fnlib-zx/VERSION
 .PHONY: zxspectrum
+
+# ---- the Ohio Scientific Challenger 1P with the FujiNet card -------------------
+# cc65 on the host (tools/osi/build.sh): each screen's program (24x24, 48x12) a
+# resident part and two overlays read from its own disk (src/osic1p/ovl.s), all
+# on one .65d the card plays; no fujinet-lib (src/osic1p/nstrans.c makes its
+# calls). SERVER as for the others.
+osic1p:
+	$(if $(SERVER),SERVER=$(SERVER)) $(if $(filter 1,$(TEST)),TEST=1) tools/osi/build.sh $(if $(filter 1,$(TEST)),barrage-test)
+.PHONY: osic1p

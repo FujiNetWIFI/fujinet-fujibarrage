@@ -1,0 +1,5 @@
+; Our first frame lost (PROXY=drop): HELLO again, in the waiting room
+wait "ROOM:" 120
+sleep 2
+dump
+pass

@@ -1,0 +1,6 @@
+; The title, then a look at the screens with no server.
+wait "PRESS SPACE" 90
+sleep 2
+shot @/title.ppm
+dump
+pass

@@ -55,6 +55,7 @@ func main() {
 	tankW := flag.Int("tankw", 7, "the client's tank, pixels wide")
 	tankH := flag.Int("tankh", 4, "and high")
 	fixtureAll := flag.String("fixture-all", "", "also write the field and the first shot, every segment, as a C header with 16-bit tank x (the CoCo's test scenes)")
+	pxEvery := flag.Int("pxevery", 0, "also write the field and the tanks every N frames of each shot (shotS_FFFF.px/.tanks)")
 	plat := flag.Int("plat", 0, "the client's platform (proto PLAT_*): its caps as the server projects them from its HELLO (the Arcadia's 6 track slots)")
 	flag.Parse()
 	c := project.Caps{FieldW: *w, FieldH: *h, Hz: *hz, Par: *par, Buf: *buf, TankW: *tankW, TankH: *tankH, Plat: *plat, Slots: project.PlatSlots(*plat)}
@@ -153,6 +154,11 @@ func main() {
 					log.Fatalf("shot %d: %v", n, err)
 				}
 				last = r.draw(v)
+				if *pxEvery > 0 && (v.Frame-f0)%*pxEvery == 0 {
+					base := filepath.Join(*out, fmt.Sprintf("shot%d_%04d", n, v.Frame-f0))
+					os.WriteFile(base+".px", v.Px, 0o644)
+					os.WriteFile(base+".tanks", tankBytes(v), 0o644)
+				}
 				if v.Frame%2 == 0 {
 					anim.Image = append(anim.Image, last)
 					anim.Delay = append(anim.Delay, 100*2 / *hz)
@@ -163,15 +169,7 @@ func main() {
 			}
 			v.EndSegment()
 		}
-		var tk []byte // the tanks as the script left them (before place): on, x, y, angle/2
-		for _, t := range v.Tanks {
-			on := byte(0)
-			if t.On {
-				on = 1
-			}
-			tk = append(tk, on, byte(t.X), byte(t.Y), byte(t.Angle/2))
-		}
-		os.WriteFile(filepath.Join(*out, fmt.Sprintf("shot%d.tanks", n)), tk, 0o644)
+		os.WriteFile(filepath.Join(*out, fmt.Sprintf("shot%d.tanks", n)), tankBytes(v), 0o644)
 		place()
 		last = r.draw(v)
 		anim.Image = append(anim.Image, last)
@@ -211,6 +209,20 @@ func writePNG(path string, img image.Image) {
 }
 
 // renderer draws a view at a pixel aspect like the TV's.
+// tankBytes is the tanks as the script left them (before place): on, x, y, angle/2
+func tankBytes(v *view.View) []byte {
+	var bytes []byte
+	for idx := range v.Tanks {
+		tank := v.Tanks[idx]
+		alive := byte(0)
+		if tank.On {
+			alive = 1
+		}
+		bytes = append(bytes, alive, byte(tank.X), byte(tank.Y), byte(tank.Angle/2))
+	}
+	return bytes
+}
+
 type renderer struct {
 	c      project.Caps
 	sx, sy int

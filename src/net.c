@@ -32,7 +32,9 @@ static uint8_t stage[STATE_SIZE];
 #pragma bss-name (pop)
 #endif
 #ifdef WITH_MENU
+#ifndef __OSIC1P__
 uint8_t rooms[MAX_ROOMS][ROOM_REC];
+#endif
 #endif
 uint8_t net_err, net_heard, net_tv = 0xFF, net_terrain;
 #ifndef CAT_ROM

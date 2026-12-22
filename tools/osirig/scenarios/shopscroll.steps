@@ -1,0 +1,22 @@
+; The shop's list held down then up (DEVSET tanks=3,order=robin,timer=60,arms=4):
+; A held 2.5 s, then Q 2.5 s; each PEEK is shop_n, shop_sel, shop_top
+; (tools/zxgo/shoprate.py's way)
+wait "ROOM:" 90
+sleep 2
+key SPACE 0.2
+wait "PRICE" 90
+sleep 2
+shot @/shop0.ppm
+peek @_shop_n@ 3
+key A 2.5
+peek @_shop_n@ 3
+shot @/shop1.ppm
+sleep 1
+peek @_shop_n@ 3
+key Q 2.5
+peek @_shop_n@ 3
+shot @/shop2.ppm
+sleep 1
+peek @_shop_n@ 3
+dump
+pass

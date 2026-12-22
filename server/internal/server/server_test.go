@@ -237,6 +237,14 @@ func TestZxSpectrumGameAgainstBots(t *testing.T) {
 	}
 }
 
+// The Challenger 1P's shapes: 48x42 (24x24) and 48x80 (48x12), CAP_HOLD.
+func TestOsic1pGameAgainstBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		botGame(t, client.Osic1p24, mode)
+		botGame(t, client.Osic1p48, mode)
+	}
+}
+
 func TestAtari5200GameAgainstBots(t *testing.T) {
 	for mode := 0; mode < 3; mode++ {
 		botGame(t, client.Atari5200, mode)

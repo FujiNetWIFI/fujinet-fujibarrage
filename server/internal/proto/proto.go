@@ -88,6 +88,7 @@ const (
 	PlatColeco     // the stock ColecoVision (the FujiNet cartridge: TMS9918 Graphics II, 1K of RAM)
 	PlatAtari2600  // the Atari 2600 (the FujiNet cartridge: the playfield from the cart's planes)
 	PlatZxSpectrum // the ZX Spectrum (the FujiNet card: NIRVANA+ 8x2 multicolour, the store in card RAM)
+	PlatOsic1p     // the OSI Challenger 1P (the FujiNet card: the character ROM's blocks and fills)
 )
 
 // Client -> server frame types.
@@ -512,7 +513,7 @@ var cdefs = []struct {
 	{"MAX_TALK", MaxTalk},
 	{"HELLO_WATCH", HelloWatch}, {"CAP_HOLD", CapHold}, {"CAP_EXACT", CapExact}, {"PLAT_ATARI", PlatAtari}, {"PLAT_INTV", PlatIntv}, {"PLAT_ASTROCADE", PlatAstrocade},
 	{"PLAT_APPLE2", PlatApple2}, {"PLAT_COCO", PlatCoco}, {"PLAT_COCO3", PlatCoco3}, {"PLAT_ADAM", PlatAdam}, {"PLAT_ATARI5200", PlatAtari5200},
-	{"PLAT_MSDOS", PlatMsdos}, {"PLAT_MSDOS_VGA", PlatMsdosVga}, {"PLAT_ARCADIA", PlatArcadia}, {"PLAT_H89", PlatH89}, {"PLAT_SMS", PlatSms}, {"PLAT_NES", PlatNes}, {"PLAT_CHANNELF", PlatChannelF}, {"PLAT_ATARI7800", PlatAtari7800}, {"PLAT_STUDIO2", PlatStudio2}, {"PLAT_COLECO", PlatColeco}, {"PLAT_ATARI2600", PlatAtari2600}, {"PLAT_ZX_SPECTRUM", PlatZxSpectrum},
+	{"PLAT_MSDOS", PlatMsdos}, {"PLAT_MSDOS_VGA", PlatMsdosVga}, {"PLAT_ARCADIA", PlatArcadia}, {"PLAT_H89", PlatH89}, {"PLAT_SMS", PlatSms}, {"PLAT_NES", PlatNes}, {"PLAT_CHANNELF", PlatChannelF}, {"PLAT_ATARI7800", PlatAtari7800}, {"PLAT_STUDIO2", PlatStudio2}, {"PLAT_COLECO", PlatColeco}, {"PLAT_ATARI2600", PlatAtari2600}, {"PLAT_ZX_SPECTRUM", PlatZxSpectrum}, {"PLAT_OSIC1P", PlatOsic1p},
 	{"SC_HELLO", SCHello}, {"SC_ROOMS", SCRooms}, {"SC_ACT", SCAct}, {"SC_DONE", SCDone},
 	{"SC_WANT", SCWant}, {"SC_RESYNC", SCResync}, {"SC_CREDIT", SCCredit}, {"SC_PING", SCPing},
 	{"SC_BYE", SCBye},

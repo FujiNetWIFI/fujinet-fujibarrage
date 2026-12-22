@@ -1,0 +1,306 @@
+; A whole game (DEVSET e.g. tanks=3,rounds=2,order=robin,timer=10,kit=1): the host
+; starts it, then SPACE (fire, buy, join) and RETURN (shop and defences done)
+; every few seconds; the frame loop's passes counted along the way (a hang:
+; RATE 0) and a look at the screen now and then.
+wait "ROOM:" 90
+sleep 2
+key SPACE 0.2
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g09.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g19.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g29.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g39.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g49.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g59.ppm
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+sleep 2
+key SPACE 0.15
+sleep 0.5
+key RETURN 0.15
+rate @_osi_passes@ 1 passes
+shot @/g69.ppm
+peek @_ovl_loads@ 2
+peek @_ovl_ms@ 2
+peek @_ovl_cross@ 1
+dump
+pass
