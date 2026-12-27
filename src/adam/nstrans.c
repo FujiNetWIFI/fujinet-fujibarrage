@@ -15,10 +15,15 @@
  * the FujiNet answers nothing to a read with nothing waiting. A read
  * returns a whole packet, whatever length was asked: the server keeps
  * under 192 bytes unacknowledged, so one 256-byte buffer takes it all.
+ * A READ that fails is asked again (as fujinet-lib does): when the bus
+ * drops the master's CLR, the FujiNet keeps the reply for the next
+ * RECEIVE, and a STATUS never shows it as bytes waiting.
  *
  * nst_frame takes the bytes up to a frame's end, undoes the COBS and
  * checks the Fletcher sum. The open and the close are fujinet-lib's (a
- * wait, once).
+ * wait, once). The FujiNet ACKs the OPEN before it resolves the name and
+ * connects, and drops whatever comes on the bus meanwhile, so the open
+ * waits for a STATUS saying the socket is up before anything is written.
  */
 #include <string.h>
 #include "nstrans.h"
@@ -43,9 +48,14 @@
 #define DS_DATA   0x01          /* bytes wait */
 #define DS_CONN   0x02          /* the socket is up */
 #define DOWN_AFTER 60           /* statuses saying the socket is shut */
+#define CONN_WAIT 600           /* frames the OPEN may take to connect */
 #define WRITE_TRIES 10
+#define READ_TRIES 20
+#define READ_AGAIN 120          /* frames a failed READ is asked again for: a reply that
+                                 * is gone for good leaves each try to EOS's long timeout */
 #define FMAX 136                /* an encoded frame, at most */
 #define OMAX 64                 /* a frame we send, at most */
+#define QMAX 96                 /* frames waiting to go, at most */
 
 enum { T_IDLE, T_STATUS, T_READ, T_WRITE };
 
@@ -54,13 +64,13 @@ uint8_t nst_taken;
 
 static char dev[72];
 static volatile uint8_t *dcb;
-static uint8_t state, down, wtries, is_open, lost, garbled, held;
+static uint8_t state, down, wtries, rtries, is_open, lost, garbled, held;
 static uint8_t rbuf[256];
-static uint16_t rlen, rpos, polled;
+static uint16_t rlen, rpos, polled, rsince;
 static uint8_t dlen, drem, dzero, dbad;     /* the frame being decoded */
 static uint8_t obuf[OMAX], olen, oover;     /* the frame being put */
-static uint8_t qbuf[96], qlen;              /* frames flushed, not yet written */
-static uint8_t tbuf[1 + 96];                /* the write going: 'W', then the frames */
+static uint8_t qbuf[QMAX], qlen;              /* frames flushed, not yet written */
+static uint8_t tbuf[1 + QMAX];                /* the write going: 'W', then the frames */
 static uint8_t tlen;
 
 static void start(uint8_t cmd, void *buf, uint16_t len)
@@ -72,7 +82,8 @@ static void start(uint8_t cmd, void *buf, uint16_t len)
     dcb[D_STATUS] = cmd;            /* (last: this sets it going) */
 }
 
-/* What's going finishes (bounded: an unanswered call ends in a timeout). */
+/* What's going finishes (bounded: an unanswered call ends in a timeout).
+ * What it brought is left for the next step: a READ's bytes are taken. */
 static void quiesce(void)
 {
     volatile uint16_t *fc = (volatile uint16_t *)&frame_count;
@@ -81,7 +92,6 @@ static void quiesce(void)
         return;
     while (dcb[D_STATUS] < 0x80 && (uint16_t)(*fc - t0) < 400)
         ;
-    state = T_IDLE;
 }
 
 static void start_write(void)
@@ -110,13 +120,23 @@ static void step(void)
             else if (down < 255)
                 ++down;
             if (s & DS_DATA) {
+                rtries = 0;
                 start(C_READ, rbuf, sizeof(rbuf));
                 state = T_READ;
                 return;
             }
             break;
         case T_READ:
+            if (s != S_OK) {
+                if (!rtries)
+                    rsince = frame_count;
+                if (++rtries < READ_TRIES && (uint16_t)(frame_count - rsince) < READ_AGAIN) {
+                    start(C_READ, rbuf, sizeof(rbuf));  /* the same again */
+                    return;
+                }
+            }
             state = T_IDLE;
+            rtries = 0;
             if (s == S_OK) {
                 rlen = dcb[D_LEN] | (uint16_t)dcb[D_LEN + 1] << 8;
                 if (rlen > sizeof(rbuf))
@@ -151,6 +171,32 @@ static void step(void)
         polled = frame_count;
         start(C_STATUS, 0, 0);
         state = T_STATUS;
+    }
+}
+
+/* After the OPEN: a STATUS a frame until one says the socket is up (1), or
+ * CONN_WAIT frames go by (0). One the FujiNet leaves unanswered while it
+ * connects ends in a timeout: asked again. (Only bits 0-3 of DCB+20 are
+ * the device's: adamcore mirrors them into the high nibble.) */
+static uint8_t wait_up(void)
+{
+    volatile uint16_t *fc = (volatile uint16_t *)&frame_count;
+    uint16_t t0 = *fc, now;
+    for (;;) {
+        now = *fc;
+        start(C_STATUS, 0, 0);
+        state = T_STATUS;               /* (a close waits for it: quiesce) */
+        while (dcb[D_STATUS] < 0x80 && (uint16_t)(*fc - t0) < CONN_WAIT)
+            ;
+        if (dcb[D_STATUS] < 0x80)
+            return 0;                   /* still going at the deadline */
+        state = T_IDLE;
+        if (dcb[D_STATUS] == S_OK && (dcb[D_DEVSTAT] & DS_CONN))
+            return 1;
+        if ((uint16_t)(*fc - t0) >= CONN_WAIT)
+            return 0;
+        while (*fc == now)
+            ;                           /* one a frame */
     }
 }
 
@@ -189,12 +235,16 @@ uint8_t nst_open(const char *host, uint16_t port)
     rlen = rpos = 0;
     dlen = drem = dzero = dbad = 0;
     olen = oover = qlen = tlen = 0;
-    down = lost = garbled = held = 0;
+    down = lost = garbled = held = rtries = 0;
     nst_taken = 0;
     polled = frame_count - 1;
     if (network_open(dev, OPEN_MODE_RW, OPEN_TRANS_NONE) != FN_ERR_OK)
         return 0;
     is_open = 1;
+    if (!wait_up()) {
+        nst_close();
+        return 0;
+    }
     nst_put(0);                     /* ends whatever came before: our first frame is clean */
     return 1;
 }
@@ -204,6 +254,7 @@ void nst_close(void)
     if (is_open) {
         is_open = 0;
         quiesce();
+        state = T_IDLE;
         qlen = tlen = 0;
         network_close(dev);
     }
@@ -223,9 +274,10 @@ void __fastcall__ nst_put(uint8_t c)
         qlen += olen;
         if (state == T_IDLE)
             step();                         /* it goes now */
-    } else if (is_open) {
+    } else if (is_open && !rtries) {
         lost = 1;                           /* a frame that can't go: the link is out of step */
-    }
+    }                                       /* (while a READ is asked again it is dropped: that can take
+                                             * EOS's five second timeout, and a HELLO a second fills this) */
     olen = oover = 0;
 }
 

@@ -24,7 +24,8 @@ R := r2r/adam
 FNLIB := build/fnlib-adam
 
 TARGET := +coleco -subtype=adam
-CFLAGS := $(TARGET) -compiler=sdcc -SO2 -DUSING_FUJINET_LIB=1 \
+# zsdcc's optimizer for size: the game has no room without it (mkimage.py checks)
+CFLAGS := $(TARGET) -compiler=sdcc -SO2 --opt-code-size --max-allocs-per-node20000 -DUSING_FUJINET_LIB=1 \
 	-Isrc -Isrc/platform-specific -Isrc/test -Igen -Igen/adam -Isrc/adam -Isrc/tms9918 -Isrc/z80 \
 	-I$(FNLIB)/include
 ifeq ($(TEST),1)
