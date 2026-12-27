@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"fujibarrage/internal/game"
+	"fujibarrage/internal/o2term"
 	"fujibarrage/internal/project"
 	"fujibarrage/internal/proto"
 	"fujibarrage/internal/world"
@@ -75,6 +76,8 @@ type conn struct {
 	segSent bool
 	hold    bool // the link is held: nothing more until D
 	until   time.Time
+	term    *o2term.Term // an Odyssey 2's screen (o2.go); nil: any other client
+	hello   byte
 	total   int
 	t0      time.Time
 	kick    chan struct{}
@@ -166,6 +169,17 @@ func (c *conn) frame(typ byte, p []byte) bool {
 		if len(p) < proto.HelloLen {
 			return false
 		}
+		if p[0] == proto.Version && p[proto.HPlat] == proto.PlatOdyssey2 {
+			own := append([]byte(nil), p...)
+			own[proto.HBands] = 0 // (the stream's epoch)
+			if caps, err := project.ParseHello(own); err == nil {
+				c.helloO2(p, caps)
+				break
+			}
+		}
+		c.mu.Lock()
+		c.term = nil
+		c.mu.Unlock()
 		c.mu.Lock()
 		old := c.room
 		c.mu.Unlock()
@@ -208,9 +222,19 @@ func (c *conn) frame(typ byte, p []byte) bool {
 			c.queue(proto.Frame(proto.CSRoom, append([]byte{byte(i), byte(len(list))}, record(ri)...)))
 		}
 		c.mu.Unlock()
+	case o2term.SCStream:
+		c.mu.Lock()
+		if c.term != nil && c.term.Report(p, time.Now()) && !c.ack {
+			c.ack, c.ackSeq = true, 0
+		}
+		c.mu.Unlock()
 	case proto.SCAct:
 		if len(p) < 2 {
 			return false
+		}
+		if c.isO2() {
+			c.actO2(p)
+			break
 		}
 		r := c.roomOf()
 		if r == nil {
@@ -296,6 +320,12 @@ func (c *conn) frame(typ byte, p []byte) bool {
 	return true
 }
 
+func (c *conn) isO2() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.term != nil
+}
+
 func (c *conn) roomOf() *Room {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -367,6 +397,9 @@ func (c *conn) writer() {
 // nothing is waiting and it isn't behind, then sends as much of the queue as
 // its credit allows. A held link gets nothing new.
 func (c *conn) push() error {
+	if c.isO2() {
+		return c.pushO2()
+	}
 	c.mu.Lock()
 	r, ack, hold := c.room, c.ack, c.hold
 	behind := int(c.sent-c.taken) > proto.Window/2

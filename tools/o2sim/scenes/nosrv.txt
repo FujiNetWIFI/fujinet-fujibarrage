@@ -1,0 +1,8 @@
+wait 900
+shot none
+press fire
+wait 120
+snap title
+press fire
+wait 60
+snap dial

@@ -1,0 +1,16 @@
+wait 40
+shot t1
+wait 60
+shot t2
+wait 200
+press fire
+wait 40
+shot dial
+wait 200
+shot rooms
+press down
+wait 30
+shot rooms2
+press fire
+wait 90
+shot seat

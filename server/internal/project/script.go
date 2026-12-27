@@ -48,7 +48,9 @@ func q12(v float64) int32 { return int32(math.Round(v * fixOne)) }
 
 // fitArcs covers pts (a position per frame) with as few arcs as keep the
 // drawn path within arcTol of it.
-func fitArcs(pts []fpt) []arcSeg {
+func fitArcs(pts []fpt) []arcSeg { return fitWithin(pts, arcTol) }
+
+func fitWithin(pts []fpt, tol float64) []arcSeg {
 	var segs []arcSeg
 	for k0 := 0; k0 < len(pts); {
 		// the start is sent as 12.4: its low 8 fraction bits are 0
@@ -70,7 +72,7 @@ func fitArcs(pts []fpt) []arcSeg {
 			st.Step()
 			ex := float64(st.X)/fixOne - pts[k].x
 			ey := float64(st.Y)/fixOne - pts[k].y
-			if math.Abs(ex) > arcTol || math.Abs(ey) > arcTol {
+			if math.Abs(ex) > tol || math.Abs(ey) > tol {
 				break
 			}
 			n++
@@ -243,6 +245,26 @@ func (e *enc) track(tr *sim.Track) {
 		b = append(b, le16(s.n)...)
 		e.add(f0+s.k0, b...)
 	}
+}
+
+// Leg is a piece of a flight: from frame At for N steps.
+type Leg struct {
+	At, N int
+	Arc
+}
+
+// Flight is a track as legs that keep within tol pixels of it, and the frames
+// it begins and ends at.
+func (c Caps) Flight(tr *sim.Track, tol float64) (legs []Leg, from, to int) {
+	if len(tr.Pts) == 0 {
+		return nil, 0, -1
+	}
+	e := &enc{c: c}
+	from, pts := e.samples(tr)
+	for _, s := range fitWithin(pts, tol) {
+		legs = append(legs, Leg{from + s.k0, s.n, s.a})
+	}
+	return legs, from, from + len(pts) - 1
 }
 
 const (

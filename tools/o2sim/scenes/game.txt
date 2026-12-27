@@ -1,0 +1,88 @@
+# a whole game: two rounds, the shop before each
+wait 260
+press fire
+record play 60
+wait 100
+press down
+press right
+wait 20
+key ENT
+wait 60
+key ENT
+until AIMON 1 1500
+hold left 10
+hold up 12
+press fire
+wait 60
+until AIMON 1 1500
+hold right 16
+hold up 21
+press fire
+wait 60
+until AIMON 1 1500
+hold left 22
+hold up 30
+press fire
+wait 60
+until AIMON 1 1500
+hold right 28
+hold up 39
+press fire
+wait 60
+until AIMON 1 1500
+hold left 34
+hold up 48
+press fire
+wait 60
+until AIMON 1 1500
+hold right 40
+hold up 57
+press fire
+wait 60
+until AIMON 1 1500
+hold left 46
+hold up 66
+press fire
+wait 60
+until AIMON 1 1500
+hold right 52
+hold up 75
+press fire
+wait 60
+wait 200
+shot mid
+key ENT
+wait 60
+key ENT
+until AIMON 1 1500
+hold right 10
+hold up 12
+press fire
+wait 60
+until AIMON 1 1500
+hold left 16
+hold up 21
+press fire
+wait 60
+until AIMON 1 1500
+hold right 22
+hold up 30
+press fire
+wait 60
+until AIMON 1 1500
+hold left 28
+hold up 39
+press fire
+wait 60
+until AIMON 1 1500
+hold right 34
+hold up 48
+press fire
+wait 60
+until AIMON 1 1500
+hold left 40
+hold up 57
+press fire
+wait 60
+wait 300
+shot last

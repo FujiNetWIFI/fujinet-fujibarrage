@@ -1,0 +1,52 @@
+# short rounds (DEVSET stall=1), to the end of the game and into the next
+wait 260
+press fire
+record play 40
+wait 100
+key ENT
+wait 60
+key ENT
+until AIMON 1 900
+hold left 8
+hold up 10
+press fire
+wait 60
+until AIMON 1 900
+hold right 8
+hold up 10
+press fire
+wait 60
+until AIMON 1 900
+hold left 8
+hold up 10
+press fire
+wait 60
+wait 400
+key ENT
+wait 200
+key ENT
+wait 60
+key ENT
+until AIMON 1 900
+hold left 8
+hold up 10
+press fire
+wait 60
+until AIMON 1 900
+hold right 8
+hold up 10
+press fire
+wait 60
+until AIMON 1 900
+hold left 8
+hold up 10
+press fire
+wait 60
+wait 900
+shot over
+press fire
+wait 200
+shot over2
+press fire
+wait 200
+shot last

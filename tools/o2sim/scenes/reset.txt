@@ -1,0 +1,20 @@
+wait 260
+press fire
+wait 120
+key ENT
+until AIMON 1 1500
+hold left 30
+shot before
+reset
+wait 500
+shot after
+until AIMON 1 1800
+hold up 30
+wait 20
+shot aim
+press fire
+record play 24
+wait 300
+reset
+wait 600
+shot last

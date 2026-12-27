@@ -307,6 +307,49 @@ The server resends the STATE whole, the field (whole, if tv is `FF` or not
 what it sent), the current segment from its start, and the CATALOG from
 `cat16`.
 
+## The Odyssey 2's stream
+
+The Odyssey 2 (`PLAT_ODYSSEY2`) has no room for the documents: it is a
+terminal. Its HELLO is the usual one, but byte 27 is the number of its stream
+(its *epoch*, not 0), and an empty room or name is allowed: the server shows
+the room list or asks. After it there are only these frames:
+
+| from | type | payload | |
+|---|---|---|---|
+| client | `A` | seq, act, args | a key (`12`, key), the aim (`ACT_AIM`, angle, power16), a shot (`ACT_FIRE`, the same). One at a time, again after a second without its `C` |
+| client | `X` | epoch, used, have, flags | how far it is, mod 256; flags 1: bytes are missing after `have`, 2: a ping |
+| server | `X` | epoch, place, bytes | the stream from `place` (mod 256) on |
+| server | `Y` | epoch | the stream begins again at 0 under this number: what the client has not used is void |
+| server | `C` | seq | the action is taken (0: a ping's answer) |
+| server | `E` | | as ever |
+
+The client holds 128 bytes; at most 126 it has not used may be out (a frame's
+two sums go in behind them). A frame whose place is not `have` is dropped.
+The server sends again from `have` on when told of a gap (every 300 ms at
+most), or after 1.5 s with no progress.
+
+The stream is ops: a code, a length, bytes. A code from `0x80` on stands
+alone: wait `code - 0x7F` frames. An op is done when it is whole.
+
+| op | bytes | |
+|---|---|---|
+| 1 `PIC` | runs of: where, count, bytes | into the display's tables (below) |
+| 2 `ROW` | row, column, ink, glyphs | letters, on a text screen (7 rows of 16) or under the field (2 of 16) |
+| 3 `MODE` | 0 text, 1 the field | the other display, empty |
+| 4 `FLY` | slot; x: place24, speed24, pull16; y: the same; frames, attribute | a shell: each frame place += speed, speed += pull, in 4096ths of a pixel |
+| 5 `SHOW` | sprite, y, x, attribute, shape | a sprite (0 the barrel, 1 and 2 the shells, 3 the blast); y `F8`: none |
+| 6 `SOUND` | cue | `SND_*`, then: your turn, a win, a tick, go, no |
+| 7 `AIM` | y, x, attribute, angle, power16, most16 | the stick is the client's: it turns the barrel and writes the two numbers itself. Empty: no more |
+| 8 `KEEP` | name, room | what to store in the appkeys and to say in the next HELLO |
+
+`PIC`'s places are the tables the interrupts read (`server/internal/o2`,
+`src/o2/band.inc`, `vbl.inc`): 0-57 the changes on the way down the picture
+and the grid's loads, 64-111 the single characters, 112-151 the quads, 160-171
+the first change and row 0's grid, 172-173 the display's switch and the first
+change's place. Runs below 64 and from 172 on come last: the client writes
+those between the field's end and the vertical blank (650 cycles at most),
+the others at once.
+
 ## Lobby
 
 The FujiNet lobby lists each public room under app key creator 1, app 1,

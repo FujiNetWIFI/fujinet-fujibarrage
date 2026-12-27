@@ -1,0 +1,40 @@
+# for the faulty links: turns for some two minutes
+wait 260
+press fire
+record play 60
+wait 100
+key ENT
+wait 60
+key ENT
+until AIMON 1 1500
+hold left 14
+hold up 20
+press fire
+wait 60
+until AIMON 1 1500
+hold right 14
+hold up 20
+press fire
+wait 60
+until AIMON 1 1500
+hold left 14
+hold up 20
+press fire
+wait 60
+until AIMON 1 1500
+hold right 14
+hold up 20
+press fire
+wait 60
+until AIMON 1 1500
+hold left 14
+hold up 20
+press fire
+wait 60
+until AIMON 1 1500
+hold right 14
+hold up 20
+press fire
+wait 60
+wait 300
+shot last

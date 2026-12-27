@@ -18,6 +18,9 @@
 #   make astrocade                 r2r/astrocade/barrage.bin (Bally Astrocade, FujiNet cartridge;
 #                                  src/astrocade/build.sh: zmac, the APPBANK image)
 #   make astrocade-rig             build/astrocade-rig/barrage.bin: default server 127.0.0.1:9913
+#   make o2                        r2r/o2/barrage.bin (Magnavox Odyssey 2, Philips Videopac;
+#                                  FujiNet cartridge; Macroassembler AS)
+#   make o2-rig                    build/o2-rig/barrage.bin: default server 127.0.0.1:9914
 #   make coco                      r2r/coco/barrage.dsk (CoCo 1/2 64K and CoCo 3, one disk;
 #                                  tools/coco/build.mk: CMOC, TEST=1 and VIDEO_CARD=1 as above)
 #   make fixture-astrocade         src/astrocade/test/fixture.inc: its test scenes' field and shot
@@ -546,3 +549,12 @@ build/fnlib-zx/fujinet-zxspectrum.lib: tools/z80/mkfnlib.sh
 osic1p:
 	$(if $(SERVER),SERVER=$(SERVER)) $(if $(filter 1,$(TEST)),TEST=1) tools/osi/build.sh $(if $(filter 1,$(TEST)),barrage-test)
 .PHONY: osic1p
+
+# ---- Magnavox Odyssey 2, Philips Videopac (the FujiNet cartridge) --------------
+# 8048 assembly (Macroassembler AS): src/o2/build.sh builds the image and runs
+# its checks; its tables and own screens come from the server (cmd/o2gen).
+o2:
+	$(if $(SERVER),DEFSRV=$(SERVER)) bash src/o2/build.sh
+o2-rig:
+	DEFSRV=127.0.0.1:9914 OUT=$(CURDIR)/build/o2-rig R2R=$(CURDIR)/build/o2-rig bash src/o2/build.sh
+.PHONY: o2 o2-rig

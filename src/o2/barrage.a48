@@ -1,0 +1,32 @@
+; barrage.a48 -- FujiBarrage for the Magnavox Odyssey 2 / Philips Videopac, on
+; the FujiNet cartridge: a protocol 2 (APPBANK) image -- the fixed half
+; ($400-$7FF: band.inc, objs.inc, vbl.inc, core.inc) and NPAGES pages of 2K,
+; one assembly per page; build.sh sets PAGE.
+
+    cpu 8048
+    include "g7000.h"
+    include "proto.inc"
+    include "gdefs.inc"
+    include "equ.inc"
+    include "ram.inc"
+    include "page.inc"
+    include "band.inc"
+    include "objs.inc"
+    include "vbl.inc"
+    include "core.inc"
+
+    if PAGE=0
+    include "p0.inc"
+    elseif PAGE=1
+    include "net.inc"
+    elseif PAGE=2
+    include "play.inc"
+    elseif PAGE=3
+    include "ctl.inc"
+    elseif PAGE=4
+    include "main.inc"
+    elseif PAGE=5
+    include "text.inc"
+    else
+    include "snd.inc"
+    endif

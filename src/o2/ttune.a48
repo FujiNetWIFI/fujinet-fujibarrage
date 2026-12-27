@@ -1,0 +1,60 @@
+; ttune.a48 -- the title's tune in the fixed half, where the stream is
+; once there is a link (RING). The sound is 24 bits going round, one every four lines;
+; a note's period is rarely a part of 24, so they are written again before
+; they have gone round: by three bands of the title's picture (glocal.inc,
+; r4 the place of their bytes) and the vblank. snd.inc makes the bytes and
+; puts all this there. TI_ROW jumps to tt_band, snd_vbl to tt_vbl.
+
+    cpu 8048
+    include "g7000.h"
+    include "ttref.inc"         ; RING, ti_next, TI_ROW, BAND_ROW (build.sh)
+
+    org RING
+tt_band:                        ; (VDC selected, r0 at the colour, r1 the control)
+    mov a,r4
+    mov r1,a
+    jb1 tt_row                  ; BAND_ROW
+TT_REG:                         ; (poked: TT_NONE while there is no tune)
+    mov r0,#TT_NONE
+    rept 2
+    mov a,r1
+    movp a,@a
+    movx @r0,a
+    inc r0
+    inc r1
+    endm
+    mov a,r1
+    movp a,@a
+    movx @r0,a
+    mov r0,#vdc_color
+    mov r1,#vdc_control
+    jmp ti_next
+tt_row:
+    mov r1,#vdc_control
+    clr a
+    movx @r1,a
+    jmp TI_ROW+2
+; tt_vbl: r1 is the vblank's to spend here.
+tt_vbl:
+    mov r0,#vdc_sound0
+    mov r1,#(TT_BUF+12)&0FFh
+    rept 2
+    mov a,r1
+    movp a,@a
+    movx @r0,a
+    inc r0
+    inc r1
+    endm
+    mov a,r1
+    movp a,@a
+    movx @r0,a
+    ret
+    org (tt_vbl+18+3)&0FFFCh
+TT_BUF:                         ; the bands' three and the vblank's
+    db 15 dup (0)
+TT_END:
+TT_NONE equ 0ABh                ; three registers the chip does not have
+    if (TT_END>800h)||((TT_BUF&3)<>0)||(BAND_ROW<>2)
+    error "ttune.a48: its place"
+    endif
+    end

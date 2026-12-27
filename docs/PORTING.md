@@ -3,8 +3,8 @@
 The Atari 400/800 is the first client, and the Intellivision the second;
 the Apple II, the Astrocade, the Color Computers, the 5200, the Adam, the
 PC, the Arcadia 2001, the H89, the Master System, the NES, the Channel F,
-the 7800, the Studio II, the ColecoVision, the 2600, the ZX Spectrum and the
-Challenger 1P followed.
+the 7800, the Studio II, the ColecoVision, the 2600, the ZX Spectrum, the
+Challenger 1P and the Odyssey 2 followed.
 These notes say
 what another machine needs, and what the ports taught.
 
@@ -544,6 +544,21 @@ link, the TICK clock, the keyboard's matrix, the boot track). What it took:
 - **Sound:** the 630's one tone (49152 Hz over a divisor, no volume): the Intellivision's effects (a cue's body; an envelope heard till it would be quiet), the tunes' first channel; an effect over the talk's blips and the whistle, over a tune. No 630: no sound.
 - **The link and the clock:** FujiBlast's: a request written whole and its reply gathered on the passes after, with `CAP_HOLD`; nothing interrupts a C1P and its frame can't be read, so the clock is the card's millisecond TICK, which laps every 256 ms (read it often).
 - **Tests:** `tools/osirig/` on the FujiNet Go OSI desktop's core (its headless runner with more steps); `refcheck.py -gate` for each screen (99 shots at 0 pixels), the live scenarios (a whole game autoplayed, the shop's list held, the link cut, dropped, stalled, garbled).
+
+## The Odyssey 2
+
+`src/o2/` is 8048 assembly (Macroassembler AS) on FujiNet Golf's Odyssey 2
+runtime (the bands, the mailbox, the pages, the sound). The console has 64
+bytes of RAM and 128 more, no bitmap, and only ten columns of grid, twelve
+single characters, four quads and four sprites to show anything with. What it
+took:
+- **A terminal, not a client.** The documents (STATE alone is several times the RAM) stay on the server: `internal/o2term` holds the menus, the cursor, the field and what the console shows, and sends the difference, as ops for the chip. The client keeps what must not wait for the link: the aim and the shells' flight (an arc in 24-bit fractions, fitted by `project.Caps.Flight` to within a pixel).
+- **The picture is a fit.** `internal/o2`'s `Fit` picks up to three reloads of the grid and lays the characters (a block, two slopes) where they mend the most pixels: about 40 ms a field, cached. The tanks stand on the ground *as drawn* (`settle`), or half of them would float or sink.
+- **The interrupts own the chip.** The 8048 can't leave the low 2K in an interrupt, so the interrupt code and all it reads are in the cartridge's fixed 1K, which the program writes through the mailbox. A change of colour must land in a blank of 4.4 cycles; a load of the grid hides itself in the sky's colour for four lines. A picture is replaced while it shows: the objects' tables at once, the bands between the field's end and the vertical blank.
+- **128 bytes of ring, 126 of window:** a frame's two sums go in too. An op is never longer than that.
+- **The stack is 8 levels, two of them the interrupts':** `tools/o2/checkstack.py` counts; a farcall page has six at most.
+- **Traps:** in Macroassembler AS `^` is a power, not an exclusive or; a pointer into a page wraps at 256; RESET in the title's tune must take its hook out of the vertical blank before anything else (`text.inc`'s patches).
+- **Tests:** `go test ./internal/o2term` (all 33 weapons on three fields: after the film the console's tables are those of the field sent afresh) and `./internal/server -run O2` (whole games, with bytes lost on the way); `tools/o2rig/gates.sh`: live in MAME, NTSC and PAL, and on the FujiNet Go desktop's core, every recorded frame's memory held to the stream and its picture to the memory (`server/cmd/o2check`), with the link's faults, RESET and CONFIG.
 
 ## Testing a port
 

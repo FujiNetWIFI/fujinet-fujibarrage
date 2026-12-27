@@ -1,0 +1,16 @@
+# booted from CONFIG: the SD card's barrage.bin
+wait 400
+snap cfg1
+press fire
+wait 300
+snap cfg2
+press down
+wait 30
+press fire
+wait 300
+snap cfg3
+press fire
+wait 900
+snap cfg4
+wait 300
+shot last

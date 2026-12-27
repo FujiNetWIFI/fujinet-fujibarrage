@@ -34,6 +34,7 @@
 	defc PLAT_ATARI2600 = 19
 	defc PLAT_ZX_SPECTRUM = 20
 	defc PLAT_OSIC1P = 21
+	defc PLAT_ODYSSEY2 = 22
 	defc SC_HELLO = 72
 	defc SC_ROOMS = 84
 	defc SC_ACT = 65

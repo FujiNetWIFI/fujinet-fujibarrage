@@ -1,0 +1,37 @@
+# the image as it ships, nothing from the lobby: the title, a name, a room, a
+# game, out, and RESET: the name and the room are remembered
+wait 200
+press fire
+wait 240
+type RYU
+key ENT
+wait 60
+shot rooms
+press fire
+wait 90
+shot seats
+press fire
+wait 120
+shot shop0
+hold down 180
+shot shop1
+hold down 180
+shot shop2
+key ENT
+wait 60
+key ENT
+until AIMON 1 3000
+hold left 20
+hold up 40
+shot aim
+press fire
+record play 40
+wait 900
+key CLR
+wait 40
+key Y
+wait 90
+shot out
+reset
+wait 400
+shot again

@@ -1,0 +1,22 @@
+wait 260
+shot wait
+press fire
+wait 120
+shot shop
+hold right 4
+wait 30
+press down
+wait 30
+shot shop2
+key ENT
+wait 200
+shot aim0
+hold left 40
+wait 20
+hold up 60
+wait 40
+shot aim1
+press fire
+record play 30
+wait 900
+shot after

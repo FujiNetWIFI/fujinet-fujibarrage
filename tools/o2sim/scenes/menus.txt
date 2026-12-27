@@ -1,0 +1,48 @@
+wait 260
+press fire
+wait 60
+hold down 240
+shot shop
+press right
+wait 20
+type N
+wait 20
+shot jump
+press right
+wait 15
+type H
+press right
+wait 15
+key ENT
+wait 200
+shot def
+key ENT
+until AIMON 1 1500
+wait 20
+key W
+wait 30
+shot weapons
+press down
+press down
+press fire
+wait 40
+shot picked
+key +
+wait 20
+key I
+wait 30
+shot items
+key CLR
+wait 20
+key S
+wait 30
+shot scores
+key ENT
+wait 40
+hold right 30
+hold down 20
+wait 30
+shot aimed
+press fire
+record play 24
+wait 600

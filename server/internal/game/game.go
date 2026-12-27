@@ -92,6 +92,13 @@ type Shot struct {
 	scripts       map[string][][]byte
 }
 
+// Before is how a seat's tank stood before the shot (alive false: there was
+// none, or it was gone).
+func (s *Shot) Before(seat int) (alive bool, x, y float64) {
+	b := s.before[seat]
+	return b.alive, b.x, b.y
+}
+
 // Script is the shot's segments for a client of caps (made once per kind
 // of client).
 func (s *Shot) Script(c project.Caps) [][]byte {
@@ -1213,6 +1220,10 @@ func (g *Game) drive(seat int, right bool) bool {
 	t.X, t.Y = nx, float64(ny)
 	return true
 }
+
+// MaxPower is the most power seat's tank can fire with; CanAim: it is aiming.
+func (g *Game) MaxPower(seat int) int { return g.maxPower(seat) }
+func (g *Game) CanAim(seat int) bool  { return seat >= 0 && g.canAim(seat) }
 
 func (g *Game) maxPower(seat int) int {
 	if t := g.tank(seat); t != nil {
