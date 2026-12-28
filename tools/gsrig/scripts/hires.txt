@@ -1,0 +1,18 @@
+# NAME= ROOM=: H held at the start: the hi-res pair on a IIgs, menu to game
+keydown H
+wait 700
+keyup H
+wait 600
+snap title
+key 32
+wait 90
+key A
+key B
+wait 20
+key 13
+wait 300
+snap rooms
+key 32
+wait 1200
+regs
+snap joined

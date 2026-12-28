@@ -120,7 +120,7 @@ void cat_name(const uint8_t *l, char *out, uint8_t max)
     out[n] = 0;
 }
 
-#ifndef __APPLE2__                       /* (the Apple's: src/apple2/txt.s) */
+#if !defined(__APPLE2__) || defined(APPLE2GS)    /* (the Apple's: src/apple2/txt.s) */
 static const uint16_t tens16[] = { 10000, 1000, 100, 10 };
 
 /* v in decimal: by subtraction (a 6502 has no divide, and the HUD's

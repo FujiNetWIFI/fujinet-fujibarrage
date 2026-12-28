@@ -38,20 +38,20 @@ void scr_show(void);                            /* on, from the next frame */
 #define SCR_RECOLOUR 1  /* scr_row recolours a row's letters where they are: a list's
                            cursor move recolours two rows instead of drawing them */
 #endif
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
 /* Text in colour (TODO 2026-11-23): a label's characters have bit 7 set
  * and are drawn in the row's label ink (labels yellow or the nearest,
  * values white); SCR_NAMES: a name can be drawn in its seat's colour
  * (field_name, field.h). Elsewhere a label is plain text. */
 #define SCR_INK 1
 void scr_label(uint8_t row, uint8_t col, const char *s);
-#if (defined(_COCO_BASIC_) && defined(COCO3)) || (defined(__MSDOS__) && defined(DOS_VGA)) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
+#if defined(APPLE2GS) || (defined(_COCO_BASIC_) && defined(COCO3)) || (defined(__MSDOS__) && defined(DOS_VGA)) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__)
 #define SCR_NAMES 1
 #endif
 #else
 #define scr_label scr_text
 #endif
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
+#if defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
 #define SCR_PICTURE 1
 void scr_picture(void);                         /* the title: a picture, its words in it */
 #endif

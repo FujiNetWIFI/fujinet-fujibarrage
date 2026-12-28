@@ -1,0 +1,25 @@
+# LBL=menu.bin.lbl NAME= ROOM=: the title, the name typed, the rooms, pick
+# the first: MENUGS runs BARRGS, which joins it
+wait 1200
+snap title
+wav 600 title.wav
+key 13
+wait 60
+key A
+key B
+key C
+wait 20
+snap name
+key 13
+wait 300
+snap rooms
+key 21
+key 10
+wait 30
+snap rooms2
+key 32
+wait 1000
+snap joined
+key 27
+wait 600
+snap left

@@ -1,0 +1,14 @@
+# a link fault in the middle of a game (EXTRA: a tools/rigs proxy)
+wait 840
+key 32
+wait 420
+key 13
+wait 300
+snap before
+key 32
+wait 900
+snap after
+dump f.e1 0xE12000 0x8000
+dump f.b1 0x012000 0x8000
+wait 900
+snap later

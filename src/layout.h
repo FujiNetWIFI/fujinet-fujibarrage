@@ -436,6 +436,9 @@
 #ifdef __SPECTRUM__                     /* BREAK on the title: back to CONFIG (in the rooms: the title) */
 #define QUIT_HINT "BREAK: CONFIG"
 #endif
+#ifdef APPLE2GS                         /* ESC on the title: the Finder, or a cold start */
+#define QUIT_HINT "ESC: QUIT"
+#endif
 #ifdef __MSDOS__
 #define QUIT_HINT "ESC: LOBBY"          /* the title: ESC goes back to the lobby (menus.c) */
 #endif

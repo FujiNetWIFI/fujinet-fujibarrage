@@ -54,7 +54,26 @@
 #define MARK_UP (TANK_H + 7)     /* the turn's arrow, its top: over the barrel */
 #endif
 
-#ifdef __APPLE2__
+#ifdef APPLE2GS
+/* the Apple IIgs's Super Hi-Res: the field 320x176 over a 3-row HUD; a
+ * pixel's colour number says what it is, the tanks in it (src/apple2gs/) */
+#define FIELD_W 320
+#define FIELD_H 176
+#define TANK_W  12
+#define TANK_H  6
+#define PAR     55              /* pixel aspect, 64ths */
+#ifndef SCRIPT_BUF
+#define SCRIPT_BUF 4096
+#endif
+#define BANDS   0               /* the tanks are in the bitmap */
+#define FIELD_COLUMNS           /* field_columns: a frame's columns at once */
+#define PLAT_ID   PLAT_APPLE2GS
+#define PLAT_CAPS CAP_HOLD
+#define ITEMS_ROW 2
+#define PLY_CATCHUP 8
+#define MARK_UP (TANK_H + 8)
+#define TXT_ITEMS "I: ITEMS"
+#elif defined(__APPLE2__)
 /* HGR page 1 is the field: 140 colour pixels (two dots each) by 160 lines,
  * mixed mode's four text rows the HUD (src/apple2/) */
 #define FIELD_W 140

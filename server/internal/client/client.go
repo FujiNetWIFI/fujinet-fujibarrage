@@ -123,6 +123,11 @@ var Msdos = project.Caps{FieldW: 320, FieldH: 176, Par: 55, Hz: 60, TankW: 12, T
 var MsdosVga = project.Caps{FieldW: 320, FieldH: 176, Par: 55, Hz: 60, TankW: 12, TankH: 6, Buf: 4096,
 	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatMsdosVga}
 
+// Apple2GS is the Apple IIgs client's shape: Super Hi-Res, the PC's field
+// (320x176 over a 3-row HUD).
+var Apple2GS = project.Caps{FieldW: 320, FieldH: 176, Par: 55, Hz: 60, TankW: 12, TankH: 6, Buf: 4096,
+	Bands: 0, Flags: proto.CapHold, Plat: proto.PlatApple2GS}
+
 // Arcadia is the Emerson Arcadia 2001 client's shape: the 2637's block
 // graphics make the screen RAM a 48x48-block field (a cell is 3x2 blocks,
 // a block 2.7 pixels by 4 lines: 78/64 wide), its 4 sprites the tanks; 1K

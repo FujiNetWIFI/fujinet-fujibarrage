@@ -1,0 +1,13 @@
+# the hi-res pair on a IIgs (H held): its jiffies against 600 frames
+# (LBL: the hi-res map's frame_count is at CLK)
+keydown H
+wait 700
+keyup H
+wait 700
+key 32
+wait 420
+key 13
+wait 360
+peek CLK 2
+wait 600
+peek CLK 2

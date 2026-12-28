@@ -38,6 +38,7 @@
 #define PLAT_ZX_SPECTRUM   20
 #define PLAT_OSIC1P        21
 #define PLAT_ODYSSEY2      22
+#define PLAT_APPLE2GS      23
 #define SC_HELLO           72
 #define SC_ROOMS           84
 #define SC_ACT             65

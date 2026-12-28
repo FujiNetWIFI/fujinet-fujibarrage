@@ -18,6 +18,7 @@ READ    = $CA
 CLOSE   = $CC
 LOADER  = $2000
 IOBUF   = $2400
+MARK    := $0300                ; (tools/a2loader/loader.s)
 
         .zeropage
 ptr:    .res 2
@@ -64,6 +65,10 @@ _chain:
         bit     $C082           ; as ProDOS starts a system program: the ROM
         ldx     #$FF            ; in (cc65's start-up asks it what machine this
         txs                     ; is), the stack empty
+        lda     #'H'            ; (on a IIgs: hi-res again, not Super Hi-Res)
+        sta     MARK
+        lda     #$B7
+        sta     MARK+1
         jmp     LOADER
 fail:   ldx     #0
         rts

@@ -1,0 +1,8 @@
+# LBL=menu.bin.lbl ROOM=: ESC at the title: back to ProDOS
+wait 1200
+snap title
+key 27
+wait 400
+regs
+text
+snap quit

@@ -1,0 +1,29 @@
+# (0xA682-3: shop_n, shop_sel in that build: room.c's statics)
+# the shop's list with the key held, down then up (at the keyboard's own
+# repeat, and with the stick): shop_sel before, after 2.5 s, a second later
+wait 840
+key 32
+wait 420
+peek 0xA682
+peek 0xA683
+keydown 10
+wait 150
+snap held
+peek 0xA683
+keyup 10
+wait 60
+peek 0xA683
+keydown 11
+wait 150
+peek 0xA683
+keyup 11
+wait 60
+peek 0xA683
+print stick
+joy 0 32767
+wait 150
+snap stick
+peek 0xA683
+joy 0 0
+wait 60
+peek 0xA683

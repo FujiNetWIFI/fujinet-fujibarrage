@@ -17,7 +17,10 @@
         .import _trk_reset, _trk_load, _trk_stop, _trk_step
         .import _ops_path, _ops_flow, _ops_beam, _ops_step, _ops_seg_end, _ops_reset
         .import _fld_ellipse, _fld_col, _field_fire
-.ifdef FLD_WIDE
+.ifdef FLD_COLS                         ; (the IIgs: any number of columns in a call)
+        .import _fld_cols
+        .importzp _fld_n
+.elseif .defined(FLD_WIDE)
         .import _fld_cols8
 .endif
 .ifdef __ATARI7800__
@@ -367,7 +370,14 @@ settle: stx     bi
         adc     mul+1
         sta     _fent+1
         sta     pp+1
-.ifdef FLD_WIDE
+.ifdef FLD_COLS
+        lda     den
+        sta     _fld_n
+        lda     #0
+        sta     _fld_n+1
+        jsr     _fld_cols
+        jmp     @done
+.elseif .defined(FLD_WIDE)
         lda     den             ; (the NES: a cell's 8 plain columns at once)
         cmp     #8
         bcc     @one

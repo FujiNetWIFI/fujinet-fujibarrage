@@ -4,7 +4,7 @@ The Atari 400/800 is the first client, and the Intellivision the second;
 the Apple II, the Astrocade, the Color Computers, the 5200, the Adam, the
 PC, the Arcadia 2001, the H89, the Master System, the NES, the Channel F,
 the 7800, the Studio II, the ColecoVision, the 2600, the ZX Spectrum, the
-Challenger 1P and the Odyssey 2 followed.
+Challenger 1P, the Odyssey 2 and the Apple IIgs followed.
 These notes say
 what another machine needs, and what the ports taught.
 
@@ -130,6 +130,18 @@ it took:
 - **CPU:** a 1 MHz 6502. An aim step redraws two numbers and the barrel, not the HUD and the tank. The player catches up 8 steps a frame. The worst shots (a MEGA MIRV, a SHOVEL BLAST) run about as far behind their scripts as on the Atari: settles write whole 160-line columns.
 - **Input:** the //e's "a key is down" flag holds an arrow; AppleWin's libretro core never sets it, so a direction also lasts two polls after its last key repeat. The joystick is read every other pass.
 - **Sound:** a Mockingboard's first AY: the effects are the Intellivision's, every period scaled to the Apple's 1.02 MHz (`tools/mksfx_a2.py`), and the tunes its converter's voicing (`tools/mkmus_a2.py`). Without one, the speaker gives each cue a few milliseconds of tone or noise, and there are no tunes.
+
+## The Apple IIgs
+
+`src/apple2gs/` is a second pair of programs on the Apple II's disk: the same
+C and 6502 shot player under ProDOS 8, with the field, the text and the sound
+the IIgs's own. What it took:
+- **Screen:** 320x200 in 16 colours, drawn in bank 1 and shadowed to bank $E1 by the machine. The field is 320x176, the HUD the last 24 lines. A pixel's colour number is its value: 0 the tanks' black, 1-10 the seats, 11 sky, 12 a star, 13 and 14 dirt and its grain, 15 fire. Sixteen palettes, picked by the line, give the sky its gradient and the dirt its layers; fire and the flash cycle by palette, with nothing redrawn.
+- **Drawing:** `engine.s` is 65816 in bank 1, called through `gs_call`, which goes to native mode and back; the C stays in emulation mode in bank 0. Every span goes through it: the ellipses, the settles (all of one's columns in one call), the text (only the cells that changed).
+- **Speed:** most shots end a frame behind their scripts. The worst is the SHOVEL BLAST, 50 frames (the high-res version: 117); a MEGA MIRV is 1 to 15. Measured in GSplus, not yet on a real IIgs.
+- **Memory:** a stock 256K. Bank 0 holds the program below $BE00 and the language card; bank 1 the tables, the screen and the engine. The files are packed, so both pairs fit on 140K.
+- **The loader** reads the machine's ID in the ROM. H held, or the mark the high-res `chain.s` leaves in page 3, keeps to high-res. Started from the Finder it takes its prefix from the path ProDOS leaves at $0280.
+- **Sound:** the Ensoniq: three pairs of voices for the effects in turn, and voices of their own for the menus' ticks, the whistle, the talk and the tunes (`tools/apple2gs/mksnd.py`).
 
 ## The Astrocade
 

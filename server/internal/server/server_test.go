@@ -259,6 +259,13 @@ func TestMsdosGameAgainstBots(t *testing.T) {
 	}
 }
 
+// The Apple IIgs's shape (the PC's, a platform id of its own).
+func TestApple2GSGameAgainstBots(t *testing.T) {
+	for mode := 0; mode < 3; mode++ {
+		botGame(t, client.Apple2GS, mode)
+	}
+}
+
 func botGame(t *testing.T, caps project.Caps, mode int) {
 	t.Helper()
 	s, ck, addr := serve(t)

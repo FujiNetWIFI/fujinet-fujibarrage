@@ -1,0 +1,22 @@
+# join, start (host), shop done, the field, fire, the turns go round
+wait 600
+wait 240
+snap wait
+key 32
+wait 420
+snap shop
+key 13
+wait 300
+snap field
+regs
+dump f1.e1 0xE12000 0x8000
+dump f1.b1 0x012000 0x8000
+key 32
+wait 120
+snap shot
+wait 600
+snap turns
+wait 900
+snap turns2
+dump f2.e1 0xE12000 0x8000
+dump f2.b1 0x012000 0x8000

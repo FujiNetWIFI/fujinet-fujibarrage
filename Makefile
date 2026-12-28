@@ -9,7 +9,7 @@
 #   make test                      the server's tests
 #   make atari TEST=1              with the offline test scenes (tools/atarisim;
 #                                  rm -rf build/barrage first: make doesn't see flags change)
-#   make apple2                    r2r/apple2/barrage.po (128K //e, //c, IIgs; HGR)
+#   make apple2                    r2r/apple2/barrage.po (128K //e, //c: HGR; IIgs: Super Hi-Res)
 #   make apple2 TEST=1             with the offline test scenes (tools/a2sim)
 #   make fixture-apple2            src/apple2/test/fixture.h: its test scenes' field and shot
 #   make intv                      r2r/intv/barrage.rom (Intellivision, FujiNet cartridge;
@@ -347,14 +347,32 @@ $(MENU_BIN_APPLE2): $(MENU_OBJ_APPLE2) src/apple2/barrage.cfg
 	cl65 -t apple2 -C src/apple2/barrage.cfg -m $(MENU_DIR_APPLE2)/menu.map -o $@ $(MENU_OBJ_APPLE2) \
 	  --lib-path $(MENU_LIB_APPLE2) fujinet-apple2-$(FUJINET_LIB).lib
 
-# BARRAGE.SYSTEM and MENU.SYSTEM are our own loader: it skips HGR page 1's
-# zeros in the file. (ProDOS boots the first .SYSTEM file: BARRAGE.SYSTEM
-# goes back in the slot it had.)
+# BARRAGE.SYSTEM and MENU.SYSTEM are our own loader (tools/a2loader): it
+# starts BARRGS or MENUGS on a IIgs, BARRAGE or MENU (put on the disk without
+# HGR page 1's zeros) on the others. The IIgs's pair, Super Hi-Res and the
+# Ensoniq's sound, and the Finder's icon are tools/apple2gs/build.mk's.
+# ProDOS boots the first .SYSTEM file: BARRAGE.SYSTEM goes back in the slot
+# it had. (ac gives no error on a full disk: each file is read back.)
+A2GS = build/apple2gs$(if $(TEST),-test)
+A2FILES = build/a2loader.bin:BARRAGE.SYSTEM build/a2loader-menu.bin:MENU.SYSTEM \
+	build/barrage.nop:BARRAGE build/menu.nop:MENU $(A2GS)/barrgs:BARRGS \
+	$(if $(TEST),,$(A2GS)/menugs:MENUGS) $(A2GS)/barrage.icn:ICONS/BARRAGE.ICONS
 apple2/disk-post:: build/a2loader.bin build/a2loader-menu.bin $(MENU_BIN_APPLE2)
+	$(MAKE) --no-print-directory -f tools/apple2gs/build.mk FUJINET_LIB=$(FUJINET_LIB) TEST=$(TEST)
+	$(PYTHON) tools/a2loader/nopages.py $(EXECUTABLE) build/barrage.nop
+	$(PYTHON) tools/a2loader/nopages.py $(MENU_BIN_APPLE2) build/menu.nop
+	ac -d $(DISK) BARRAGE
 	ac -d $(DISK) BARRAGE.SYSTEM
 	ac -p $(DISK) BARRAGE.SYSTEM SYS 0x2000 < build/a2loader.bin
 	ac -p $(DISK) MENU.SYSTEM SYS 0x2000 < build/a2loader-menu.bin
-	ac -as $(DISK) MENU < $(MENU_BIN_APPLE2)
+	ac -p $(DISK) BARRAGE BIN 0x0803 < build/barrage.nop
+	ac -p $(DISK) MENU BIN 0x0803 < build/menu.nop
+	ac -p $(DISK) BARRGS BIN 0x0803 < $(A2GS)/barrgs
+	$(if $(TEST),,ac -p $(DISK) MENUGS BIN 0x0803 < $(A2GS)/menugs)
+	ac -p $(DISK) ICONS/BARRAGE.ICONS ICN 0x0000 < $(A2GS)/barrage.icn
+	@ac -l $(DISK) | tail -12
+	@for f in $(A2FILES); do ac -g $(DISK) $${f#*:} | cmp - $${f%%:*} || \
+	  { echo "$(DISK): $${f#*:} is not whole (the disk is full?): do not use it"; exit 1; }; done
 
 build/a2loader.bin: tools/a2loader/loader.s tools/a2loader/loader.cfg
 	@mkdir -p build

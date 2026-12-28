@@ -35,7 +35,9 @@ void test_check(void)
 #include "plat.h"
 #include "sound.h"
 #include "field.h"
-#ifdef __APPLE2__
+#ifdef APPLE2GS
+#include "apple2gs/test/fixext.h"   /* (the rig's: tools/gsrig/refcheck.py) */
+#elif defined(__APPLE2__)
 #include "apple2/test/fixture.h"    /* (its own shape: make fixture-apple2) */
 #elif defined(_COCO_BASIC_) && defined(COCO3)
 #include "coco3/test/fixture.h"     /* (refview -fixture-all: every segment) */
@@ -128,7 +130,7 @@ static void ground(void)
 #endif
 }
 
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
+#if defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
 static uint8_t show;                    /* scene 8's extras */
 #endif
 
@@ -137,7 +139,7 @@ static void field_scene(uint8_t shots, uint8_t stream_only)
     uint16_t t;
     ground();
     play_enter();
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
+#if defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
     if (show & 0x40)
         field_balloon(0, "NICE SHOT. NOW WATCH THIS ONE!", 30);
     if (show & 0x80) {
@@ -215,7 +217,7 @@ static void field_scene(uint8_t shots, uint8_t stream_only)
     }
 }
 
-#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
+#if defined(TEST_CATALOG) && (defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
 /* scene 10 (a TEST_CATALOG build): the shop on the server's catalog (the
  * PC's from CAT.BIN on its disk; elsewhere the rig puts it in catalog[]
  * and sets cat_len), every item shown, the cursor stepped down the list a
@@ -295,7 +297,7 @@ void test_check(void)
         if (test_hook[3] & 0x80)
             st[OFF_SKY] = test_hook[3] & 7;
         field_scene(0, 0);
-#if defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
+#if defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__)
     case 8:
         st[OFF_TURN] = 0;
         st[OFF_SKY] = test_hook[3] & 7;
@@ -334,7 +336,7 @@ void test_check(void)
         }
         for (;;)
             tick();
-#if defined(TEST_CATALOG) && (defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
+#if defined(TEST_CATALOG) && (defined(APPLE2GS) || defined(_COCO_BASIC_) || defined(__ADAM__) || defined(__MSDOS__) || defined(__SMS__) || defined(__NES__) || defined(__ATARI7800__) || defined(__SPECTRUM__) || defined(__OSIC1P__))
     case 10:
         shop_timed();
         break;
