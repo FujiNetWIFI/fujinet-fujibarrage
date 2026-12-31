@@ -20,6 +20,10 @@
         .export _st_bk, _st_c1, _st_c2, _dsp_chain, _dsp_dl, _dsp_prior
         .export _vbi_count, _dl_field, _dsp_front, _dsp_shake
         .import _snd_vbi
+.ifndef __ATARI5200__
+        .export _vbi_owed
+.endif
+
 .ifdef __ATARI5200__
         .import vbi_tail        ; (crt0.s: the clock, the pots, then out)
 .ifndef MENU
@@ -63,6 +67,10 @@ _st_bk:     .res 1      ; the status rows' colours
 _st_c1:     .res 1
 _st_c2:     .res 1
 _vbi_count: .res 1
+.ifndef __ATARI5200__
+_vbi_owed:  .res 1      ; $80: the sound is still to be played
+masked:     .res 1      ; not 0: this VBI interrupted code with IRQs off
+.endif
 fire_t:     .res 1
 _dsp_shake: .res 1      ; frames of a shaking screen left
 
@@ -200,7 +208,13 @@ vbi:
         tsx                     ; the stack: Y X A P PCL PCH
         lda     $0104,x
         and     #$04
+.ifdef __ATARI5200__
         bne     @irq
+.else
+        sta     masked
+        bne     @irq
+        sta     _vbi_owed       ; (0: one no serial IRQ came to play is let go)
+.endif
         cli
 @irq:   lda     #0
         sta     ATRACT
@@ -298,7 +312,21 @@ vbi:
         bne     @tail
 @dli:   lda     #$C0
         sta     NMIEN
-@tail:  jsr     _snd_vbi
+@tail:
+.ifndef __ATARI5200__
+; This VBI may have interrupted the serial port's IRQ handler: then no IRQ is
+; taken till it returns, and a serial byte lasts 920 cycles. With the sound it
+; took longer, and a byte was lost. So then the handler plays the sound as it
+; leaves, IRQs on (nstream.s: owes).
+        lda     masked
+        beq     @now
+        lda     #$80
+        sta     _vbi_owed
+        bne     @keys
+@now:
+.endif
+        jsr     _snd_vbi
+@keys:
 .ifdef __ATARI5200__
         lda     #1              ; the crt0's shadows not copied (see above)
         sta     CRITIC

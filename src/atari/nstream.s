@@ -57,7 +57,8 @@ _ns_fbuf: .res FMAX             ; the frame coming in, then decoded
 _ns_on:   .res 1        ; 1 while the stream is on
 _ns_audf3: .res 1       ; the baud rate (AUDF3; AUDF4 is 0)
 _ns_skctl: .res 1       ; SKCTL's clock bits
-_ns_err:  .res 1        ; sticky: $80 framing, $40 overrun, $20 sending stalled, $10 ring full
+_ns_err:  .res 1        ; sticky: $40 a framing error or an overrun, $20 sending stalled, $10 ring full
+        .import _vbi_owed, _snd_vbi
 _ns_taken: .res 1       ; bytes taken from the ring, mod 256 (SC_CREDIT)
 rxhead: .res 1          ; the IRQ writes here
 rxtail: .res 1          ; ns_frame reads here
@@ -315,11 +316,12 @@ norm:   cmp     #255            ; 255 is 0 mod 255
 ; ---- the IRQs ------------------------------------------------------------
 ; The OS's IRQ handler pushed A and jumps here through VSERIN / VSEROR.
 
-serin:  lda     SKSTAT          ; framing (bit 7) or overrun (6): note it
-        eor     #$FF
-        and     #$C0
+serin:  lda     SKSTAT          ; a framing error (bit 7 clear) or the serial
+        eor     #$FF            ; input overrun (bit 5 clear; bit 6 is the
+        and     #$A0            ; keyboard's): a byte is damaged or gone
         beq     @ok
         sta     SKRES
+        lda     #$40
         ora     _ns_err
         sta     _ns_err
 @ok:    txa
@@ -331,6 +333,8 @@ serin:  lda     SKSTAT          ; framing (bit 7) or overrun (6): note it
         cpx     rxtail
         beq     @full           ; ring full: the byte is lost
         stx     rxhead
+        bit     _vbi_owed
+        bmi     owes
         pla
         tax
         pla
@@ -355,13 +359,33 @@ serout: lda     txn
         txa
         and     #TXSIZE-1
         sta     txtail
+        bit     _vbi_owed
+        bmi     owes
         pla
         tax
         pla
         rti
 @idle:  lda     #$80
         sta     txidle
-sercomp: pla
+sercomp: bit    _vbi_owed
+        bmi     @owe
+        pla
+        rti
+@owe:   txa
+        pha
+; A VBI came while a handler ran, and left the sound to it (dsp.s): the byte
+; is safe by now, so IRQs may come again. The stack: X A P PCL PCH.
+owes:   tya
+        pha
+        lda     #0
+        sta     _vbi_owed
+        cli
+        jsr     _snd_vbi
+        pla
+        tay
+        pla
+        tax
+        pla
         rti
 
 ; The Break key's IRQ is acknowledged here; the rest go on to the OS.

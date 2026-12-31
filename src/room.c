@@ -10,8 +10,14 @@
 #include "plat.h"
 #include "sound.h"
 
+#ifdef __ATARI__
+#pragma bss-name (push, "PMGFREE")      /* (MAIN is full) */
+#endif
 static char b[20];
 static char ln[LINE_BUF];
+#ifdef __ATARI__
+#pragma bss-name (pop)
+#endif
 static uint8_t rep_prev;
 static uint16_t rep_next;               /* the frame a held stick moves again */
 
